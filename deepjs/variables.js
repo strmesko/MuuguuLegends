@@ -448,7 +448,13 @@ function formatSuffixNumber(value) {
     }
 
     let tier = Math.floor(Math.log10(absolute) / 3);
-    tier = Math.min(tier, NUMBER_SUFFIX_UNITS.length - 1);
+    if (tier >= NUMBER_SUFFIX_UNITS.length) {
+        // Past the last suffix tier the scaled mantissa would no longer be
+        // readable (for example 4.39e107 became 4.39e+74Dc). Fall back to
+        // scientific notation instead of showing a meaningless suffix.
+        return formatScientificNumber(value);
+    }
+    tier = Math.max(0, tier);
     const scaled = absolute / Math.pow(1000, tier);
     return sign + scaled.toFixed(2) + NUMBER_SUFFIX_UNITS[tier];
 }

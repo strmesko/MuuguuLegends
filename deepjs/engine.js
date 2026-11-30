@@ -122,6 +122,16 @@ function formatBarValue(value) {
     if (!Number.isFinite(number)) return "0";
 
     const absolute = Math.abs(number);
+    // The Number Format option applies to bar values above 10000. Standard
+    // mode keeps the compact bar form below; the other modes use the same
+    // suffix/scientific/engineering rules as the rest of the interface.
+    if (absolute > 10000
+        && typeof formatGameNumber === "function"
+        && typeof getNumberFormat === "function"
+        && getNumberFormat() !== "standard") {
+        return formatGameNumber(number);
+    }
+
     // toFixed() falls back to a full-precision exponential above 1e21, which
     // produced values like 4.398928904881553e+107. Bars are narrow, so very
     // large numbers use a short exponential with two decimal places.
