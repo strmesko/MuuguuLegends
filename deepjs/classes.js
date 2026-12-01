@@ -1,7 +1,7 @@
 const BASE_EXP = 100;
-const EXPERIENCE_LEVEL_STEP = 10;
+const EXPERIENCE_LEVEL_STEP = 1;
 const EXPERIENCE_LEVEL_MULTIPLIER = 1.1;
-const CHARACTER_EXP_LEVEL_STEP = 10;
+const CHARACTER_EXP_LEVEL_STEP = 1;
 const CHARACTER_EXP_LEVEL_MULTIPLIER = 1.01;
 // 100% is the baseline maximum potential scale. The actual maximum is dynamic
 // and depends on the "My skills needs potental" technology. Minimum potential
@@ -2651,7 +2651,7 @@ function getStatPropertyKey(stat) {
 }
 
 // Stats and skills gain another 1.1 multiplier to the required experience at
-// every 10th level: 10-19, 20-29, 30-39 and so on.
+// every level: 1-1, 2-2, 3-3 and so on.
 function getExperienceRequiredForLevel(level) {
     const value = Number(level);
     const current = Number.isFinite(value) && value > 0 ? value : 1;
@@ -2660,7 +2660,7 @@ function getExperienceRequiredForLevel(level) {
         * Math.pow(EXPERIENCE_LEVEL_MULTIPLIER, tiers);
 }
 
-// Character levels use their own requirement curve: every 10th level applies
+// Character levels use their own requirement curve: every level applies
 // another 1.01 multiplier to the experience needed for the next level.
 function getCharacterExperienceRequiredForLevel(level) {
     const value = Number(level);
