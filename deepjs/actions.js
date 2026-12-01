@@ -737,7 +737,18 @@ const ACTIONS = [
         id: "treesharvest",
         label: "Trees Harvest",
         tags: ["harvest"],
-        description: "Harvest a random fruit or nut tree for its resource every second. After 60 seconds the tree gains the Harvested property until the next in-game month.<br>Amount per second: sqrt((AGI + PER) / 2 * (Gardening + Foraging / 2)) / 100.<br>Unlocked after experiencing hunger for the first time.",
+        description: function () {
+            const timeMultiplier = typeof getTreeHarvestTimeMultiplier === "function"
+                ? getTreeHarvestTimeMultiplier()
+                : 1;
+            const duration = TREE_HARVEST_DURATION_SECONDS / timeMultiplier;
+            return "Harvest a random fruit or nut tree for its resource every second. After "
+                + round2(duration)
+                + " seconds the tree gains the Harvested property until the next in-game month."
+                + "<br>Harvest speed scales with SPEED above 100 and Cutting power; total resources per tree stay the same."
+                + "<br>Amount per second: sqrt((AGI + PER) / 2 * (Gardening + Foraging / 2)) / 100."
+                + "<br>Unlocked after experiencing hunger for the first time.";
+        },
         kind: ACTION_KIND.Timed,
         initialState: Activity.Idle,
         startMessage: "You start harvesting trees",

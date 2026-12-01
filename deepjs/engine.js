@@ -3596,6 +3596,22 @@ function markTreeHarvested(tile, speciesName) {
     tile.harvestedTrees[speciesName] = harvested + 1;
 }
 
+function getTreeHarvestSpeedBonus() {
+    const speed = typeof getEffectiveLevel === "function"
+        ? Math.max(0, Number(getEffectiveLevel("speed")) || 0)
+        : 0;
+    const cuttingPower = typeof getCharacterToolPower === "function"
+        ? Math.max(0, Number(getCharacterToolPower("cutting")) || 0)
+        : 0;
+    return Math.max(0, (speed - 100) + cuttingPower * 2);
+}
+
+function getTreeHarvestTimeMultiplier() {
+    const bonus = getTreeHarvestSpeedBonus();
+    if (bonus <= 0) return 1;
+    return (1 + bonus * 0.02) / (bonus * 0.02);
+}
+
 function runTreesHarvestProduction(diff) {
     if (actionStates.treesharvest !== Activity.Active) return;
 
@@ -3605,7 +3621,9 @@ function runTreesHarvestProduction(diff) {
     let remaining = Math.max(0, Number(diff) || 0);
     if (!Number.isFinite(remaining) || remaining <= 0) return;
 
-    const amountPerSecond = getTreeHarvestAmountPerSecond();
+    const timeMultiplier = getTreeHarvestTimeMultiplier();
+    const harvestDuration = TREE_HARVEST_DURATION_SECONDS / timeMultiplier;
+    const amountPerSecond = getTreeHarvestAmountPerSecond() * timeMultiplier;
     const quality = getTreeHarvestQuality();
     if (!Number.isFinite(amountPerSecond) || amountPerSecond <= 0) return;
 
@@ -3620,7 +3638,7 @@ function runTreesHarvestProduction(diff) {
 
         const secondsLeft = Math.max(
             0,
-            TREE_HARVEST_DURATION_SECONDS - treeHarvestState.progress
+            harvestDuration - treeHarvestState.progress
         );
 
         if (secondsLeft <= 0) {
@@ -3645,7 +3663,7 @@ function runTreesHarvestProduction(diff) {
         treeHarvestState.progress += seconds;
         remaining -= seconds;
 
-        if (treeHarvestState.progress >= TREE_HARVEST_DURATION_SECONDS) {
+        if (treeHarvestState.progress >= harvestDuration) {
             markTreeHarvested(tile, species);
             logMessage(species + " is now Harvested");
             treeHarvestState.species = null;
