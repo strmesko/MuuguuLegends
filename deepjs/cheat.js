@@ -250,6 +250,29 @@
             refreshGameUI();
         },
 
+        "call-limbo": function () {
+            closeCheatMenu();
+            if (!player
+                || (typeof playerDeathInProgress !== "undefined"
+                    && playerDeathInProgress)) {
+                setCheatStatus("Limbo is already active.");
+                return;
+            }
+
+            player.hp = 0;
+            if (typeof updateStatusBars === "function") updateStatusBars();
+            if (typeof refreshActionButtons === "function") {
+                refreshActionButtons();
+            }
+            const opened = typeof checkPlayerDeath === "function"
+                ? checkPlayerDeath(
+                    "Called Limbo from the cheat menu.",
+                    { forceLimbo: true }
+                )
+                : false;
+            setCheatStatus(opened ? "Limbo called." : "Could not call Limbo.");
+        },
+
         "add-item": function () {
             const select = cheatMenuElement.querySelector("#cheat-item");
             const raritySelect = cheatMenuElement.querySelector("#cheat-item-rarity");
@@ -437,6 +460,10 @@
             + '      <button type="button" data-cheat="skill-plus">+1 all skills</button>'
             + '      <button type="button" data-cheat="player-exp">+1000 EXP</button>'
             + '    </div>'
+            + '    <div class="cheatrow">'
+            + '      <button type="button" data-cheat="call-limbo">Call limbo</button>'
+            + '    </div>'
+            + '    <div class="cheatmenu-note">Kills the character and opens the Limbo menu.</div>'
             + '  </section>'
             + '  <section class="cheatmenu-section">'
             + '    <h3>Items</h3>'

@@ -483,7 +483,7 @@ function showLimbo(cause) {
     document.body.appendChild(limbo);
 }
 
-function checkPlayerDeath(cause) {
+function checkPlayerDeath(cause, options) {
     if (playerDeathInProgress || !player || player.hp > 0) return false;
 
     playerDeathInProgress = true;
@@ -498,7 +498,9 @@ function checkPlayerDeath(cause) {
             + pointsEarned + " Ascension points.");
     }
     updateAscensionMultiplierDisplay();
-    if (getAscensionUpgradeLevel("ethernalSmuggling") > 0
+    const forceLimbo = !!(options && options.forceLimbo);
+    if (!forceLimbo
+        && getAscensionUpgradeLevel("ethernalSmuggling") > 0
         && getInventoryItemEntries().length > 0) {
         showSmuggleSelection(cause);
     } else {
