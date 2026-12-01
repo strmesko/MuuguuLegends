@@ -5041,26 +5041,14 @@ function getManaSpankingReduction() {
 }
 
 function getManaOverspendDamage(beforeMana, afterMana) {
-    const beforeNegative = Math.max(0, -(Number(beforeMana) || 0));
     const afterNegative = Math.max(0, -(Number(afterMana) || 0));
-    const overspend = Math.max(0, afterNegative - beforeNegative);
-    if (overspend <= 0) return 0;
+    if (afterNegative <= 0) return 0;
+    // No spend means no hit, even if the pool is already in debt.
+    if ((Number(afterMana) || 0) >= (Number(beforeMana) || 0)) return 0;
 
-    // The deeper mana falls below zero, the harder every further point of
-    // overspend hits. Scaling by the deficit relative to maximum mana keeps
-    // the first overspend almost unchanged while a deep debt becomes brutal
-    // without depending on the absolute mana pool size.
-    const maxMana = Math.max(
-        1,
-        Number(typeof player !== "undefined" && player
-            ? player.maxmana
-            : 0) || 1
-    );
-    const depthMultiplier = 1 + Math.sqrt(afterNegative / maxMana);
-
-    return round2(
-        overspend * depthMultiplier * (1 - getManaSpankingReduction())
-    );
+    // Every mana spend made while the pool is already negative hurts for the
+    // whole current debt. ManaSpanking reduces the hit, but never below zero.
+    return round2(afterNegative * (1 - getManaSpankingReduction()));
 }
 
 function inflictManaOverspendDamage(damage) {

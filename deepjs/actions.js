@@ -187,8 +187,11 @@ function performFocusBatch(uses) {
         pendingFocusSkipTime += totalTime;
         // Damage has to wait for the deferred skip as well, otherwise the
         // skipped regeneration would heal it away before the next action tick.
-        pendingFocusOverspendDamage = round2(
-            pendingFocusOverspendDamage + spend.damage
+        // Each hit already covers the whole current debt, so keep the largest
+        // one instead of summing repeated spends.
+        pendingFocusOverspendDamage = Math.max(
+            pendingFocusOverspendDamage,
+            spend.damage
         );
     } else {
         if (typeof simulateTimePassage === "function") {
