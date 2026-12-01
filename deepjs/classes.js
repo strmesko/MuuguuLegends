@@ -442,10 +442,18 @@ function getEquippedInventorySlotBonus(character) {
     return bonus;
 }
 
+function getAscensionInventorySlotBonus() {
+    if (typeof getAscensionUpgradeLevel !== "function") return 0;
+    return 3 * Math.max(0, Math.floor(
+        Number(getAscensionUpgradeLevel("holyWallet")) || 0
+    ));
+}
+
 function getEffectiveInventorySlots(character) {
     return Math.min(
         MAX_INVENTORY_STORAGE,
         INVENTORY_SLOTS + getEquippedInventorySlotBonus(character)
+            + getAscensionInventorySlotBonus()
     );
 }
 
