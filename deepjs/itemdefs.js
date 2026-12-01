@@ -3416,6 +3416,8 @@ function getEquippedPropertyTooltipHtml(key, targetPlayer) {
             effect: "growth",
             percent: totals.growth,
         }) + "</span>");
+        lines.push('<span class="itemproperty">Growth multiplier: ×'
+            + roundItemNumber(1 + totals.growth) + "</span>");
     }
 
     if (!lines.length) return "";
