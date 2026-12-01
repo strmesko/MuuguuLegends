@@ -286,10 +286,15 @@ function getHungerMax() {
     );
 }
 
-// ReduceHungerUse is stored as a positive reduction and subtracts from the
-// hunger gain multiplier. It is capped at 100%, so hunger can never decrease
-// from spending.
+// ReduceHungerUse is stored as a positive reduction. The equipped item's
+// unified power becomes ChantPower: hunger use is multiplied by
+// x / (1 + x), where x = ChantPower * 0.03. It is capped at 1, so hunger can
+// never decrease from spending.
 function getHungerUseMultiplier() {
+    if (typeof getEquippedChantCostMultiplier === "function") {
+        return getEquippedChantCostMultiplier(["reduceHungerUse"]);
+    }
+
     const reduction = Math.max(
         0,
         Number(getGlobalPropertyMultiplier("reduceHungerUse")) - 1
@@ -2082,6 +2087,13 @@ function runBatchProduction(diff, recipe) {
         if (action) stopTimedAction(action);
     };
 
+    const rawCostMultiplier = typeof getActionInputCostMultiplier === "function"
+        ? Number(getActionInputCostMultiplier(actionId))
+        : 1;
+    const costMultiplier = Number.isFinite(rawCostMultiplier)
+        ? Math.max(0, Math.min(1, rawCostMultiplier))
+        : 1;
+
     if (typeof recipe.validate === "function") {
         const error = recipe.validate();
         if (error) {
@@ -2124,7 +2136,8 @@ function runBatchProduction(diff, recipe) {
     }
 
     inputs.forEach(function (input) {
-        const perBatch = Number(input.requirement.amountPerBatch) || 0;
+        const perBatch = (Number(input.requirement.amountPerBatch) || 0)
+            * costMultiplier;
         if (perBatch > 0) limits.push(input.stack.amount / perBatch);
     });
 
@@ -2145,7 +2158,8 @@ function runBatchProduction(diff, recipe) {
     };
 
     inputs.forEach(function (input) {
-        const rawConsumed = batches * input.requirement.amountPerBatch;
+        const rawConsumed = batches * input.requirement.amountPerBatch
+            * costMultiplier;
         const consumed = recipe.roundConsumed
             ? roundAmount(rawConsumed)
             : rawConsumed;
@@ -4763,13 +4777,25 @@ function runGrindFlourProduction(diff) {
 
     let produced = 0;
     const yieldMultiplier = getActionResourceAmountMultiplier("grindflour");
+    const rawCostMultiplier = typeof getActionInputCostMultiplier === "function"
+        ? Number(getActionInputCostMultiplier("grindflour"))
+        : 1;
+    const costMultiplier = Number.isFinite(rawCostMultiplier)
+        ? Math.max(0, Math.min(1, rawCostMultiplier))
+        : 1;
+    const seedCost = costMultiplier;
     for (let batch = 0; batch < batches; batch++) {
-        const seedIds = getAvailableSeedResourceIds();
+        const seedIds = getSeedResourceIds().filter(function (seedId) {
+            const stack = resources[seedId];
+            return seedCost > 0
+                && !!stack
+                && Number(stack.amount) >= seedCost;
+        });
         if (!seedIds.length) break;
 
         seedIds.forEach(function (seedId) {
             const seedStack = resources[seedId];
-            if (!seedStack || Number(seedStack.amount) < 1) return;
+            if (!seedStack || Number(seedStack.amount) < seedCost) return;
 
             const flourId = typeof getFlourResourceIdForSeed === "function"
                 ? getFlourResourceIdForSeed(seedId)
@@ -4777,7 +4803,10 @@ function runGrindFlourProduction(diff) {
             if (!flourId) return;
 
             const quality = getGrindFlourQuality(seedId);
-            seedStack.amount = round2(Math.max(0, Number(seedStack.amount) - 1));
+            seedStack.amount = round2(Math.max(
+                0,
+                Number(seedStack.amount) - seedCost
+            ));
             addResource(flourId, round2(yieldMultiplier), quality);
             produced += 1;
         });
@@ -4889,13 +4918,25 @@ function runPressOilProduction(diff) {
 
     let produced = 0;
     const yieldMultiplier = getActionResourceAmountMultiplier("pressoil");
+    const rawCostMultiplier = typeof getActionInputCostMultiplier === "function"
+        ? Number(getActionInputCostMultiplier("pressoil"))
+        : 1;
+    const costMultiplier = Number.isFinite(rawCostMultiplier)
+        ? Math.max(0, Math.min(1, rawCostMultiplier))
+        : 1;
+    const sourceCost = costMultiplier;
     for (let batch = 0; batch < batches; batch++) {
-        const sourceIds = getAvailableOilSourceResourceIds();
+        const sourceIds = getOilSourceResourceIds().filter(function (sourceId) {
+            const stack = resources[sourceId];
+            return sourceCost > 0
+                && !!stack
+                && Number(stack.amount) >= sourceCost;
+        });
         if (!sourceIds.length) break;
 
         sourceIds.forEach(function (sourceId) {
             const sourceStack = resources[sourceId];
-            if (!sourceStack || Number(sourceStack.amount) < 1) return;
+            if (!sourceStack || Number(sourceStack.amount) < sourceCost) return;
 
             const oilId = typeof getOilResourceIdForSource === "function"
                 ? getOilResourceIdForSource(sourceId)
@@ -4903,7 +4944,10 @@ function runPressOilProduction(diff) {
             if (!oilId) return;
 
             const quality = getPressedOilQuality(sourceId);
-            sourceStack.amount = round2(Math.max(0, Number(sourceStack.amount) - 1));
+            sourceStack.amount = round2(Math.max(
+                0,
+                Number(sourceStack.amount) - sourceCost
+            ));
             addResource(oilId, round2(yieldMultiplier), quality);
             produced += 1;
         });

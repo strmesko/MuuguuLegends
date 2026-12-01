@@ -3329,6 +3329,71 @@ function getEquippedPropertyTotals(key, targetPlayer) {
     return totals;
 }
 
+// Chant power is the unified power of an equipped item that grants the
+// requested affix. Cost-reduction affixes divide the cost by
+// (1 + x) / x, where x = chantPower * 0.03.
+function getItemChantPower(item) {
+    if (!item) return 0;
+    const rarityMultiplier = Number(item.rarityMultiplier);
+    return getItemPowerMultiplier(
+        item.quality,
+        Number.isFinite(rarityMultiplier) ? rarityMultiplier : 1,
+        item.powerVariance
+    );
+}
+
+function getEquippedPropertyItemPower(keys, targetPlayer) {
+    const keyList = Array.isArray(keys) ? keys : [keys];
+    const wanted = new Set(keyList.filter(function (key) {
+        return typeof key === "string" && key;
+    }));
+    if (!wanted.size) return 0;
+
+    const character = targetPlayer || (typeof player !== "undefined" ? player : null);
+    if (!character || !character.equipment) return 0;
+
+    let total = 0;
+    Object.keys(character.equipment).forEach(function (slotId) {
+        const item = character.equipment[slotId];
+        if (!item || !Array.isArray(item.properties)) return;
+
+        // One item contributes its power once, even if it carries both the
+        // generic and the action-specific version of the same affix.
+        const hasProperty = item.properties.some(function (property) {
+            return property
+                && property.type === "global"
+                && wanted.has(property.key);
+        });
+        if (hasProperty) total += getItemChantPower(item);
+    });
+    return total;
+}
+
+function getChantCostMultiplier(chantPower) {
+    const power = Math.max(0, Number(chantPower) || 0);
+    if (power <= 0) return 1;
+
+    const scaled = power * 0.03;
+    // cost / ((1 + x) / x) === cost * x / (1 + x)
+    return scaled / (1 + scaled);
+}
+
+function getEquippedChantCostMultiplier(keys, targetPlayer) {
+    return getChantCostMultiplier(
+        getEquippedPropertyItemPower(keys, targetPlayer)
+    );
+}
+
+// Production inputs use the same chant formula. Items with the generic
+// production affix and items with this exact action affix both count.
+function getActionInputCostMultiplier(actionId) {
+    if (!actionId) return 1;
+    return getEquippedChantCostMultiplier([
+        "productionAllAmount",
+        "actionAmount:" + actionId,
+    ]);
+}
+
 // Tooltip block for a stat/skill description. Returns an empty string when
 // nothing equipped affects that key, so ordinary descriptions stay unchanged.
 function getEquippedPropertyTooltipHtml(key, targetPlayer) {

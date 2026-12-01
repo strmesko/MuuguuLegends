@@ -68,6 +68,12 @@ function getFocusTimeskipMultiplier() {
 }
 
 function getFocusCostMultiplier() {
+    if (typeof getEquippedChantCostMultiplier === "function") {
+        // Focus cost uses the item power of equipped focusCost affixes:
+        // cost * x / (1 + x), x = itemPower * 0.03.
+        return getEquippedChantCostMultiplier(["focusCost"]);
+    }
+
     const reduction = Math.max(
         0,
         Number(getGlobalPropertyMultiplier("focusCost")) - 1
