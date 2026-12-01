@@ -1139,6 +1139,17 @@ function getSpiritSpeakManaCost() {
     return roundCombatDamage(getSpiritSpeakPower() * 3);
 }
 
+function getCombatFleeChance() {
+    if (!activeCombat || !activeCombat.enemy || !activeCombat.player) {
+        return 0;
+    }
+    const hitChance = getCombatHitChance(
+        activeCombat.enemy,
+        activeCombat.player
+    );
+    return Math.max(0, Math.min(100, 100 - hitChance));
+}
+
 function renderCombatSkillButtons() {
     const container = document.getElementById("combatskills");
     if (!container) return;
@@ -1156,8 +1167,22 @@ function renderCombatSkillButtons() {
         container.appendChild(button);
     }
 
+    let fleeButton = document.getElementById("combatskillflee");
+    if (!fleeButton) {
+        fleeButton = document.createElement("button");
+        fleeButton.type = "button";
+        fleeButton.id = "combatskillflee";
+        fleeButton.className = "combatskillbutton";
+        fleeButton.addEventListener("click", function (event) {
+            event.preventDefault();
+            attemptCombatFlee();
+        });
+        container.appendChild(fleeButton);
+    }
+
     if (!activeCombat) {
         button.disabled = true;
+        fleeButton.disabled = true;
         return;
     }
 
@@ -1177,6 +1202,44 @@ function renderCombatSkillButtons() {
         "Heals " + formatCombatStat(getSpiritSpeakHeal()) + " HP"
         + "<br>Mana cost: " + formatCombatStat(cost)
         + "<br>Cooldown: " + Math.round(SPIRIT_SPEAK_COOLDOWN_MS / 1000) + "s");
+
+    const fleeChance = Math.round(getCombatFleeChance());
+    fleeButton.disabled = activeCombat.finished || hp <= 0;
+    fleeButton.innerText = "Flee (" + fleeChance + "%)";
+    fleeButton.setAttribute("data-tooltip",
+        "Chance to escape: " + fleeChance + "%"
+        + "<br>Based on your dodge chance against this enemy."
+        + "<br>A failed escape lets the enemy strike immediately.");
+}
+
+function attemptCombatFlee() {
+    if (!activeCombat || activeCombat.finished) return false;
+    if (typeof player === "undefined" || !player) return false;
+
+    const hp = Math.max(0, Number(player.hp) || 0);
+    if (hp <= 0) return false;
+
+    const chance = getCombatFleeChance();
+    if (Math.random() * 100 < chance) {
+        logCombat("You escape from " + activeCombat.enemy.name + ".");
+        if (activeCombat.autoCloseTimer) {
+            clearTimeout(activeCombat.autoCloseTimer);
+            activeCombat.autoCloseTimer = null;
+        }
+        // Fleeing ends the fight without a defeat: do not run finishCombat,
+        // which would trigger the player death flow.
+        exitCombat();
+        return true;
+    }
+
+    logCombat("You fail to escape!");
+    // A failed escape gives the enemy one immediate hit, no matter where its
+    // normal attack timer is.
+    performCombatAttack(activeCombat.enemy, activeCombat.player);
+    if (activeCombat && !activeCombat.finished) {
+        renderCombatOverlay();
+    }
+    return false;
 }
 
 function castSpiritSpeak() {
