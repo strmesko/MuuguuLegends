@@ -814,6 +814,47 @@ function createPlayerCombatant() {
     };
 }
 
+// Combatants keep a snapshot of stats and skills so a tick uses stable values.
+// A mid-fight level-up must refresh that snapshot; otherwise the panel, hit
+// chance and attack speed keep the values from the start of the battle.
+function refreshPlayerCombatantStats(combatant) {
+    if (!combatant || combatant.kind !== "player") return combatant;
+    if (typeof player === "undefined" || !player) return combatant;
+
+    if (!combatant.stats || typeof combatant.stats !== "object") {
+        combatant.stats = {};
+    }
+    if (!combatant.skills || typeof combatant.skills !== "object") {
+        combatant.skills = {};
+    }
+
+    COMBAT_STAT_KEYS.forEach(function (key) {
+        combatant.stats[key] = typeof getEffectiveLevel === "function"
+            ? Math.max(0, Number(getEffectiveLevel(key)) || 0)
+            : Math.max(0, Number(combatant.stats[key]) || 0);
+    });
+    COMBAT_SKILL_KEYS.forEach(function (key) {
+        combatant.skills[key] = typeof getEffectiveLevel === "function"
+            ? Math.max(0, Number(getEffectiveLevel(key)) || 0)
+            : Math.max(0, Number(combatant.skills[key]) || 0);
+    });
+
+    combatant.hp = Math.max(0, Number(player.hp) || 0);
+    combatant.maxHp = Math.max(0, Number(player.maxhp) || 0);
+    combatant.mana = Math.max(0, Number(player.mana) || 0);
+    combatant.maxMana = Math.max(0, Number(player.maxmana) || 0);
+    combatant.sp = Math.max(0, Number(player.stamina) || 0);
+    combatant.maxSp = Math.max(0, Number(player.maxstamina) || 0);
+
+    if (combatant.hp > combatant.maxHp) combatant.hp = combatant.maxHp;
+    if (combatant.mana > combatant.maxMana) {
+        combatant.mana = combatant.maxMana;
+    }
+    if (combatant.sp > combatant.maxSp) combatant.sp = combatant.maxSp;
+
+    return combatant;
+}
+
 function createMobCombatant(mobId, level, prefixes) {
     const def = MOBS[mobId] || MOBS.catterpuwa;
     const tileX = typeof currentTile !== "undefined" && currentTile
@@ -1077,12 +1118,7 @@ function renderCombatOverlay() {
     ensureCombatOverlay().style.display = "flex";
 
     if (activeCombat.player.kind === "player" && typeof player !== "undefined" && player) {
-        activeCombat.player.hp = Math.max(0, Number(player.hp) || 0);
-        activeCombat.player.maxHp = Math.max(0, Number(player.maxhp) || 0);
-        activeCombat.player.mana = Math.max(0, Number(player.mana) || 0);
-        activeCombat.player.maxMana = Math.max(0, Number(player.maxmana) || 0);
-        activeCombat.player.sp = Math.max(0, Number(player.stamina) || 0);
-        activeCombat.player.maxSp = Math.max(0, Number(player.maxstamina) || 0);
+        refreshPlayerCombatantStats(activeCombat.player);
     }
 
     const playerCombatant = activeCombat.player;
