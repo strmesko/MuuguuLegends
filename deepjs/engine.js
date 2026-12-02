@@ -762,6 +762,9 @@ function updateAutoHungerEating() {
         : null;
     const autoCookLogging = typeof beginAutoCookLogBatch === "function";
     if (autoCookLogging) beginAutoCookLogBatch();
+    const autoCookRenderBatch = typeof beginCraftPanelRenderBatch === "function";
+    if (autoCookRenderBatch) beginCraftPanelRenderBatch();
+    let autoCookCooked = false;
 
     try {
     while (hunger > 0 && safety < 1000) {
@@ -790,6 +793,7 @@ function updateAutoHungerEating() {
                     : 1;
                 if (autoCookPlan) autoCookPlan.targetDishes = batchTarget;
                 if (autoCookDietFood(autoCookPlan)) {
+                    autoCookCooked = true;
                     if (typeof noteAutoCookDish === "function") {
                         noteAutoCookDish();
                     }
@@ -809,6 +813,7 @@ function updateAutoHungerEating() {
                             );
                         }
                         if (!autoCookDietFood(autoCookPlan)) break;
+                        autoCookCooked = true;
                         if (typeof noteAutoCookDish === "function") {
                             noteAutoCookDish();
                         }
@@ -892,7 +897,13 @@ function updateAutoHungerEating() {
         excludedId = resourceId;
     }
     } finally {
+        if (autoCookRenderBatch) endCraftPanelRenderBatch();
         if (autoCookLogging) endAutoCookLogBatch();
+    }
+
+    if (autoCookRenderBatch && autoCookCooked
+        && typeof renderCraftPanels === "function") {
+        renderCraftPanels();
     }
 
     if (getHungerValue() <= 0) {

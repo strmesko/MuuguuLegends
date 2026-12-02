@@ -6030,6 +6030,26 @@ function canAffordCraftIngredients(recipe, ingredientRecipe) {
     });
 }
 
+// Auto-cooking can prepare a whole batch in one tick. Rebuilding every craft
+// panel after each dish costs hundreds of milliseconds and freezes the page,
+// so the caller suppresses those rebuilds and refreshes the UI once at the end.
+let craftPanelRenderSuppressionDepth = 0;
+
+function beginCraftPanelRenderBatch() {
+    craftPanelRenderSuppressionDepth += 1;
+}
+
+function endCraftPanelRenderBatch() {
+    craftPanelRenderSuppressionDepth = Math.max(
+        0,
+        craftPanelRenderSuppressionDepth - 1
+    );
+}
+
+function isCraftPanelRenderSuppressed() {
+    return craftPanelRenderSuppressionDepth > 0;
+}
+
 function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices) {
     const choices = presetChoices || buildAutoCookChoices(recipe, level, priorityStat);
     if (!choices) return false;
@@ -6136,6 +6156,7 @@ function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices) {
         // simulation skips this: rebuilding every panel per dish is what made
         // long catch-up runs crawl.
         if (typeof renderCraftPanels === "function"
+            && !isCraftPanelRenderSuppressed()
             && !(typeof isOfflineSimulationRunning === "function"
                 && isOfflineSimulationRunning())) {
             renderCraftPanels();
