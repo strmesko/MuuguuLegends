@@ -896,6 +896,15 @@
         : RESOURCE_DEFAULT_QUALITY;
       return round2(quality);
     }
+    function formatResourceAmountForDisplay(resource){
+      const amount = Number(resource && resource.amount) || 0;
+      // Tempus accrues in tiny fractions (0.001 per skipped game hour), so a
+      // two-decimal resource counter would hide the whole first hour.
+      if (resource && resource.id === RESOURCE_IDS.TEMPUS) {
+        return String(Math.round(amount * 1000) / 1000);
+      }
+      return String(round2(amount));
+    }
     function renderResource(resource){
       const container = getResourceContainer(resource);
       if (!container) return;
@@ -916,7 +925,7 @@
         item.appendChild(label);
       }
       renderItemImage(item, resource.name);
-      label.innerText = resource.name + ' Q' + formatResourceQuality(resource) + ' x:' + round2(resource.amount) + resource.unitType;
+      label.innerText = resource.name + ' Q' + formatResourceQuality(resource) + ' x:' + formatResourceAmountForDisplay(resource) + resource.unitType;
 
       const definition = RESOURCE_DEFS[resource.id];
       const gemLines = [];
