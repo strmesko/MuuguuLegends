@@ -6454,6 +6454,60 @@ function autoCookDietFood(plan) {
 
 // --- crafting action -------------------------------------------------------
 
+// Everything a craft produces is decided here once: quality, rarity, the
+// result name, potential bonuses and the item property block. Single crafts and
+// bulk food batches share it, so a stack of 10000 dishes is not rolled 10000
+// times.
+function prepareCraftOutcome(recipe) {
+    const qualityInfo = getCraftQualityInfo(recipe);
+    const choice = getSelectedCraftChoice(recipe);
+    const isJewerly = recipe.category === "jewerly";
+    const isRing = recipe.id === RING_RECIPE_ID;
+    const jewerlyCutId = isJewerly && !isRing
+        ? rollJewerlyCut(getJewerlyLevel())
+        : null;
+    const gemstoneDefinition = isJewerly && !isRing && choice != null
+        ? RESOURCE_DEFS[choice]
+        : null;
+    let rarity = isRing
+        ? getRingRarityId(recipe)
+        : (isJewerly
+            ? (gemstoneDefinition && gemstoneDefinition.gemRarity) || ITEM_RARITIES.Common
+            : rollCraftRarity(qualityInfo.rawQuality, qualityInfo.skillLevel));
+    if (!isJewerly) {
+        rarity = getItemChoiceBoostedRarity(recipe, rarity);
+    }
+    const craftedName = isRing
+        ? getCraftResultName(recipe)
+        : (isJewerly
+            ? getJewerlyResultName(choice, jewerlyCutId)
+            : getCraftResultName(recipe));
+    const potentialBonuses = isJewerly
+        ? null
+        : getCraftPotentialBonuses(
+            recipe,
+            qualityInfo.quality,
+            rarity
+        );
+    const itemProperties = isRing
+        ? createRingProperties(recipe, qualityInfo.quality, rarity)
+        : (isJewerly
+            ? createJewerlyProperties(choice, qualityInfo.quality, jewerlyCutId)
+            : undefined);
+
+    return {
+        qualityInfo: qualityInfo,
+        choice: choice,
+        isJewerly: isJewerly,
+        isRing: isRing,
+        jewerlyCutId: jewerlyCutId,
+        rarity: rarity,
+        craftedName: craftedName,
+        potentialBonuses: potentialBonuses,
+        itemProperties: itemProperties,
+    };
+}
+
 function performCraft(recipe, options) {
     if (!recipe) return false;
 
@@ -6495,41 +6549,17 @@ function performCraft(recipe, options) {
         return false;
     }
 
-    const qualityInfo = getCraftQualityInfo(recipe);
-    const choice = getSelectedCraftChoice(recipe);
-    const isJewerly = recipe.category === "jewerly";
-    const isRing = recipe.id === RING_RECIPE_ID;
-    const jewerlyCutId = isJewerly && !isRing
-        ? rollJewerlyCut(getJewerlyLevel())
-        : null;
-    const gemstoneDefinition = isJewerly && !isRing && choice != null
-        ? RESOURCE_DEFS[choice]
-        : null;
-    let rarity = isRing
-        ? getRingRarityId(recipe)
-        : (isJewerly
-            ? (gemstoneDefinition && gemstoneDefinition.gemRarity) || ITEM_RARITIES.Common
-            : rollCraftRarity(qualityInfo.rawQuality, qualityInfo.skillLevel));
-    if (!isJewerly) {
-        rarity = getItemChoiceBoostedRarity(recipe, rarity);
-    }
-    const craftedName = isRing
-        ? getCraftResultName(recipe)
-        : (isJewerly
-            ? getJewerlyResultName(choice, jewerlyCutId)
-            : getCraftResultName(recipe));
-    const potentialBonuses = isJewerly
-        ? null
-        : getCraftPotentialBonuses(
-            recipe,
-            qualityInfo.quality,
-            rarity
-        );
-    const itemProperties = isRing
-        ? createRingProperties(recipe, qualityInfo.quality, rarity)
-        : (isJewerly
-            ? createJewerlyProperties(choice, qualityInfo.quality, jewerlyCutId)
-            : undefined);
+    const prepared = (options && options.prepared)
+        || prepareCraftOutcome(recipe);
+    const qualityInfo = prepared.qualityInfo;
+    const choice = prepared.choice;
+    const isJewerly = prepared.isJewerly;
+    const isRing = prepared.isRing;
+    const jewerlyCutId = prepared.jewerlyCutId;
+    const rarity = prepared.rarity;
+    const craftedName = prepared.craftedName;
+    const potentialBonuses = prepared.potentialBonuses;
+    const itemProperties = prepared.itemProperties;
 
     if (chosenItem) {
         consumeCraftItemChoice(recipe, chosenItem);
@@ -6638,6 +6668,136 @@ function performCraft(recipe, options) {
     return true;
 }
 
+// A food batch only changes the size of the resulting stack. Running the full
+// performCraft() path once per dish made 10000-dish batches freeze the page on
+// ingredient selection, quality rolls and experience loops. This path picks the
+// ingredients once, spends them for the whole batch and creates one stack.
+// Returns {status:"fallback", prepared} for perishable item/sauce choices so
+// the caller can reuse the same crafted outcome in the per-dish loop.
+function performFoodCraftBatch(recipe, target) {
+    const resultName = getCraftResultName(recipe);
+
+    if (!getCraftSkill(recipe)) {
+        logMessage("You don't know how to craft " + resultName);
+        return { status: "failed" };
+    }
+
+    const missingStation = getCraftStationRequirements(recipe).find(function (requirement) {
+        return !requirement.ok;
+    });
+    if (missingStation) {
+        logMessage(missingStation.message);
+        return { status: "failed" };
+    }
+
+    const itemChoice = getCraftItemChoice(recipe);
+    const chosenItem = getSelectedCraftItemChoice(recipe);
+    const selectedSauces = getSelectedCraftSauceItems(recipe);
+    if (itemChoice && !chosenItem && itemChoice.optional !== true) {
+        const neededDefinition = ITEM_DEFS[getCraftItemChoiceIds(itemChoice)[0]];
+        logMessage("You need " + (neededDefinition ? neededDefinition.name : "an item")
+            + " to craft " + resultName);
+        return { status: "failed" };
+    }
+
+    // Item choices and sauces are consumed one instance per dish, so the bulk
+    // shortcut is not safe for them. The caller falls back to the per-dish loop
+    // and reuses the prepared outcome there.
+    if (chosenItem || selectedSauces.length) {
+        return { status: "fallback", prepared: prepareCraftOutcome(recipe) };
+    }
+
+    if (!canCraftRecipe(recipe)) {
+        logMessage("You cannot craft " + resultName + " right now.");
+        return { status: "failed" };
+    }
+
+    if (!hasInventoryRoomForItem(recipe.itemId)) {
+        logMessage("Your inventory is full, cannot craft " + resultName);
+        return { status: "failed" };
+    }
+
+    const definition = getItemDefinition(recipe.itemId);
+    const countPerCraft = Math.max(
+        1,
+        Math.floor(Number(definition && definition.count) || 1)
+    );
+
+    const requirements = getCraftRequirements(recipe);
+    let crafted = Math.max(1, Math.floor(Number(target) || 1));
+    requirements.forEach(function (requirement) {
+        const amountPerDish = Math.max(0, Number(requirement.amount) || 0)
+            * countPerCraft;
+        if (amountPerDish <= 0) return;
+        const stack = resources[requirement.resourceId];
+        const available = stack ? Math.max(0, Number(stack.amount) || 0) : 0;
+        crafted = Math.min(
+            crafted,
+            Math.floor((available + 1e-9) / amountPerDish)
+        );
+    });
+
+    if (crafted <= 0) {
+        logMessage("Not enough resources to craft " + resultName);
+        return { status: "failed" };
+    }
+
+    const prepared = prepareCraftOutcome(recipe);
+    const qualityInfo = prepared.qualityInfo;
+    const rarity = prepared.rarity;
+    const potentialBonuses = prepared.potentialBonuses;
+    const craftedName = prepared.craftedName;
+    const totalItems = crafted * countPerCraft;
+
+    requirements.forEach(function (requirement) {
+        const stack = resources[requirement.resourceId];
+        if (!stack) return;
+        stack.amount = round2(Math.max(
+            0,
+            stack.amount - requirement.amount * countPerCraft * crafted
+        ));
+    });
+
+    const item = createItemInstance(recipe.itemId, {
+        count: totalItems,
+        quality: qualityInfo.quality,
+        rarity: rarity,
+        displayName: craftedName,
+        primaryStat: recipe.stat || null,
+        sourceResourceId: prepared.choice,
+        potentialBonuses: potentialBonuses,
+        tags: getCraftRecipeTags(recipe),
+    });
+
+    if (recipe.gemBonus === true) {
+        const gemProperties = createGemBonusProperties(
+            recipe,
+            qualityInfo.quality
+        );
+        if (gemProperties.length) {
+            item.properties = mergeCraftedItemProperties(
+                (Array.isArray(item.properties) ? item.properties : [])
+                    .concat(gemProperties)
+            );
+        }
+    }
+
+    addCraftedItem(item);
+
+    const skill = getCraftSkill(recipe);
+    const exp = round2(
+        CRAFT_SKILL_EXP_MULTIPLIER * qualityInfo.quality
+        * getRarityMultiplier(rarity)
+    );
+    skill.addexp(exp * crafted);
+
+    const luckExp = getCraftLuckExpForRarity(rarity);
+    if (luckExp > 0 && player.luck) player.luck.addexp(luckExp * crafted);
+
+    logMessage("You crafted " + craftedName + " x" + totalItems + ".");
+    return { status: "done" };
+}
+
 function performCraftBatch(recipe, quantity) {
     if (!recipe) return false;
 
@@ -6650,9 +6810,25 @@ function performCraftBatch(recipe, quantity) {
     if (target <= 0) return false;
     if (target === 1) return performCraft(recipe);
 
+    let fallbackPrepared = null;
+    if (isFood) {
+        const bulk = performFoodCraftBatch(recipe, target);
+        if (bulk.status === "done") {
+            if (typeof renderResources === "function") renderResources();
+            if (typeof renderInventorySlots === "function") renderInventorySlots();
+            renderCraftPanels();
+            return true;
+        }
+        if (bulk.status === "failed") return false;
+        fallbackPrepared = bulk.prepared || null;
+    }
+
     let crafted = 0;
     for (let index = 0; index < target; index++) {
-        if (!performCraft(recipe, { silent: true })) break;
+        if (!performCraft(recipe, {
+            silent: true,
+            prepared: fallbackPrepared,
+        })) break;
         crafted += 1;
     }
     if (crafted <= 0) return false;
