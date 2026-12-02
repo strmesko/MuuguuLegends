@@ -312,6 +312,12 @@ function showSmuggleSelection(cause) {
         button.innerText = name
             + " | Q" + (Number(item.quality) || 1)
             + (rarityLabel ? " | " + rarityLabel : "");
+        if (typeof getItemTooltipHtml === "function") {
+            button.setAttribute(
+                "data-tooltip",
+                getItemTooltipHtml(item, name)
+            );
+        }
         button.addEventListener("click", function () {
             selectedIndex = entry.index;
             Array.prototype.forEach.call(list.children, function (child) {

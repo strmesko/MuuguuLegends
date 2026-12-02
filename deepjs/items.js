@@ -1115,6 +1115,31 @@ function syncInventorySlotElements(slotCount) {
     }
 }
 
+// Shared item tooltip used by the inventory and the Limbo smuggle screen, so
+// both show exactly the same stats, rarity, bonuses, properties and description.
+function getItemTooltipHtml(item, itemName) {
+    if (!item) return "";
+
+    const name = itemName || (typeof getInventoryItemName === "function"
+        ? getInventoryItemName(item)
+        : "item");
+    const quality = typeof item.quality === "number"
+        ? " | quality: " + item.quality
+        : "";
+    const stackCount = Math.max(1, Math.floor(item.count || 1));
+    const stackLine = stackCount > 1 ? " x" + stackCount : "";
+    const rarityLine = getItemRarityLine(item);
+    const bonusHtml = getItemBonusHtml(item);
+    const propertiesHtml = getItemPropertiesHtml(item);
+    const description = getItemDescription(item);
+
+    return getItemNameHtml(item, name) + stackLine + quality
+        + (rarityLine ? "<br>" + rarityLine : "")
+        + (bonusHtml ? "<br>" + bonusHtml : "")
+        + (propertiesHtml ? "<br>" + propertiesHtml : "")
+        + (description ? "<br>" + description : "");
+}
+
 function renderInventorySlots() {
     if (typeof player === "undefined" || !player || !Array.isArray(player.equipinventory)) return;
 
@@ -1146,22 +1171,9 @@ function renderInventorySlots() {
 
         slot.dataset.rarity = getItemRarityId(item) || "";
 
-        const quality = typeof item.quality === "number"
-            ? " | quality: " + item.quality
-            : "";
-        const stackCount = Math.max(1, Math.floor(item.count || 1));
-        const stackLine = stackCount > 1 ? " x" + stackCount : "";
-        const rarityLine = getItemRarityLine(item);
-        const bonusHtml = getItemBonusHtml(item);
-        const propertiesHtml = getItemPropertiesHtml(item);
-        const description = getItemDescription(item);
         slot.setAttribute(
             "data-tooltip",
-            getItemNameHtml(item, itemName) + stackLine + quality
-                + (rarityLine ? "<br>" + rarityLine : "")
-                + (bonusHtml ? "<br>" + bonusHtml : "")
-                + (propertiesHtml ? "<br>" + propertiesHtml : "")
-                + (description ? "<br>" + description : "")
+            getItemTooltipHtml(item, itemName)
                 + (locked
                     ? "<br><span class=\"inventory-lock-note\">Locked: protected from Scrap all and sorting.</span>"
                     : "")
