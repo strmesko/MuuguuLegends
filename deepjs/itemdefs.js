@@ -2088,7 +2088,8 @@ const ITEM_DEFS = Object.freeze({
         id: ITEM_IDS.CARVED_GEMSTONE,
         name: "Carved gemstone",
         kind: ITEM_KINDS.Trinket,
-        stackable: false,
+        stackable: true,
+        stackSignature: true,
         weight: 0.01,
         rarity: ITEM_RARITIES.Common,
         quality: 1,
@@ -3743,7 +3744,18 @@ function restoreItemInstance(savedItem) {
     if (savedItem instanceof ItemInstance) return savedItem;
 
     const itemId = savedItem.itemId ?? savedItem.id;
-    if (!getItemDefinition(itemId)) return null;
+    if (!getItemDefinition(itemId)) {
+        // Missing ids used to disappear silently, which looked like items
+        // failing to load after an update.
+        if (typeof console !== "undefined" && console.warn) {
+            console.warn(
+                "Cannot restore item with unknown id:",
+                itemId,
+                savedItem.displayName || savedItem.name || ""
+            );
+        }
+        return null;
+    }
 
     return createItemInstance(itemId, {
         quality: savedItem.quality,

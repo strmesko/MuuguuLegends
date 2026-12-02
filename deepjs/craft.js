@@ -3647,6 +3647,69 @@ function setCraftBonusChoice(recipe, index, resourceId) {
     return true;
 }
 
+function getAutoGemScore(recipe, resourceId, quality) {
+    const properties = createJewerlyProperties(resourceId, quality, "normal");
+    if (!properties.length) return -1;
+
+    const keys = new Set();
+    let total = 0;
+    properties.forEach(function (property) {
+        if (property && property.key) keys.add(property.key);
+        total += Number(property && property.percent) || 0;
+        total += Number(property && property.value) || 0;
+    });
+
+    // Prefer gems that fill more distinct stat slots, then more properties.
+    return keys.size * 1000 + properties.length * 10 + total;
+}
+
+function autoSelectCraftGems(recipe) {
+    if (!recipe) return false;
+
+    const choices = getCraftBonusChoices(recipe);
+    if (!choices.length) return false;
+
+    const quality = getCraftQualityInfo(recipe).quality;
+    const candidates = getCraftBonusResourceIds(recipe).slice();
+    const amountPerGem = Math.max(
+        1,
+        Math.floor(Number(recipe.bonusChoiceAmount) || 1)
+    );
+    const available = {};
+    candidates.forEach(function (resourceId) {
+        available[resourceId] = Math.floor(
+            getResourceAmount(resourceId) / amountPerGem
+        );
+    });
+
+    let picked = 0;
+    choices.forEach(function (current, index) {
+        let bestId = null;
+        let bestScore = -1;
+        candidates.forEach(function (resourceId) {
+            if (available[resourceId] <= 0) return;
+            const score = getAutoGemScore(recipe, resourceId, quality);
+            if (score > bestScore) {
+                bestScore = score;
+                bestId = resourceId;
+            }
+        });
+        if (bestId != null && bestScore >= 0 && available[bestId] > 0) {
+            setCraftBonusChoice(recipe, index, bestId);
+            available[bestId] -= 1;
+            picked += 1;
+        }
+    });
+
+    if (picked > 0) {
+        logMessage("AutoGems selected " + picked + " gemstone"
+            + (picked === 1 ? "" : "s") + ".");
+    } else {
+        logMessage("AutoGems found no available gemstones.");
+    }
+    return picked > 0;
+}
+
 function getCraftSauceItemIds() {
     return typeof SAUCE_ITEM_DEFINITIONS !== "undefined"
         ? SAUCE_ITEM_DEFINITIONS.map(function (sauce) { return sauce.id; })
@@ -4237,9 +4300,39 @@ function hasFreeInventorySlot() {
     return getFreeInventorySlotCount() > 0;
 }
 
-function getInventoryStackIndexForItem(itemId) {
+function getItemStackSignature(item) {
+    if (!item) return "";
+
+    const properties = Array.isArray(item.properties)
+        ? item.properties.map(function (property) {
+            if (!property) return "";
+            return [
+                property.type || "",
+                property.key || "",
+                property.effect || "",
+                property.percent == null ? "" : property.percent,
+                property.value == null ? "" : property.value
+            ].join(":");
+        }).sort()
+        : [];
+    const tags = Array.isArray(item.tags) ? item.tags.slice().sort() : [];
+
+    return [
+        String(item.itemId),
+        String(item.quality == null ? "" : item.quality),
+        String(item.rarityId || item.rarity || ""),
+        String(item.displayName || ""),
+        properties.join("|"),
+        tags.join("|")
+    ].join("~");
+}
+
+function getInventoryStackIndexForItem(itemId, sourceItem) {
     if (!player || !Array.isArray(player.equipinventory)) return -1;
 
+    const sourceSignature = sourceItem
+        ? getItemStackSignature(sourceItem)
+        : null;
     const slotCount = Math.min(
         player.equipinventory.length,
         getEffectiveInventorySlots()
@@ -4252,6 +4345,11 @@ function getInventoryStackIndexForItem(itemId) {
             ? item.definition
             : getItemDefinition(item.itemId);
         if (definition && (definition.stackable === true || definition.food)) {
+            if (definition.stackSignature === true
+                && sourceSignature !== null
+                && getItemStackSignature(item) !== sourceSignature) {
+                continue;
+            }
             return index;
         }
     }
@@ -4266,7 +4364,9 @@ function hasInventoryRoomForItem(itemId) {
 function getCraftOutputCapacity(recipe) {
     if (!recipe) return 0;
     const definition = getItemDefinition(recipe.itemId);
-    if (definition && definition.food) return Infinity;
+    if (definition && (definition.food || definition.stackable === true)) {
+        return Infinity;
+    }
     return getFreeInventorySlotCount();
 }
 
@@ -4281,7 +4381,7 @@ function getCraftQuantityForRecipe(recipe) {
 function canCraftOutputFit(recipe) {
     if (!recipe) return false;
     const definition = getItemDefinition(recipe.itemId);
-    if (definition && definition.food) {
+    if (definition && (definition.food || definition.stackable === true)) {
         return hasInventoryRoomForItem(recipe.itemId);
     }
     return getCraftOutputCapacity(recipe) > 0;
@@ -4291,7 +4391,7 @@ function addCraftedItem(item) {
     if (!player || !Array.isArray(player.equipinventory)) return false;
 
     // Food stacks into an existing matching pile without using another slot.
-    const stackIndex = getInventoryStackIndexForItem(item.itemId);
+    const stackIndex = getInventoryStackIndexForItem(item.itemId, item);
     if (stackIndex !== -1) {
         const stack = player.equipinventory[stackIndex];
         stack.count = Math.max(1, Math.floor(stack.count || 1))
@@ -5113,6 +5213,25 @@ function renderCraftResources(category) {
             row.appendChild(bonusSelect);
             bonusBox.appendChild(row);
         });
+
+        if (recipe.bonusChoiceSlotsFromSkill === "jewerly") {
+            const autoGemsButton = document.createElement("button");
+            autoGemsButton.type = "button";
+            autoGemsButton.id = "autogems-" + category.id + "-" + recipe.id;
+            autoGemsButton.className = "craftbutton autogemsbutton";
+            autoGemsButton.innerText = "AutoGems";
+            autoGemsButton.setAttribute(
+                "data-tooltip",
+                "Automatically selects available gemstones that use the most stat slots."
+            );
+            autoGemsButton.addEventListener("click", function () {
+                if (!autoSelectCraftGems(recipe)) return;
+                renderCraftResources(category);
+                renderCraftDetails(category);
+                refreshCraftAvailability();
+            });
+            bonusBox.appendChild(autoGemsButton);
+        }
 
         panel.appendChild(bonusBox);
     }
@@ -6770,15 +6889,6 @@ function performFoodCraftBatch(recipe, target) {
     const craftedName = prepared.craftedName;
     const totalItems = crafted * countPerCraft;
 
-    requirements.forEach(function (requirement) {
-        const stack = resources[requirement.resourceId];
-        if (!stack) return;
-        stack.amount = round2(Math.max(
-            0,
-            stack.amount - requirement.amount * countPerCraft * crafted
-        ));
-    });
-
     const item = createItemInstance(recipe.itemId, {
         count: totalItems,
         quality: qualityInfo.quality,
@@ -6787,6 +6897,7 @@ function performFoodCraftBatch(recipe, target) {
         primaryStat: recipe.stat || null,
         sourceResourceId: prepared.choice,
         potentialBonuses: potentialBonuses,
+        properties: prepared.itemProperties,
         tags: getCraftRecipeTags(recipe),
     });
 
@@ -6803,16 +6914,40 @@ function performFoodCraftBatch(recipe, target) {
         }
     }
 
+    // Make sure the finished item has somewhere to go before consuming inputs.
+    if (getInventoryStackIndexForItem(recipe.itemId, item) === -1
+        && !hasFreeInventorySlot()) {
+        logMessage("Your inventory is full, cannot craft " + resultName);
+        return { status: "failed" };
+    }
+
+    requirements.forEach(function (requirement) {
+        const stack = resources[requirement.resourceId];
+        if (!stack) return;
+        stack.amount = round2(Math.max(
+            0,
+            stack.amount - requirement.amount * countPerCraft * crafted
+        ));
+    });
+
     addCraftedItem(item);
 
     const skill = getCraftSkill(recipe);
-    const exp = round2(
-        CRAFT_SKILL_EXP_MULTIPLIER * qualityInfo.quality
-        * getRarityMultiplier(rarity)
-    );
+    const exp = prepared.isJewerly
+        ? getJewerlyCraftExp(
+            qualityInfo.quality,
+            prepared.isRing ? "normal" : prepared.jewerlyCutId,
+            rarity
+        )
+        : round2(
+            CRAFT_SKILL_EXP_MULTIPLIER * qualityInfo.quality
+            * getRarityMultiplier(rarity)
+        );
     skill.addexp(exp * crafted);
 
-    const luckExp = getCraftLuckExpForRarity(rarity);
+    const luckExp = prepared.isJewerly
+        ? 0
+        : getCraftLuckExpForRarity(rarity);
     if (luckExp > 0 && player.luck) player.luck.addexp(luckExp * crafted);
 
     logMessage("You crafted " + craftedName + " x" + totalItems + ".");
@@ -6823,16 +6958,17 @@ function performCraftBatch(recipe, quantity) {
     if (!recipe) return false;
 
     const definition = getItemDefinition(recipe.itemId);
-    const isFood = !!(definition && definition.food);
+    const isStackable = !!(definition
+        && (definition.food || definition.stackable === true));
     let target = Math.max(1, Math.floor(Number(quantity) || 1));
-    if (!isFood) {
+    if (!isStackable) {
         target = Math.min(target, getCraftOutputCapacity(recipe));
     }
     if (target <= 0) return false;
     if (target === 1) return performCraft(recipe);
 
     let fallbackPrepared = null;
-    if (isFood) {
+    if (isStackable) {
         const bulk = performFoodCraftBatch(recipe, target);
         if (bulk.status === "done") {
             if (typeof renderResources === "function") renderResources();

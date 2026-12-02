@@ -632,10 +632,16 @@
         const inventory = new Array(MAX_INVENTORY_STORAGE).fill(null);
         if (!Array.isArray(savedInventory)) return inventory;
 
+        // Compact restored items to the front. Keeping the original indices
+        // could strand items beyond the current effective slot count, where
+        // the inventory grid does not render them.
         const slotCount = Math.min(savedInventory.length, MAX_INVENTORY_STORAGE);
+        let targetIndex = 0;
         for (let slotIndex = 0; slotIndex < slotCount; slotIndex++) {
             const item = restoreItemInstance(savedInventory[slotIndex]);
-            if (item) inventory[slotIndex] = item;
+            if (!item) continue;
+            inventory[targetIndex] = item;
+            targetIndex += 1;
         }
 
         return inventory;
