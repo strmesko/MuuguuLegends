@@ -2043,7 +2043,6 @@ function renderStatusIcons() {
                     input.className = 'habitrange habitnumber';
                     input.id = 'habitsetting-' + habit.id;
                     input.min = '0';
-                    input.max = String(DIET_AUTO_COOK_EXTRA_MAX);
                     input.step = '1';
                     input.value = String(getDietAutoCookExtraDishes());
 

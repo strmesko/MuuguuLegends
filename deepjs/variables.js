@@ -670,12 +670,10 @@ function getDietAutoCookCategory() {
         : "";
 }
 
-const DIET_AUTO_COOK_EXTRA_MAX = 100;
-
 function clampDietAutoCookExtraDishes(value) {
     const numeric = Math.floor(Number(value));
     if (!Number.isFinite(numeric) || numeric < 0) return 0;
-    return Math.min(DIET_AUTO_COOK_EXTRA_MAX, numeric);
+    return numeric;
 }
 
 function getDietAutoCookExtraDishes() {
