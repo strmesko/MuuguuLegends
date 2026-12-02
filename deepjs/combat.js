@@ -621,6 +621,19 @@ function getPlayerCombatSkillLevel(key) {
     return Math.max(0, Number(getEffectiveLevel(key)) || 0);
 }
 
+// Weapon-specific debuffs applied by player attacks.
+const WEAPON_BLEED_CHANCE = 0.05;
+const WEAPON_BLEED_DURATION_SECONDS = 6;
+const WEAPON_BLEED_MAX_STACKS = 20;
+const WEAPON_BLEED_DAMAGE_PER_STACK_PER_SECOND = 0.01;
+const WEAPON_THUNDER_CHANCE = 0.05;
+const WEAPON_THUNDER_DURATION_SECONDS = 8;
+const WEAPON_THUNDER_MAX_REDUCTION = 0.75;
+const WEAPON_PIERCE_CHANCE = 0.10;
+const WEAPON_PIERCE_ARMOR_IGNORE = 0.5;
+const WEAPON_PIERCE_FLEE_LOSS = 0.05;
+const WEAPON_PIERCE_FLEE_DURATION_SECONDS = 8;
+
 function getCombatantGearAttack(combatant) {
     if (!combatant) return 0;
     if (combatant.kind === "player" && typeof getEquippedStatBonus === "function") {
@@ -634,7 +647,12 @@ function getCombatantGearDefence(combatant) {
     if (combatant.kind === "player" && typeof getEquippedStatBonus === "function") {
         return Math.max(0, Number(getEquippedStatBonus("defence")) || 0);
     }
-    return Math.max(0, Number(combatant.armor) || 0);
+    const armor = Math.max(0, Number(combatant.armor) || 0);
+    const reduction = Math.max(0, Math.min(
+        WEAPON_THUNDER_MAX_REDUCTION,
+        Number(combatant.thunderArmorReduction) || 0
+    ));
+    return armor * (1 - reduction);
 }
 
 function getCombatAttack(combatant) {
@@ -688,9 +706,12 @@ function getCombatFlee(combatant) {
     if (combatant && combatant.kind === "player") {
         total += 2 * getPlayerCombatSkillLevel("dodgedancing");
         total += getCombatGearStat("flee");
+    } else if (combatant && combatant.kind === "mob") {
+        // Piercing spear hits wear the target's ability to evade.
+        total -= Math.max(0, Number(combatant.fleeLoss) || 0);
     }
 
-    return total;
+    return Math.max(0, total);
 }
 
 // Raw hit stat before the defender's flee is subtracted.
@@ -943,6 +964,13 @@ function createMobCombatant(mobId, level, prefixes) {
         hitMultiplier: Math.max(0, Number(def.hitMultiplier) || 1),
         healOnAttack: Math.max(0, Number(def.healOnAttack) || 0),
         fleeMultiplier: fleeMultiplier,
+        bleedStacks: 0,
+        bleedRemaining: 0,
+        bleedAttack: 0,
+        thunderArmorReduction: 0,
+        thunderArmorRemaining: 0,
+        fleeLoss: 0,
+        fleeLossRemaining: 0,
         hungerOnAttack: Math.max(0, Number(def.hungerOnAttack) || 0),
         attackSpeedMs: attackSpeedMs,
         attackTimerMs: 0,
@@ -1011,6 +1039,24 @@ function getCombatStatsText(combatant) {
         "Hit: " + formatCombatStat(hit) + "%",
         "Crit: " + formatCombatStat(crit) + "%"
     );
+
+    if (combatant.kind === "mob") {
+        const bleedStacks = Math.max(0, Number(combatant.bleedStacks) || 0);
+        const bleedRemaining = Math.max(0, Number(combatant.bleedRemaining) || 0);
+        const thunder = Math.max(0, Number(combatant.thunderArmorReduction) || 0);
+        const fleeLoss = Math.max(0, Number(combatant.fleeLoss) || 0);
+        if (bleedStacks > 0 && bleedRemaining > 0) {
+            lines.push("Bleed: " + bleedStacks + " stacks ("
+                + Math.ceil(bleedRemaining) + "s)");
+        }
+        if (thunder > 0) {
+            lines.push("Thunder armor: -"
+                + formatCombatStat(thunder * 100) + "% armour");
+        }
+        if (fleeLoss > 0) {
+            lines.push("Flee loss: " + formatCombatStat(fleeLoss));
+        }
+    }
 
     return lines.join("\n");
 }
@@ -1452,6 +1498,112 @@ function updateMobPoison(enemy, seconds) {
     if (enemy.poisonRemaining <= 0) enemy.poisonStacks = 0;
 }
 
+function getPlayerWeaponDebuffKeys() {
+    const info = typeof getPlayerWeaponSkillInfo === "function"
+        ? getPlayerWeaponSkillInfo()
+        : null;
+    return info && Array.isArray(info.keys) ? info.keys : [];
+}
+
+function hasPlayerWeaponSkill(key) {
+    return getPlayerWeaponDebuffKeys().indexOf(key) !== -1;
+}
+
+function applyWeaponBleed(target, baseAttack) {
+    if (!target || target.kind !== "mob") return;
+    // Jellopa has no blood to lose.
+    if (target.id === "jellopa") return;
+
+    const attack = Math.max(1, Number(baseAttack) || 1);
+    const stacks = Math.max(1, Math.min(
+        WEAPON_BLEED_MAX_STACKS,
+        Math.round(attack / 10)
+    ));
+    target.bleedStacks = Math.min(
+        WEAPON_BLEED_MAX_STACKS,
+        (Number(target.bleedStacks) || 0) + stacks
+    );
+    target.bleedRemaining = WEAPON_BLEED_DURATION_SECONDS;
+    target.bleedAttack = attack;
+
+    logCombat(target.name + " is bleeding ("
+        + target.bleedStacks + " stacks).");
+}
+
+function applyWeaponThunderArmor(target, damage) {
+    if (!target || target.kind !== "mob") return;
+
+    const amount = Math.max(0, Number(damage) || 0);
+    if (amount <= 0) return;
+
+    const armor = Math.max(1, Number(target.armor) || 1);
+    const loss = amount / (amount + armor);
+    target.thunderArmorReduction = Math.min(
+        WEAPON_THUNDER_MAX_REDUCTION,
+        (Number(target.thunderArmorReduction) || 0) + loss
+    );
+    target.thunderArmorRemaining = WEAPON_THUNDER_DURATION_SECONDS;
+
+    logCombat(target.name + " loses " + round2(loss * 100) + "% armour.");
+}
+
+function applyWeaponPierce(target, damage) {
+    if (!target || target.kind !== "mob") return;
+
+    const amount = Math.max(0, Number(damage) || 0);
+    if (amount <= 0) return;
+
+    const loss = amount * WEAPON_PIERCE_FLEE_LOSS;
+    target.fleeLoss = (Number(target.fleeLoss) || 0) + loss;
+    target.fleeLossRemaining = WEAPON_PIERCE_FLEE_DURATION_SECONDS;
+
+    logCombat(target.name + " loses " + round2(loss) + " flee.");
+}
+
+function updateMobWeaponDebuffs(enemy, seconds) {
+    if (!enemy) return;
+
+    const elapsed = Math.max(0, Number(seconds) || 0);
+    if (elapsed <= 0) return;
+
+    if (Number(enemy.thunderArmorRemaining) > 0) {
+        enemy.thunderArmorRemaining = Math.max(
+            0,
+            enemy.thunderArmorRemaining - elapsed
+        );
+        if (enemy.thunderArmorRemaining <= 0) enemy.thunderArmorReduction = 0;
+    }
+
+    if (Number(enemy.fleeLossRemaining) > 0) {
+        enemy.fleeLossRemaining = Math.max(
+            0,
+            enemy.fleeLossRemaining - elapsed
+        );
+        if (enemy.fleeLossRemaining <= 0) enemy.fleeLoss = 0;
+    }
+
+    const stacks = Math.max(0, Number(enemy.bleedStacks) || 0);
+    const remaining = Math.max(0, Number(enemy.bleedRemaining) || 0);
+    if (stacks <= 0 || remaining <= 0) return;
+
+    const activeSeconds = Math.min(elapsed, remaining);
+    const attack = Math.max(1, Number(enemy.bleedAttack) || 1);
+    const damage = roundCombatDamage(
+        stacks * attack * WEAPON_BLEED_DAMAGE_PER_STACK_PER_SECOND
+        * activeSeconds
+    );
+
+    if (damage > 0) {
+        enemy.hp = Math.max(0, roundCombatDamage(enemy.hp - damage));
+    }
+
+    enemy.bleedRemaining = Math.max(0, remaining - elapsed);
+    if (enemy.bleedRemaining <= 0) {
+        enemy.bleedStacks = 0;
+        enemy.bleedAttack = 0;
+    }
+}
+
 function performCombatAttack(attacker, defender, options) {
     if (!activeCombat || activeCombat.finished) return;
 
@@ -1475,7 +1627,13 @@ function performCombatAttack(attacker, defender, options) {
 
     const crit = Math.random() < getCombatCritChance(attacker);
     const attack = getCombatAttack(attacker);
-    const defence = getCombatDefence(defender);
+    let defence = getCombatDefence(defender);
+    const piercing = attacker.kind === "player"
+        && hasPlayerWeaponSkill("spearsspooning")
+        && Math.random() < WEAPON_PIERCE_CHANCE;
+    if (piercing) {
+        defence *= 1 - WEAPON_PIERCE_ARMOR_IGNORE;
+    }
     const multiplier = crit ? getCombatCritMultiplier(attacker) : 1;
     const damage = Math.max(1, roundCombatDamage(attack * multiplier - defence));
 
@@ -1503,6 +1661,22 @@ function performCombatAttack(attacker, defender, options) {
     logCombat(attacker.name + " hits " + defender.name + " for "
         + formatCombatStat(damage) + " damage."
         + (crit ? " Critical!" : ""));
+
+    if (attacker.kind === "player"
+        && defender.kind === "mob"
+        && defender.hp > 0) {
+        if (hasPlayerWeaponSkill("knifesstabbing")
+            && Math.random() < WEAPON_BLEED_CHANCE) {
+            applyWeaponBleed(defender, attack);
+        }
+        if (hasPlayerWeaponSkill("hammerscrushworks")
+            && Math.random() < WEAPON_THUNDER_CHANCE) {
+            applyWeaponThunderArmor(defender, damage);
+        }
+        if (piercing) {
+            applyWeaponPierce(defender, damage);
+        }
+    }
 
     if (attacker.kind === "player") {
         applyPlayerOnHitEffects(defender);
@@ -1561,6 +1735,7 @@ function updateCombat(diff) {
 
     // Equipment poison keeps ticking on the enemy while combat runs.
     updateMobPoison(activeCombat.enemy, Math.max(0, Number(diff) || 0));
+    updateMobWeaponDebuffs(activeCombat.enemy, Math.max(0, Number(diff) || 0));
     if (activeCombat.enemy.hp <= 0) {
         finishCombat(true);
         return;
