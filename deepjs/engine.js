@@ -1394,6 +1394,8 @@ function updateLearnedSkillsGUI() {
 
         const playerSkill = player[skill.key];
         const descriptionSkill = player[skill.descriptionKey];
+        if (!playerSkill || !descriptionSkill) continue;
+
         updateSkillGUI(
             skill.label,
             playerSkill.lvl,
@@ -1424,9 +1426,21 @@ function calculateStats(){
 
 function updateSkillGUI(skillName, lvl, exp, description, potential) {
     const skillKey = getSkillBarKey(skillName);
+    let place = document.getElementById('skillsplace'+skillKey);
+    let bar = document.getElementById('skillbar'+skillKey);
+    if (!place || !bar) {
+        // A save can contain a skill whose bar was not rebuilt yet. Create it
+        // instead of throwing during loadGame, which would leave the whole
+        // inventory unrendered.
+        if (typeof createSkillBar === "function") createSkillBar(skillName);
+        place = document.getElementById('skillsplace'+skillKey);
+        bar = document.getElementById('skillbar'+skillKey);
+    }
+    if (!place || !bar || !place.childNodes || !place.childNodes[0]) return;
+
     const experienceRequired = getExperienceRequiredForLevel(lvl);
-    document.getElementById('skillsplace'+skillKey).childNodes[0].nodeValue = skillName+ " LVL:" + lvl + " EXP remain:" + round2(round2(exp / experienceRequired) * PERCENT) + "%"; //double dounded because paranoid
-    document.getElementById('skillbar'+skillKey).style.width = (PERCENT - PERCENT*(exp/experienceRequired)) + '%';
+    place.childNodes[0].nodeValue = skillName+ " LVL:" + lvl + " EXP remain:" + round2(round2(exp / experienceRequired) * PERCENT) + "%"; //double dounded because paranoid
+    bar.style.width = (PERCENT - PERCENT*(exp/experienceRequired)) + '%';
 
     // Clothing bonuses are listed under the usual level/exp line, but only
     // when something equipped actually affects this stat or skill.
@@ -1440,7 +1454,7 @@ function updateSkillGUI(skillName, lvl, exp, description, potential) {
         + "<br>Potential: " + potentialLabel
         + "<br>Minimum potential: " + minPotential + "%"
         + (clothingBonuses ? "<br>" + clothingBonuses : "");
-    document.getElementById('skillsplace'+skillKey).setAttribute('data-tooltip', tooltip);
+    place.setAttribute('data-tooltip', tooltip);
 // $('#skillsbar' + skillname).contents()[0].nodeValue = skillname + " LVL:" + lvl + " EXP remain:" + exp;
 //    document.getElementById('skillsbar'+ skillname).= skillname + " LVL:" + lvl + " EXP remain:" + exp;
 
