@@ -151,14 +151,22 @@
     logScroll.id = "gamelogscroll";
     logScroll.className = "logscroll";
     //shit appear
-    document.body.appendChild(resourcePanel);
-    document.body.appendChild(mainMenu);
+    // The game panels are absolutely positioned against this wrapper instead
+    // of the viewport, so the tip ticker below keeps its own 26px row and
+    // never covers the interface.
+    const gameViewport = document.createElement('div');
+    gameViewport.id = 'gameviewport';
+    gameViewport.className = 'gameviewport';
+    document.body.appendChild(gameViewport);
+
+    gameViewport.appendChild(resourcePanel);
+    gameViewport.appendChild(mainMenu);
     // The clock is a separate child of the top status bar, next to the
     // coordinates and buff icons.
     if (typeof renderGameClock === 'function') renderGameClock();
-    document.body.appendChild(logPanel);
+    gameViewport.appendChild(logPanel);
     logPanel.appendChild(logScroll);
-    document.body.appendChild(actionSelector);
+    gameViewport.appendChild(actionSelector);
     actionSelector.appendChild(actionTabButton);
     actionSelector.appendChild(researchTab);
     actionSelector.appendChild(habitsTab);
@@ -167,16 +175,16 @@
     actionSelector.appendChild(craftTab);
     actionSelector.appendChild(buildTab);
     actionSelector.appendChild(optionsTab);
-    document.body.appendChild(actionContent);
-    document.body.appendChild(charContent);
-    document.body.appendChild(mapContent);
-    document.body.appendChild(researchContent);
-    document.body.appendChild(habitsContent);
+    gameViewport.appendChild(actionContent);
+    gameViewport.appendChild(charContent);
+    gameViewport.appendChild(mapContent);
+    gameViewport.appendChild(researchContent);
+    gameViewport.appendChild(habitsContent);
     habitsContent.appendChild(focusPointsDisplay);
     updateFocusPointsDisplay();
-    document.body.appendChild(craftContent);
-    document.body.appendChild(buildContent);
-    document.body.appendChild(optionsContent);
+    gameViewport.appendChild(craftContent);
+    gameViewport.appendChild(buildContent);
+    gameViewport.appendChild(optionsContent);
     for (let slot = 1; slot <= 3; slot++) {
         const saveSlot = document.createElement('div');
         saveSlot.className = 'saveslot';

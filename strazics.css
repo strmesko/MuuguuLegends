@@ -2878,8 +2878,15 @@ ul.resource-tree li a:before {
 }
 
 /* Bottom tip ticker. The game view stops just above it so no UI is covered. */
-.allblock {
-  height: calc(100vh - 26px);
+/* All game panels are absolutely positioned against this wrapper, which ends
+   above the ticker row. Without it the ticker covered the bottom of the UI. */
+.gameviewport {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 26px;
+  overflow: hidden;
 }
 .tipsticker {
   position: fixed;
