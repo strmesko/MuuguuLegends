@@ -143,6 +143,7 @@
             actionsCount: actionsCount,
             showDebugMessages: showDebugMessages,
             numberFormat: numberFormat,
+            focusMaxSummaryTimeWarpHours: focusMaxSummaryTimeWarpHours,
             actionStates: Object.assign({}, actionStates),
             actionVisibility: Object.assign({}, actionVisibility),
             previousTimedActionIds: previousTimedActionIds
@@ -445,6 +446,9 @@
             actionsCount: saveData.actionsCount ?? saveData.actionscount,
             showDebugMessages: saveData.showDebugMessages ?? true,
             numberFormat: saveData.numberFormat ?? "standard",
+            focusMaxSummaryTimeWarpHours:
+                saveData.focusMaxSummaryTimeWarpHours
+                ?? FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS,
             actionStates: normalizeActionStates(saveData),
             actionVisibility: saveData.actionVisibility ?? {},
             previousTimedActionIds: normalizePreviousTimedActionIds(saveData.previousTimedActionIds, saveData.previousTimedActionId, saveData.maxActions),
@@ -770,6 +774,9 @@
         autoSaveEnabled = saved.autoSaveEnabled !== false;
         autoSaveIntervalMinutes = clampAutoSaveIntervalMinutes(
             saved.autoSaveIntervalMinutes
+        );
+        focusMaxSummaryTimeWarpHours = clampFocusMaxSummaryTimeWarpHours(
+            saved.focusMaxSummaryTimeWarpHours
         );
         autoSaveLastAt = Date.now();
         updateHabitToggles();

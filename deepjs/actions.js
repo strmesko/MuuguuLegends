@@ -93,6 +93,71 @@ function getFocusSkipManaCost() {
         * getFocusCostMultiplier();
 }
 
+// Automatic Focus is capped per in-game day. One simulated second equals one
+// in-game minute, so a game hour is GAME_MINUTES_PER_HOUR seconds.
+let timeShiftRunning = false;
+let autoFocusTimeWarpSkippedSeconds = 0;
+let autoFocusTimeWarpDay = null;
+
+function getAutoFocusTimeWarpLimitSeconds() {
+    const hours = typeof clampFocusMaxSummaryTimeWarpHours === "function"
+        ? clampFocusMaxSummaryTimeWarpHours(focusMaxSummaryTimeWarpHours)
+        : FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS;
+    return hours * GAME_MINUTES_PER_HOUR;
+}
+
+function getAutoFocusTimeWarpDay() {
+    if (typeof gameTime === "undefined" || !gameTime
+        || typeof GAME_MINUTES_PER_DAY !== "number") {
+        return 0;
+    }
+    return Math.floor(
+        (Number(gameTime.totalMinutes) || 0) / GAME_MINUTES_PER_DAY
+    );
+}
+
+function getAutoFocusTimeWarpRemainingSeconds() {
+    const day = getAutoFocusTimeWarpDay();
+    if (autoFocusTimeWarpDay !== day) {
+        autoFocusTimeWarpDay = day;
+        autoFocusTimeWarpSkippedSeconds = 0;
+    }
+    return Math.max(
+        0,
+        getAutoFocusTimeWarpLimitSeconds() - autoFocusTimeWarpSkippedSeconds
+    );
+}
+
+// 0.001 Tempus per skipped in-game hour.
+function addTempusForSkippedSeconds(seconds) {
+    const skipped = Math.max(0, Number(seconds) || 0);
+    if (skipped <= 0 || typeof addResource !== "function") return 0;
+
+    const amount = skipped / (GAME_MINUTES_PER_HOUR * 1000);
+    if (!(amount > 0)) return 0;
+    addResource(RESOURCE_IDS.TEMPUS, amount);
+    return amount;
+}
+
+function getTempusAmount() {
+    const stack = typeof resources !== "undefined"
+        ? resources[RESOURCE_IDS.TEMPUS]
+        : null;
+    return stack ? Math.max(0, Number(stack.amount) || 0) : 0;
+}
+
+function getTimeShiftSkipSeconds() {
+    return getFocusSkipSeconds() * 10;
+}
+
+function canPerformTimeShift() {
+    return !timeShiftRunning
+        && getFocusSkipSeconds() >= 24 * GAME_MINUTES_PER_HOUR
+        && getTempusAmount() >= 1
+        && !isFocusFoodCooldownActive()
+        && isFocusAvailable();
+}
+
 function isFocusAvailable() {
     return hasActiveNonRestAction();
 }
@@ -103,6 +168,7 @@ function performFocus() {
             + round2(getFocusFoodCooldownRemaining()) + " more seconds.");
         return false;
     }
+    if (timeShiftRunning) return false;
     if (!isFocusAvailable()) {
         logMessage("Focus requires an active action other than Rest.");
         return false;
@@ -152,11 +218,19 @@ function performFocus() {
 }
 
 function performFocusBatch(uses) {
-    const count = Math.floor(Number(uses) || 0);
-    if (count <= 0 || !isFocusAvailable()) return false;
+    const requestedCount = Math.floor(Number(uses) || 0);
+    if (requestedCount <= 0 || !isFocusAvailable()) return false;
     if (isFocusFoodCooldownActive()) return false;
+    if (timeShiftRunning) return false;
 
     const power = getFocusSkipSeconds();
+    const remainingWarp = getAutoFocusTimeWarpRemainingSeconds();
+    const maxByWarp = power > 0
+        ? Math.floor(remainingWarp / power)
+        : requestedCount;
+    const count = Math.min(requestedCount, maxByWarp);
+    if (count <= 0) return false;
+
     const manaCost = getFocusSkipManaCost();
     const totalCost = round2(manaCost * count);
     const totalTime = round2(power * count);
@@ -205,6 +279,118 @@ function performFocusBatch(uses) {
             }
         }
     }
+    autoFocusTimeWarpSkippedSeconds += totalTime;
+    addTempusForSkippedSeconds(totalTime);
+    return true;
+}
+
+// Time shift performs one Focus without the automatic daily cap and skips ten
+// times as much time. It is simulated in chunks with the same overlay used by
+// offline catch-up so the page stays responsive.
+function performTimeShift() {
+    if (!canPerformTimeShift()) {
+        logMessage("Time shift requires 24 hours of Focus skip and 1 Tempus.");
+        return false;
+    }
+
+    const tempusStack = resources[RESOURCE_IDS.TEMPUS];
+    const tempusBefore = getTempusAmount();
+    if (!tempusStack || tempusBefore < 1) return false;
+    tempusStack.amount = round2(Math.max(0, tempusBefore - 1));
+
+    const focusSkip = getFocusSkipSeconds();
+    const total = round2(getTimeShiftSkipSeconds());
+    const manaCost = getFocusSkipManaCost();
+    const manaBefore = Number(player.mana) || 0;
+    const spend = typeof spendPlayerMana === "function"
+        ? spendPlayerMana(manaCost, { deferDamage: true })
+        : {
+            before: manaBefore,
+            after: round2(Math.max(0, manaBefore - manaCost)),
+            spent: round2(Math.max(0, Math.min(manaBefore, manaCost))),
+            damage: 0,
+        };
+    player.mana = spend.after;
+
+    if (spend.spent > 0 && player.wizardy) player.wizardy.addexp(spend.spent);
+    if (player.focus) {
+        if (typeof createSkillBar === "function") createSkillBar("focus");
+        player.focus.addexp(
+            Math.max(1, round2(focusSkip)) * 10
+        );
+    }
+
+    logMessage("You shift through time. Mana spent: "
+        + round2(manaCost) + ". Tempus spent: 1.");
+    timeShiftRunning = true;
+
+    const overlay = typeof createOfflineOverlay === "function"
+        ? createOfflineOverlay()
+        : null;
+    if (overlay) {
+        const title = overlay.querySelector(".offlinesim-title");
+        const subtitle = overlay.querySelector(".offlinesim-subtitle");
+        if (title) title.innerText = "Time shift";
+        if (subtitle) subtitle.innerText = "Slipping through skipped moments";
+        if (typeof updateOfflineOverlay === "function") {
+            updateOfflineOverlay(overlay, 0, total);
+        }
+    }
+
+    const chunkSeconds = Math.max(1, Math.min(
+        300,
+        typeof getOfflineChunkSeconds === "function"
+            ? getOfflineChunkSeconds(total)
+            : 60
+    ));
+    let simulated = 0;
+
+    const finish = function () {
+        if (overlay && overlay.parentNode) overlay.remove();
+        timeShiftRunning = false;
+
+        if (spend.damage > 0
+            && typeof inflictManaOverspendDamage === "function") {
+            inflictManaOverspendDamage(spend.damage);
+            if (typeof checkPlayerDeath === "function") {
+                checkPlayerDeath("Your body gave out.");
+            }
+        }
+
+        addTempusForSkippedSeconds(total);
+        logMessage("Time shift skipped " + round2(total) + " seconds.");
+        if (typeof updateGUI === "function") updateGUI();
+        if (typeof refreshActionButtons === "function") {
+            refreshActionButtons(true);
+        }
+        if (typeof renderResources === "function") renderResources();
+        if (typeof renderInventorySlots === "function") renderInventorySlots();
+    };
+
+    const step = function () {
+        const batchStarted = Date.now();
+        while (simulated < total && Date.now() - batchStarted < 12) {
+            const seconds = Math.min(chunkSeconds, total - simulated);
+            if (typeof simulateTimePassage === "function") {
+                simulateTimePassage(seconds, {
+                    skipManaRegen: true,
+                    skipGUI: true,
+                });
+            }
+            simulated += seconds;
+        }
+
+        if (typeof updateOfflineOverlay === "function" && overlay) {
+            updateOfflineOverlay(overlay, Math.min(simulated, total), total);
+        }
+        if (simulated < total) {
+            setTimeout(step, 0);
+        } else {
+            finish();
+        }
+    };
+
+    setTimeout(step, 0);
     return true;
 }
 
@@ -286,6 +472,8 @@ function flushPendingFocusSkipTime() {
 // so the action loop is not stalled on every tick.
 function tryAutoFocusMana() {
     if (autoFocusManaRunning || flushingFocusSkip) return false;
+    if (timeShiftRunning) return false;
+    if (getAutoFocusTimeWarpRemainingSeconds() <= 0) return false;
     if (isFocusFoodCooldownActive()) return false;
     // While a gathering action is active the skipped time is deferred. Stop
     // queueing more once the pending span reaches the cap so the single
@@ -425,6 +613,28 @@ const ACTIONS = [
         isEnabled: isFocusAvailable,
         unavailableMessage: "Focus requires an active action other than Rest.",
         run: performFocus,
+    },
+    {
+        id: "timeshift",
+        label: "Time shift",
+        tags: ["Magic", "Instant"],
+        description: function () {
+            return "Spend 1 Tempus to slip through a much longer stretch of time."
+                + "<br>Skips " + round2(getTimeShiftSkipSeconds()) + " seconds (10 Focus uses)."
+                + "<br>Mana cost: " + round2(getFocusSkipManaCost()) + "."
+                + "<br>Cost: 1 Tempus."
+                + "<br>Ignores the Focus max summary time warp limit."
+                + "<br>Requires Focus to skip at least 24 in-game hours at once."
+                + "<br>Requires an active action other than Rest or Sleep.";
+        },
+        kind: ACTION_KIND.Instant,
+        initialState: Activity.Idle,
+        isVisible: function () {
+            return getFocusSkipSeconds() >= 24 * GAME_MINUTES_PER_HOUR;
+        },
+        isEnabled: canPerformTimeShift,
+        unavailableMessage: "Time shift requires 24 hours of Focus skip, 1 Tempus and an active action.",
+        run: performTimeShift,
     },
     {
         id: "caloriesbooster",

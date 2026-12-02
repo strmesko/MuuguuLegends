@@ -610,6 +610,7 @@ const RESOURCE_IDS = Object.freeze({
     MYSTERY_MEAT: 6117,
     BEEF: 6118,
     BOAR_MEAT: 6119,
+    TEMPUS: 6120,
 });
 
 const RESOURCE_DEFS = {
@@ -695,6 +696,15 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.MINOR_MOB_SPIRIT]: { name: "Minor Mob spirit", weight: 0.1, unitType: "kg", description: "A faint, minor mob spirit.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, mobSpirit: true },
     [RESOURCE_IDS.MEDIUM_MOB_SPIRIT]: { name: "Medium mob spirit", weight: 0.1, unitType: "kg", description: "A dense, medium mob spirit.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, mobSpirit: true },
     [RESOURCE_IDS.BIG_MOB_SPIRIT]: { name: "Big mob spirit", weight: 0.1, unitType: "kg", description: "A powerful big mob spirit.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, mobSpirit: true },
+    [RESOURCE_IDS.TEMPUS]: {
+        name: "Tempus",
+        weight: 0,
+        unitType: "",
+        description: "Distilled moments of skipped time.",
+        category: RESOURCE_CATEGORIES.Intermediate,
+        wizardy: true,
+        chrono: true,
+    },
     [RESOURCE_IDS.GRAND_MOB_SPIRIT]: { name: "Grand mob spirit", weight: 0.1, unitType: "kg", description: "A grand mob spirit of immense power.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, mobSpirit: true },
     [RESOURCE_IDS.SUGAR]: { name: "Sugar", weight: 0.1, unitType: "kg", description: "Sweet white crystals ground from sugarcane or beetroot.", category: RESOURCE_CATEGORIES.Intermediate, sweets: true },
     [RESOURCE_IDS.ROCKS]: { name: "Rocks", weight: 2, unitType: "", description: "Common rocks which can be founded everywhere. Yeah it's somewhat heavy", category: RESOURCE_CATEGORIES.Raw },

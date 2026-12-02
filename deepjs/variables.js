@@ -407,6 +407,24 @@ var autoSaveLastAt = Date.now();
 var autoSaveArmed = false;
 var activeSaveSlot = 1;
 
+// Automatic Focus may skip at most this many in-game hours per in-game day.
+// One simulated second is one in-game minute, so an hour is 60 seconds.
+const FOCUS_MAX_SUMMARY_TIME_WARP_MIN_HOURS = 1;
+const FOCUS_MAX_SUMMARY_TIME_WARP_MAX_HOURS = 24;
+const FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS = 24;
+var focusMaxSummaryTimeWarpHours = FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS;
+
+function clampFocusMaxSummaryTimeWarpHours(value) {
+    const hours = Math.floor(Number(value));
+    if (!Number.isFinite(hours)) {
+        return FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS;
+    }
+    return Math.min(
+        FOCUS_MAX_SUMMARY_TIME_WARP_MAX_HOURS,
+        Math.max(FOCUS_MAX_SUMMARY_TIME_WARP_MIN_HOURS, hours)
+    );
+}
+
 function clampAutoSaveIntervalMinutes(value) {
     const minutes = Math.floor(Number(value));
     if (!Number.isFinite(minutes)) return AUTO_SAVE_DEFAULT_INTERVAL_MINUTES;

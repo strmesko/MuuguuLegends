@@ -488,6 +488,41 @@
     numberFormatRow.appendChild(numberFormatSelect);
     optionsContent.appendChild(numberFormatRow);
 
+    const focusMaxWarpRow = document.createElement('label');
+    focusMaxWarpRow.className = 'habitsetting focusmaxwarprow';
+    focusMaxWarpRow.setAttribute(
+        'data-tooltip',
+        'Maximum in-game hours that automatic Focus may skip per in-game day.'
+    );
+
+    const focusMaxWarpLabel = document.createElement('span');
+    focusMaxWarpLabel.className = 'habitname';
+    focusMaxWarpLabel.innerText = 'Focus max summary time warp:';
+    focusMaxWarpRow.appendChild(focusMaxWarpLabel);
+
+    const focusMaxWarpInput = document.createElement('input');
+    focusMaxWarpInput.type = 'number';
+    focusMaxWarpInput.id = 'focusmaxtimewarphours';
+    focusMaxWarpInput.className = 'habitrange habitnumber';
+    focusMaxWarpInput.min = String(FOCUS_MAX_SUMMARY_TIME_WARP_MIN_HOURS);
+    focusMaxWarpInput.max = String(FOCUS_MAX_SUMMARY_TIME_WARP_MAX_HOURS);
+    focusMaxWarpInput.step = '1';
+    focusMaxWarpInput.value = String(focusMaxSummaryTimeWarpHours);
+    focusMaxWarpInput.addEventListener('change', function () {
+        const next = clampFocusMaxSummaryTimeWarpHours(focusMaxWarpInput.value);
+        focusMaxSummaryTimeWarpHours = next;
+        focusMaxWarpInput.value = String(next);
+        logMessage('Focus max summary time warp: ' + next + ' game hours per day.');
+    });
+    focusMaxWarpRow.appendChild(focusMaxWarpInput);
+
+    const focusMaxWarpSuffix = document.createElement('span');
+    focusMaxWarpSuffix.className = 'habitrangevalue';
+    focusMaxWarpSuffix.innerText = 'game hours';
+    focusMaxWarpRow.appendChild(focusMaxWarpSuffix);
+
+    optionsContent.appendChild(focusMaxWarpRow);
+
     const INTERFACE_THEME_STORAGE_KEY = 'muuguu_interface_theme';
 
     function normalizeInterfaceTheme(value) {
@@ -796,6 +831,10 @@
       ensureResourceBranch('cooking-items', 'sweets', 'Sweets', 'Maple sirup and sugar from sweet plants');
       ensureResourceBranch('intermediate-resources-items', 'wizardy', 'Wizardy', 'Arcane and spirit remains');
       ensureResourceBranch('wizardy-items', 'mob-spirit', 'Mob spirit', 'Spirit drops from slain mobs');
+      ensureResourceBranch('wizardy-items', 'chrono', 'Chrono', 'Time distilled from skipped moments');
+      if (resource && RESOURCE_DEFS[resource.id] && RESOURCE_DEFS[resource.id].chrono) {
+        return document.getElementById('chrono-items');
+      }
       if (resource && (resource.id === RESOURCE_IDS.MAPLE_SIRUP
           || resource.id === RESOURCE_IDS.SUGAR)) {
         return document.getElementById('sweets-items');
@@ -1828,6 +1867,15 @@ function renderStatusIcons() {
     }
 
     function updateHabitSettings() {
+        const focusMaxWarp = document.getElementById('focusmaxtimewarphours');
+        if (focusMaxWarp) {
+            focusMaxWarp.value = String(
+                clampFocusMaxSummaryTimeWarpHours(
+                    focusMaxSummaryTimeWarpHours
+                )
+            );
+        }
+
         const threshold = document.getElementById('habitsetting-dietAutoEatThreshold');
         if (threshold) {
             threshold.value = getDietAutoEatThresholdPercent();
