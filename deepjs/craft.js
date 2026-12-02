@@ -6250,8 +6250,64 @@ function createAutoCookPlan(targetDishes) {
         targetDishes: Math.max(1, Math.floor(Number(targetDishes) || 1)),
         recipe: null,
         reuse: null,
+        // Full ingredient selection for the current batch. The resource and
+        // slot picks stay fixed while their stock covers the remaining dishes.
+        choices: null,
         capacity: 0,
     };
+}
+
+// The cached batch selection keeps resource picks for every dish. Inventory
+// items and sauces are consumed one per dish, so only those instance ids are
+// refreshed; the expensive resource/slot selection is not repeated.
+function refreshAutoCookChoiceInstances(recipe, choices) {
+    if (!recipe || !choices) return choices;
+
+    const refreshed = Object.assign({}, choices);
+    refreshed.slotChoices = Object.assign({}, choices.slotChoices);
+    refreshed.bonusResourceIds = Array.isArray(choices.bonusResourceIds)
+        ? choices.bonusResourceIds.slice()
+        : [];
+
+    const itemChoice = getCraftItemChoice(recipe);
+    if (itemChoice) {
+        const items = getCraftItemChoices(recipe);
+        const storedExists = items.some(function (item) {
+            return Number(item.instanceId) === Number(choices.itemInstanceId);
+        });
+        if (!storedExists) {
+            refreshed.itemInstanceId = items.length
+                ? items[Math.floor(Math.random() * items.length)].instanceId
+                : null;
+        }
+    }
+
+    if (Array.isArray(choices.sauceInstanceIds)
+        && choices.sauceInstanceIds.length) {
+        const sauceItems = getCraftSauceInventoryItems();
+        const used = new Set();
+        refreshed.sauceInstanceIds = choices.sauceInstanceIds.map(
+            function (storedId) {
+                const match = sauceItems.find(function (item) {
+                    const instanceId = Number(item.instanceId);
+                    return instanceId === Number(storedId)
+                        && !used.has(instanceId);
+                });
+                if (match) {
+                    used.add(Number(match.instanceId));
+                    return match.instanceId;
+                }
+                const next = sauceItems.find(function (item) {
+                    return !used.has(Number(item.instanceId));
+                });
+                if (!next) return null;
+                used.add(Number(next.instanceId));
+                return next.instanceId;
+            }
+        );
+    }
+
+    return refreshed;
 }
 
 function autoCookDietFood(plan) {
@@ -6269,12 +6325,15 @@ function autoCookDietFood(plan) {
     ));
 
     // Keep cooking the same recipe with the same resource picks for the rest
-    // of the hunger spike while its stock lasts.
+    // of the hunger spike while its stock lasts. Once the batch selection is
+    // cached, the ingredients are not picked again for every single dish.
     if (plan && plan.recipe && plan.capacity > 0) {
-        const choices = buildAutoCookChoices(plan.recipe, level, priorityStat, {
-            targetDishes: Math.min(batchTarget, plan.capacity),
-            reuse: plan.reuse,
-        });
+        const choices = plan.choices
+            ? refreshAutoCookChoiceInstances(plan.recipe, plan.choices)
+            : buildAutoCookChoices(plan.recipe, level, priorityStat, {
+                targetDishes: Math.min(batchTarget, plan.capacity),
+                reuse: plan.reuse,
+            });
         if (choices
             && tryAutoCookRecipe(plan.recipe, level, priorityStat, choices)) {
             plan.capacity -= 1;
@@ -6286,6 +6345,7 @@ function autoCookDietFood(plan) {
             return true;
         }
         plan.capacity = 0;
+        plan.choices = null;
     }
 
     let recipes = filterAutoCookRecipesByCategory(getAutoCookRecipes());
@@ -6315,67 +6375,79 @@ function autoCookDietFood(plan) {
     }
 
     const candidates = [];
-    recipes.forEach(function (recipe) {
+
+    function cookSelected(recipe, choices) {
+        if (!tryAutoCookRecipe(recipe, level, priorityStat, choices)) {
+            return false;
+        }
+        if (plan) {
+            plan.recipe = recipe;
+            plan.choices = choices;
+            plan.reuse = {
+                choiceResourceId: choices.choiceResourceId,
+                slotChoices: Object.assign({}, choices.slotChoices),
+                bonusResourceIds: choices.bonusResourceIds.slice(),
+            };
+            plan.capacity = Math.max(0, choices.capacity - 1);
+        }
+        return true;
+    }
+
+    for (let index = 0; index < recipes.length; index++) {
+        const recipe = recipes[index];
         if (typeof isCraftRecipeUnlocked === "function"
             && !isCraftRecipeUnlocked(recipe)) {
-            return;
+            continue;
         }
-        if (typeof getCraftSkill === "function" && !getCraftSkill(recipe)) return;
+        if (typeof getCraftSkill === "function" && !getCraftSkill(recipe)) continue;
         if (typeof hasCraftToolPower === "function"
             && !hasCraftToolPower(recipe)) {
-            return;
+            continue;
         }
         if (typeof canMeetCraftStationRequirements === "function"
             && !canMeetCraftStationRequirements(recipe)) {
-            return;
+            continue;
         }
         if (recipe.requiresCookingPower === true
             && typeof getCraftCookingPower === "function"
             && getCraftCookingPower() <= 0) {
-            return;
+            continue;
         }
 
         const itemChoice = getCraftItemChoice(recipe);
         if (itemChoice && itemChoice.optional !== true
             && !getCraftItemChoices(recipe).length) {
-            if (level < 7 || !getAutoCookPreCraftRecipe(recipe)) return;
+            if (level < 7 || !getAutoCookPreCraftRecipe(recipe)) continue;
         }
 
         const choices = buildAutoCookChoices(recipe, level, priorityStat, {
             targetDishes: batchTarget,
         });
-        if (!choices || choices.capacity <= 0) return;
+        if (!choices || choices.capacity <= 0) continue;
+
+        // One ingredient selection is enough when it covers the whole batch:
+        // cook right away instead of scanning every other recipe.
+        if (choices.capacity >= batchTarget) {
+            if (cookSelected(recipe, choices)) return true;
+            continue;
+        }
+
         candidates.push({
             recipe: recipe,
             choices: choices,
             capacity: choices.capacity,
         });
+    }
+
+    // No recipe covers the whole batch: use the one that covers the most
+    // dishes, then stop when its cached stock runs out.
+    candidates.sort(function (left, right) {
+        return right.capacity - left.capacity;
     });
 
-    // Prefer a recipe whose resources cover the whole requested batch.
-    // Otherwise use the recipe that covers the most dishes.
-    const enough = candidates.filter(function (entry) {
-        return entry.capacity >= batchTarget;
-    });
-    const pool = enough.length ? enough : candidates.slice().sort(
-        function (left, right) { return right.capacity - left.capacity; }
-    );
-
-    for (let index = 0; index < pool.length; index++) {
-        const entry = pool[index];
-        if (!tryAutoCookRecipe(entry.recipe, level, priorityStat, entry.choices)) {
-            continue;
-        }
-        if (plan) {
-            plan.recipe = entry.recipe;
-            plan.reuse = {
-                choiceResourceId: entry.choices.choiceResourceId,
-                slotChoices: Object.assign({}, entry.choices.slotChoices),
-                bonusResourceIds: entry.choices.bonusResourceIds.slice(),
-            };
-            plan.capacity = Math.max(0, entry.capacity - 1);
-        }
-        return true;
+    for (let index = 0; index < candidates.length; index++) {
+        const entry = candidates[index];
+        if (cookSelected(entry.recipe, entry.choices)) return true;
     }
     return false;
 }
