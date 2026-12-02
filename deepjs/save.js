@@ -164,6 +164,7 @@
             dietAutoEatThresholdPercent: dietAutoEatThresholdPercent,
             dietPriorityStat: dietPriorityStat,
             dietAutoCookCategory: dietAutoCookCategory,
+            dietAutoCookExtraDishes: dietAutoCookExtraDishes,
             harvestTreePriorityStat: harvestTreePriorityStat,
             tileHabitModel: tileHabitModel,
             landTotals: landTotals,
@@ -469,6 +470,7 @@
                 ?? DIET_AUTO_EAT_DEFAULT_PERCENT,
             dietPriorityStat: saveData.dietPriorityStat ?? "",
             dietAutoCookCategory: saveData.dietAutoCookCategory ?? "",
+            dietAutoCookExtraDishes: saveData.dietAutoCookExtraDishes ?? 0,
             harvestTreePriorityStat: saveData.harvestTreePriorityStat ?? "",
             tileHabitModel: saveData.tileHabitModel ?? "",
             resources: saveData.resources ?? saveData.stocks,
@@ -755,6 +757,9 @@
         dietAutoCookCategory = DIET_AUTO_COOK_CATEGORIES.includes(saved.dietAutoCookCategory)
             ? saved.dietAutoCookCategory
             : "";
+        dietAutoCookExtraDishes = clampDietAutoCookExtraDishes(
+            saved.dietAutoCookExtraDishes
+        );
         harvestTreePriorityStat = CORE_STAT_NAMES.includes(saved.harvestTreePriorityStat)
             ? saved.harvestTreePriorityStat
             : "";

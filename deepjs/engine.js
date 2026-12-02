@@ -794,8 +794,13 @@ function updateAutoHungerEating() {
                         noteAutoCookDish();
                     }
                     for (let batch = 1; batch < batchTarget; batch++) {
-                        if (typeof hasFreeInventorySlot === "function"
-                            && !hasFreeInventorySlot()) {
+                        // Cooked food stacks, so extra dishes only need room
+                        // for this recipe's output stack, not a free slot.
+                        const batchItemId = autoCookPlan && autoCookPlan.recipe
+                            ? autoCookPlan.recipe.itemId
+                            : null;
+                        if (typeof hasInventoryRoomForItem === "function"
+                            && !hasInventoryRoomForItem(batchItemId)) {
                             break;
                         }
                         if (autoCookPlan) {

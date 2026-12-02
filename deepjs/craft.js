@@ -6234,7 +6234,11 @@ function getAutoCookBatchTarget(hungerValue) {
         }
     }
 
-    return Math.max(1, Math.min(
+    const extraDishes = typeof getDietAutoCookExtraDishes === "function"
+        ? getDietAutoCookExtraDishes()
+        : 0;
+
+    return extraDishes + Math.max(1, Math.min(
         20,
         freeSlots,
         Math.ceil(hunger / restorePerDish)

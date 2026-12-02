@@ -1915,6 +1915,11 @@ function renderStatusIcons() {
             autoCookCategory.value = getDietAutoCookCategory() || '';
         }
 
+        const autoCookExtra = document.getElementById('habitsetting-dietAutoCookExtra');
+        if (autoCookExtra) {
+            autoCookExtra.value = String(getDietAutoCookExtraDishes());
+        }
+
         const tileModelSelect = document.getElementById('habitsetting-tileHabitModel');
         if (tileModelSelect) {
             const availableModels = getAvailableTileHabitModels();
@@ -2023,6 +2028,44 @@ function renderStatusIcons() {
                 const item = document.createElement('li');
                 item.className = 'habititem' + (habit.control ? ' habititem-setting' : '');
                 item.id = 'habititem-' + habit.id;
+
+                if (habit.id === 'dietAutoCookExtra') {
+                    const setting = document.createElement('label');
+                    setting.className = 'habitsetting';
+                    setting.setAttribute('data-tooltip', habit.description);
+
+                    const name = document.createElement('span');
+                    name.className = 'habitname';
+                    name.innerText = habit.name;
+
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.className = 'habitrange habitnumber';
+                    input.id = 'habitsetting-' + habit.id;
+                    input.min = '0';
+                    input.max = String(DIET_AUTO_COOK_EXTRA_MAX);
+                    input.step = '1';
+                    input.value = String(getDietAutoCookExtraDishes());
+
+                    const valueLabel = document.createElement('span');
+                    valueLabel.className = 'habitrangevalue';
+                    valueLabel.innerText = 'dishes';
+
+                    input.addEventListener('change', function () {
+                        const next = setDietAutoCookExtraDishes(input.value);
+                        input.value = String(next);
+                        if (typeof logMessage === 'function') {
+                            logMessage('Extra auto-cook amount: ' + next + ' dishes.');
+                        }
+                    });
+
+                    setting.appendChild(name);
+                    setting.appendChild(input);
+                    setting.appendChild(valueLabel);
+                    item.appendChild(setting);
+                    list.appendChild(item);
+                    return;
+                }
 
                 if (habit.control === 'number') {
                     const setting = document.createElement('label');

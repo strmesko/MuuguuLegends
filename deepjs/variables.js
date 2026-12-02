@@ -54,7 +54,7 @@ const DIET_BASICS_TECHNOLOGY = new Technology(
             && player.autism.lvl >= 5;
     },
     null,
-    9,
+    10,
     [
         "Unlocks the automatic eating threshold in Habits.",
         "Allows choosing a priority stat; food bound to it is eaten first.",
@@ -65,6 +65,7 @@ const DIET_BASICS_TECHNOLOGY = new Technology(
         "Before auto-cooking, crafts missing ingredient items (such as flat bread) and includes their cost when deciding whether the dish is affordable.",
         "Allows restricting auto-cooking to one cuisine category in Habits.",
         "Auto-cooking takes MaxPotential into account: it prefers dishes whose potential bonuses can still raise stats and avoids wasting bonuses on stats that are already at maximum potential.",
+        "Adds the Extra auto-cook amount setting in Habits. That many dishes are added to every automatic cooking batch.",
     ]
 );
 const FAUNA_BULLY_TECHNOLOGY = new Technology(
@@ -390,6 +391,7 @@ const DIET_AUTO_EAT_DEFAULT_PERCENT = 50;
 var dietAutoEatThresholdPercent = DIET_AUTO_EAT_DEFAULT_PERCENT;
 var dietPriorityStat = "";
 var dietAutoCookCategory = "";
+var dietAutoCookExtraDishes = 0;
 var harvestTreePriorityStat = "";
 var numberFormat = "standard";
 // Cheat-menu display toggle: reveal tabs, technologies and locked recipes,
@@ -668,6 +670,25 @@ function getDietAutoCookCategory() {
         : "";
 }
 
+const DIET_AUTO_COOK_EXTRA_MAX = 100;
+
+function clampDietAutoCookExtraDishes(value) {
+    const numeric = Math.floor(Number(value));
+    if (!Number.isFinite(numeric) || numeric < 0) return 0;
+    return Math.min(DIET_AUTO_COOK_EXTRA_MAX, numeric);
+}
+
+function getDietAutoCookExtraDishes() {
+    return DIET_BASICS_TECHNOLOGY.level >= 10
+        ? clampDietAutoCookExtraDishes(dietAutoCookExtraDishes)
+        : 0;
+}
+
+function setDietAutoCookExtraDishes(value) {
+    dietAutoCookExtraDishes = clampDietAutoCookExtraDishes(value);
+    return dietAutoCookExtraDishes;
+}
+
 function getHarvestTreePriorityStat() {
     return HARVEST_THE_YUMMIES_TECHNOLOGY.level >= 2
         && CORE_STAT_NAMES.includes(harvestTreePriorityStat)
@@ -858,6 +879,14 @@ var HABIT_CATEGORIES = [
                     { value: "pizza", label: "Pizza" },
                     { value: "shawarma", label: "Shawarma" },
                 ],
+            },
+            {
+                id: "dietAutoCookExtra",
+                name: "Extra auto-cook amount:",
+                description: "DietBasics level 10: adds this many dishes to every automatic cooking batch.",
+                requiredTechnology: "dietBasics",
+                requiredLevel: 10,
+                control: "number",
             },
         ],
     },
