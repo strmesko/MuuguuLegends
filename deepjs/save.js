@@ -241,12 +241,13 @@
         ascensionPoints = Math.max(0, Math.floor(
             Number(saved.ascensionPoints) || 0
         ));
+        // Growth bonuses only increase; an older save must not roll them back.
         ascensionSkillPercent = Math.max(
-            0,
+            ascensionSkillPercent,
             Number(saved.ascensionSkillPercent) || 0
         );
         ascensionStatPercent = Math.max(
-            0,
+            ascensionStatPercent,
             Number(saved.ascensionStatPercent) || 0
         );
 
