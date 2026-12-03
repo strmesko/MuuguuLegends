@@ -3682,12 +3682,14 @@ function autoSelectCraftGems(recipe) {
         );
     });
 
+    const usedGemIds = new Set();
     let picked = 0;
     choices.forEach(function (current, index) {
         let bestId = null;
         let bestScore = -1;
         candidates.forEach(function (resourceId) {
             if (available[resourceId] <= 0) return;
+            if (usedGemIds.has(resourceId)) return;
             const score = getAutoGemScore(recipe, resourceId, quality);
             if (score > bestScore) {
                 bestScore = score;
@@ -3697,7 +3699,10 @@ function autoSelectCraftGems(recipe) {
         if (bestId != null && bestScore >= 0 && available[bestId] > 0) {
             setCraftBonusChoice(recipe, index, bestId);
             available[bestId] -= 1;
+            usedGemIds.add(bestId);
             picked += 1;
+        } else {
+            setCraftBonusChoice(recipe, index, null);
         }
     });
 
