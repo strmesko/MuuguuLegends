@@ -451,9 +451,107 @@ function notifyGameTileChanged() {
     return tryChangeGameWeather(GAME_WEATHER_TRAVEL_CHANGE_CHANCE);
 }
 
-function advanceGameClock(seconds) {
+let calcBannerQueue = [];
+let calcBannerRunning = false;
+
+function getCalcBannerElement() {
+    let banner = document.getElementById("calcbanner");
+    if (!banner) {
+        if (!document.body) return null;
+        banner = document.createElement("div");
+        banner.id = "calcbanner";
+        banner.className = "calcbanner";
+        document.body.appendChild(banner);
+    }
+    return banner;
+}
+
+function showCalcBanner(text) {
+    const banner = getCalcBannerElement();
+    if (!banner) return;
+    banner.innerText = text;
+    banner.classList.add("visible");
+}
+
+function hideCalcBanner() {
+    const banner = document.getElementById("calcbanner");
+    if (banner) banner.classList.remove("visible");
+}
+
+function shouldSkipCalcBanner(options) {
+    if (options && options.skipBanner) return true;
+    if (typeof isOfflineSimulationRunning === "function"
+        && isOfflineSimulationRunning()) {
+        return true;
+    }
+    try {
+        if (typeof timeShiftRunning !== "undefined" && timeShiftRunning) {
+            return true;
+        }
+    } catch (error) {
+        // The variable is owned by actions.js; ignore TDZ during early load.
+    }
+    return false;
+}
+
+function runNextCalcTask() {
+    if (calcBannerRunning || !calcBannerQueue.length) return;
+
+    const entry = calcBannerQueue.shift();
+    calcBannerRunning = true;
+    showCalcBanner(entry.text);
+
+    let started = false;
+    const run = function () {
+        if (started) return;
+        started = true;
+        try {
+            entry.task();
+        } catch (error) {
+            if (typeof console !== "undefined" && console.error) {
+                console.error("Calculation task failed", error);
+            }
+        } finally {
+            hideCalcBanner();
+            calcBannerRunning = false;
+            if (calcBannerQueue.length) {
+                if (typeof requestAnimationFrame === "function") {
+                    requestAnimationFrame(runNextCalcTask);
+                    // rAF may be paused in a hidden tab; keep the queue moving.
+                    setTimeout(runNextCalcTask, 100);
+                } else {
+                    setTimeout(runNextCalcTask, 0);
+                }
+            }
+        }
+    };
+
+    if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(run);
+        // rAF can be paused in a background tab; the timeout keeps the clock
+        // calculations moving even when the page is not visible.
+        setTimeout(run, 100);
+    } else {
+        setTimeout(run, 0);
+    }
+}
+
+function queueCalcTask(text, task, options) {
+    if (typeof task !== "function") return;
+    if (shouldSkipCalcBanner(options) || !document.body) {
+        task();
+        return;
+    }
+
+    calcBannerQueue.push({ text: text, task: task });
+    if (!calcBannerRunning) runNextCalcTask();
+}
+
+function advanceGameClock(seconds, options) {
     const value = Number(seconds);
     if (!Number.isFinite(value) || value <= 0) return false;
+
+    const skipBanner = !!(options && options.skipBanner);
 
     const previousDate = gameMinutesToDateTime(gameTime.totalMinutes);
     const previousHour = Math.floor(gameTime.totalMinutes / GAME_MINUTES_PER_HOUR);
@@ -464,7 +562,13 @@ function advanceGameClock(seconds) {
     const elapsedHours = currentHour - previousHour;
 
     if (elapsedHours > 0 && typeof updateNpcsForGameHours === "function") {
-        updateNpcsForGameHours(elapsedHours);
+        queueCalcTask(
+            "Calculating global social adaptation",
+            function () {
+                updateNpcsForGameHours(elapsedHours);
+            },
+            { skipBanner: skipBanner }
+        );
     }
 
     const noonOffsetMinutes = 12 * GAME_MINUTES_PER_HOUR;
@@ -477,13 +581,26 @@ function advanceGameClock(seconds) {
     );
     if (currentNoonDay > previousNoonDay
         && typeof processNpcDailyNoon === "function") {
-        processNpcDailyNoon(currentNoonDay - previousNoonDay);
+        const elapsedDays = currentNoonDay - previousNoonDay;
+        queueCalcTask(
+            "Calculating daily calculation",
+            function () {
+                processNpcDailyNoon(elapsedDays);
+            },
+            { skipBanner: skipBanner }
+        );
     }
 
     if ((previousDate.year !== currentDate.year
         || previousDate.month !== currentDate.month)
         && typeof resetHarvestedTreesForNewMonth === "function") {
-        resetHarvestedTreesForNewMonth();
+        queueCalcTask(
+            "Growing fauna at new month",
+            function () {
+                resetHarvestedTreesForNewMonth();
+            },
+            { skipBanner: skipBanner }
+        );
     }
 
     ensureGameWeatherInitialized();

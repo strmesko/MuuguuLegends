@@ -1714,7 +1714,9 @@ function simulateTimePassage(seconds, options) {
     productionLoop(value, options);
     updateAutoHungerEating();
     updateHungerStarvationTick(value);
-    if (typeof advanceGameClock === "function") advanceGameClock(value);
+    if (typeof advanceGameClock === "function") {
+        advanceGameClock(value, { skipBanner: true });
+    }
     if (typeof processMapleExtractors === "function") {
         processMapleExtractors(currentTile);
     }

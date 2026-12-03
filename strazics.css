@@ -3679,3 +3679,30 @@ body.theme-dark .savetransfer .savetransfertext {
 body.theme-dark .savetransferstatus.error {
     color: #ff8a8a;
 }
+
+/* Loading banner for long clock/NPC calculations. */
+.calcbanner {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100002;
+  display: none;
+  padding: 7px 18px;
+  background: rgba(20, 30, 18, 0.96);
+  border: 2px solid #9fce4b;
+  border-radius: 4px;
+  color: #e8f5c8;
+  font: max(7px, 0.9em) "SimSun", serif;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.calcbanner.visible {
+  display: block;
+}
+body.theme-dark .calcbanner {
+  border-color: #8b5cf6;
+  background: #000000;
+  color: #ffffff;
+}
