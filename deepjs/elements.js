@@ -1467,17 +1467,70 @@ function showTooltip(target) {
   const coords = target.getBoundingClientRect();
   const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = document.documentElement.clientHeight;
+  const gap = 8;
 
-  let left = coords.left + (target.offsetWidth - tooltipElem.offsetWidth) / 2;
-  const maxLeft = Math.max(0, viewportWidth - tooltipElem.offsetWidth);
-  left = Math.min(Math.max(0, left), maxLeft);
+  let width = tooltipElem.offsetWidth;
+  let height = tooltipElem.offsetHeight;
+  let left = 0;
+  let top = 0;
+  let placed = false;
 
-  let top = coords.top - tooltipElem.offsetHeight - 5;
-  if (top < 0) { // show tooltip on bottom if needed
-    top = coords.top + target.offsetHeight + 5;
+  const centeredLeft = function () {
+    return Math.min(
+      Math.max(0, coords.left + (coords.width - width) / 2),
+      Math.max(0, viewportWidth - width)
+    );
+  };
+  const centeredTop = function () {
+    return Math.min(
+      Math.max(0, coords.top + (coords.height - height) / 2),
+      Math.max(0, viewportHeight - height)
+    );
+  };
+
+  // Prefer a position that leaves the hovered element fully visible.
+  if (coords.top - height - gap >= 0) {
+    left = centeredLeft();
+    top = coords.top - height - gap;
+    placed = true;
   }
-  const maxTop = Math.max(0, viewportHeight - tooltipElem.offsetHeight);
-  top = Math.min(Math.max(0, top), maxTop);
+  if (!placed && coords.bottom + gap + height <= viewportHeight) {
+    left = centeredLeft();
+    top = coords.bottom + gap;
+    placed = true;
+  }
+  if (!placed && coords.right + gap + width <= viewportWidth) {
+    left = coords.right + gap;
+    top = centeredTop();
+    placed = true;
+  }
+  if (!placed && coords.left - gap - width >= 0) {
+    left = coords.left - width - gap;
+    top = centeredTop();
+    placed = true;
+  }
+
+  if (!placed) {
+    // No side has enough room for the whole tooltip. Cap its height to the
+    // larger free area above or below the target and let it scroll.
+    const spaceAbove = Math.max(0, coords.top - gap - 4);
+    const spaceBelow = Math.max(
+      0,
+      viewportHeight - coords.bottom - gap - 4
+    );
+    const placeAbove = spaceAbove >= spaceBelow;
+    const available = placeAbove ? spaceAbove : spaceBelow;
+    const cap = Math.max(40, Math.floor(available));
+
+    tooltipElem.style.maxHeight = cap + 'px';
+    height = tooltipElem.offsetHeight;
+    width = tooltipElem.offsetWidth;
+
+    left = centeredLeft();
+    top = placeAbove
+      ? Math.max(0, coords.top - height - gap)
+      : coords.bottom + gap;
+  }
 
   tooltipElem.style.left = left + 'px';
   tooltipElem.style.top = top + 'px';
