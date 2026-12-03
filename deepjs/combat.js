@@ -1362,6 +1362,55 @@ function castSpiritSpeak() {
     return true;
 }
 
+let spiritSpeakActionCooldownUntil = 0;
+
+function getSpiritSpeakActionCooldownRemainingMs() {
+    return Math.max(0, spiritSpeakActionCooldownUntil - Date.now());
+}
+
+function canCastSpiritSpeakOutsideCombat() {
+    if (typeof player === "undefined" || !player) return false;
+    if (typeof isCombatActive === "function" && isCombatActive()) return false;
+    if (getSpiritSpeakActionCooldownRemainingMs() > 0) return false;
+
+    const hp = Math.max(0, Number(player.hp) || 0);
+    const maxHp = Math.max(0, Number(player.maxhp) || 0);
+    return hp > 0 && hp < maxHp;
+}
+
+function performSpiritSpeakAction() {
+    if (!canCastSpiritSpeakOutsideCombat()) return false;
+
+    const cost = getSpiritSpeakManaCost();
+    const maxHp = Math.max(0, Number(player.maxhp) || 0);
+    const before = Math.max(0, Number(player.hp) || 0);
+    player.hp = Math.min(
+        maxHp,
+        roundCombatDamage(before + getSpiritSpeakHeal())
+    );
+    const healed = player.hp - before;
+
+    const spend = typeof spendPlayerMana === "function"
+        ? spendPlayerMana(cost)
+        : { after: Math.max(0, (Number(player.mana) || 0) - cost) };
+    player.mana = spend.after;
+
+    spiritSpeakActionCooldownUntil = Date.now() + SPIRIT_SPEAK_COOLDOWN_MS;
+
+    logMessage("You speak with spirits and heal "
+        + round2(healed) + " hp");
+
+    if (player.hp <= 0 && typeof checkPlayerDeath === "function") {
+        checkPlayerDeath("Your body gave out.");
+    }
+
+    if (typeof updateGUI === "function") updateGUI();
+    if (typeof refreshActionButtons === "function") {
+        refreshActionButtons(true);
+    }
+    return true;
+}
+
 function logCombat(message) {
     if (typeof logMessage !== "function") return;
     logMessage(message);

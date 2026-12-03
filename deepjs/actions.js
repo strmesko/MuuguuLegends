@@ -637,6 +637,40 @@ const ACTIONS = [
         run: performTimeShift,
     },
     {
+        id: "spiritspeak",
+        label: "Spirit Speak",
+        tags: ["Magic", "Instant"],
+        description: function () {
+            const heal = typeof getSpiritSpeakHeal === "function"
+                ? getSpiritSpeakHeal()
+                : 0;
+            const cost = typeof getSpiritSpeakManaCost === "function"
+                ? getSpiritSpeakManaCost()
+                : 0;
+            return "Call on the spirits to heal your wounds outside combat."
+                + "<br>Heals: " + round2(heal) + " HP."
+                + "<br>Mana cost: " + round2(cost) + "."
+                + "<br>Cooldown: 3s."
+                + "<br>Requires missing HP and no active combat.";
+        },
+        kind: ACTION_KIND.Instant,
+        initialState: Activity.Idle,
+        isVisible: function () {
+            return !(typeof isCombatActive === "function" && isCombatActive());
+        },
+        isEnabled: function () {
+            return typeof canCastSpiritSpeakOutsideCombat === "function"
+                ? canCastSpiritSpeakOutsideCombat()
+                : false;
+        },
+        unavailableMessage: "Spirit Speak requires missing HP and no cooldown.",
+        run: function () {
+            return typeof performSpiritSpeakAction === "function"
+                ? performSpiritSpeakAction()
+                : false;
+        },
+    },
+    {
         id: "caloriesbooster",
         label: "Calories booster",
         tags: ["Magic", "Toggleable"],
