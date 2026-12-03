@@ -1413,13 +1413,24 @@ updateCharacterPowerGUI();
 ensureSkillsDivider();
 let tooltipElem = null;
 let tooltipTarget = null;
+let tooltipHideTimer = null;
 
 function removeTooltip() {
+  if (tooltipHideTimer) {
+    clearTimeout(tooltipHideTimer);
+    tooltipHideTimer = null;
+  }
   if (tooltipElem) {
     tooltipElem.remove();
     tooltipElem = null;
   }
   tooltipTarget = null;
+}
+
+function cancelTooltipHide() {
+  if (!tooltipHideTimer) return;
+  clearTimeout(tooltipHideTimer);
+  tooltipHideTimer = null;
 }
 
 function getTooltipTarget(node) {
@@ -1470,19 +1481,30 @@ function showTooltip(target) {
 
   tooltipElem.style.left = left + 'px';
   tooltipElem.style.top = top + 'px';
+
+  if (tooltipElem.scrollHeight > tooltipElem.clientHeight + 1
+      || tooltipElem.scrollWidth > tooltipElem.clientWidth + 1) {
+    tooltipElem.classList.add('tooltip-scrollable');
+  }
 }
 
 document.addEventListener("mouseover", function (event) {
+  // Keep a scrollable tooltip open while the pointer is over it.
+  if (tooltipElem && tooltipElem.contains(event.target)) {
+    cancelTooltipHide();
+    return;
+  }
+
   // Hovering an icon or label inside a button must still show the button's
   // tooltip, so use the nearest ancestor that actually has one.
   const target = getTooltipTarget(event.target);
   if (!target) {
-    // No tooltip here: close the previous one. This also covers a rebuilt
-    // ancestor that swallowed the matching mouseout event.
-    removeTooltip();
+    // Let a pending scrollable-tooltip hide run; otherwise close right away.
+    if (!tooltipHideTimer) removeTooltip();
     return;
   }
 
+  cancelTooltipHide();
   // Moving between children of the same tooltip owner keeps the tooltip and
   // does not recreate it.
   if (target === tooltipTarget && tooltipElem) return;
@@ -1493,7 +1515,23 @@ document.addEventListener("mouseout", function (event) {
   if (!tooltipElem) return;
 
   const related = event.relatedTarget;
-  if (related && tooltipTarget && tooltipTarget.contains(related)) return;
+  if (related && ((tooltipTarget && tooltipTarget.contains(related))
+      || tooltipElem.contains(related))) {
+    cancelTooltipHide();
+    return;
+  }
+
+  // A scrollable tooltip may sit a few pixels away from its anchor. Give the
+  // pointer a moment to reach it before closing.
+  if (tooltipElem.classList.contains("tooltip-scrollable")) {
+    cancelTooltipHide();
+    tooltipHideTimer = setTimeout(function () {
+      tooltipHideTimer = null;
+      removeTooltip();
+    }, 300);
+    return;
+  }
+
   removeTooltip();
 });
 
@@ -1504,10 +1542,15 @@ document.addEventListener("mousemove", function (event) {
   if (!tooltipElem) return;
 
   const target = event.target;
+  if (tooltipElem.contains(target)) {
+    cancelTooltipHide();
+    return;
+  }
+
   if (!tooltipTarget
       || !document.documentElement.contains(tooltipTarget)
       || (target !== tooltipTarget && !tooltipTarget.contains(target))) {
-    removeTooltip();
+    if (!tooltipHideTimer) removeTooltip();
   }
 }, { passive: true });
 
