@@ -245,17 +245,62 @@ function applySmuggledItem() {
             return;
         }
 
-        const remaining = [];
+        const restored = [];
         savedItems.forEach(function (savedItem) {
             const item = restoreItemInstance(savedItem);
             if (!item) return;
+            restored.push({ item: item, saved: savedItem });
+        });
 
-            const emptyIndex = player.equipinventory.indexOf(null);
-            if (emptyIndex === -1) {
-                remaining.push(savedItem);
+        function isPounchItem(item) {
+            const slots = typeof getItemEquipSlots === "function"
+                ? getItemEquipSlots(item)
+                : [];
+            return slots.indexOf("pounch") !== -1;
+        }
+
+        // Backpacks unlock extra pounch slots, so equip them before pounches.
+        restored.sort(function (a, b) {
+            return (isPounchItem(a.item) ? 1 : 0)
+                - (isPounchItem(b.item) ? 1 : 0);
+        });
+
+        const remaining = [];
+        let equipped = 0;
+        let stored = 0;
+
+        restored.forEach(function (entry) {
+            const item = entry.item;
+            const slotId = typeof getFirstFreeEquipmentSlot === "function"
+                ? getFirstFreeEquipmentSlot(item)
+                : null;
+
+            if (slotId && player.equipment) {
+                player.equipment[slotId] = item;
+                equipped += 1;
                 return;
             }
-            player.equipinventory[emptyIndex] = item;
+
+            const slotCount = Math.min(
+                player.equipinventory.length,
+                typeof getEffectiveInventorySlots === "function"
+                    ? getEffectiveInventorySlots()
+                    : player.equipinventory.length
+            );
+            let emptyIndex = -1;
+            for (let index = 0; index < slotCount; index++) {
+                if (!player.equipinventory[index]) {
+                    emptyIndex = index;
+                    break;
+                }
+            }
+            if (emptyIndex !== -1) {
+                player.equipinventory[emptyIndex] = item;
+                stored += 1;
+                return;
+            }
+
+            remaining.push(entry.saved);
         });
 
         if (remaining.length) {
@@ -265,6 +310,16 @@ function applySmuggledItem() {
             );
         } else {
             localStorage.removeItem(SMUGGLED_ITEM_STORAGE_KEY);
+        }
+
+        if (equipped > 0 && typeof calculateStats === "function") {
+            calculateStats();
+        }
+        if (equipped > 0 && typeof renderEquipmentItems === "function") {
+            renderEquipmentItems();
+        }
+        if (stored > 0 && typeof renderInventorySlots === "function") {
+            renderInventorySlots();
         }
     } catch (error) {
         // A malformed transfer is simply discarded.
@@ -575,4 +630,10 @@ function checkPlayerDeath(cause, options) {
 }
 
 loadAscensionProgress();
-applySmuggledItem();
+
+// Wait for items.js so smuggled equipment can use the shared slot helpers.
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applySmuggledItem);
+} else {
+    applySmuggledItem();
+}
