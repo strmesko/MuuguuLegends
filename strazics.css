@@ -2817,31 +2817,54 @@ ul.resource-tree li a:before {
 }
 .smuggle-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 8px;
   width: min(760px, 100%);
   max-height: 48vh;
   margin-top: 14px;
   overflow: auto;
 }
 .smuggle-item {
-  padding: 6px 8px;
-  color: #e9d5ff;
-  text-align: left;
-  background: rgba(28, 8, 42, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 4px;
+  color: #ffffff;
+  text-align: center;
+  background: #000000;
   border: 1px solid #8b5cf6;
   border-radius: 4px;
   cursor: pointer;
   font: inherit;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .smuggle-item:hover,
 .smuggle-item.selected {
   color: #ffffff;
   border-color: #f59e0b;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(139, 92, 246, 0.35));
+  background: #12051f;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.75);
+}
+.smuggle-item-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.smuggle-counter {
+  width: min(760px, 100%);
+  margin-top: 8px;
+  color: #e9d5ff;
+  font: max(6px, 0.72em) "SimSun", serif;
+}
+.tooltip.limbo-tooltip,
+body.theme-dark .tooltip.limbo-tooltip {
+  border-color: #8b5cf6;
+  background: #000000;
+  color: #ffffff;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.75);
 }
 .smuggle-footer {
   display: flex;

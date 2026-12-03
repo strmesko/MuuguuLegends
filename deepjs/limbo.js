@@ -41,8 +41,8 @@ const ASCENSION_UPGRADE_DEFS = Object.freeze([
     }),
     Object.freeze({
         id: "ethernalSmuggling",
-        name: "ethernal smuggling",
-        description: "Smuggle one item from the old world into the new one.",
+        name: "Item smuggler",
+        description: "Smuggle one item per level from the old world into the new one. Each level raises the number of items you can carry over.",
         baseCost: 2026,
         costGrowth: 5,
     }),
@@ -236,19 +236,36 @@ function applySmuggledItem() {
     try {
         const raw = localStorage.getItem(SMUGGLED_ITEM_STORAGE_KEY);
         if (!raw) return;
+
         const saved = JSON.parse(raw);
-        const item = typeof restoreItemInstance === "function"
-            ? restoreItemInstance(saved)
-            : null;
-        if (!item || !player || !Array.isArray(player.equipinventory)) {
+        const savedItems = Array.isArray(saved) ? saved : [saved];
+        if (!player || !Array.isArray(player.equipinventory)
+            || typeof restoreItemInstance !== "function") {
             localStorage.removeItem(SMUGGLED_ITEM_STORAGE_KEY);
             return;
         }
-        const emptyIndex = player.equipinventory.indexOf(null);
-        if (emptyIndex !== -1) {
+
+        const remaining = [];
+        savedItems.forEach(function (savedItem) {
+            const item = restoreItemInstance(savedItem);
+            if (!item) return;
+
+            const emptyIndex = player.equipinventory.indexOf(null);
+            if (emptyIndex === -1) {
+                remaining.push(savedItem);
+                return;
+            }
             player.equipinventory[emptyIndex] = item;
+        });
+
+        if (remaining.length) {
+            localStorage.setItem(
+                SMUGGLED_ITEM_STORAGE_KEY,
+                JSON.stringify(remaining)
+            );
+        } else {
+            localStorage.removeItem(SMUGGLED_ITEM_STORAGE_KEY);
         }
-        localStorage.removeItem(SMUGGLED_ITEM_STORAGE_KEY);
     } catch (error) {
         // A malformed transfer is simply discarded.
     }
@@ -277,23 +294,34 @@ function showSmuggleSelection(cause) {
         return;
     }
 
+    const maxItems = Math.max(
+        1,
+        getAscensionUpgradeLevel("ethernalSmuggling")
+    );
+
     const overlay = document.createElement("div");
     overlay.id = "smuggleoverlay";
     overlay.className = "limbo smuggleoverlay";
 
     const title = document.createElement("div");
     title.className = "limbo-title";
-    title.innerText = "SMUGGLE ONE ITEM";
+    title.innerText = "SMUGGLE ITEMS";
     overlay.appendChild(title);
 
     const subtitle = document.createElement("div");
     subtitle.className = "limbo-cause";
-    subtitle.innerText = "Choose one item to carry into the new world.";
+    subtitle.innerText = "Choose up to " + maxItems + " item"
+        + (maxItems === 1 ? "" : "s") + " to carry into the new world.";
     overlay.appendChild(subtitle);
 
     const list = document.createElement("div");
     list.className = "smuggle-list";
-    let selectedIndex = null;
+
+    const counter = document.createElement("div");
+    counter.className = "smuggle-counter";
+    counter.innerText = "Selected 0/" + maxItems;
+
+    const selectedIndexes = new Set();
 
     entries.forEach(function (entry) {
         const item = entry.item;
@@ -303,32 +331,46 @@ function showSmuggleSelection(cause) {
         const name = typeof getInventoryItemName === "function"
             ? getInventoryItemName(item)
             : "item";
-        const rarity = typeof getItemRarityId === "function"
-            ? getItemRarityId(item)
-            : null;
-        const rarityLabel = rarity && typeof getRarityLabel === "function"
-            ? getRarityLabel(rarity)
-            : "";
-        button.innerText = name
-            + " | Q" + (Number(item.quality) || 1)
-            + (rarityLabel ? " | " + rarityLabel : "");
+        button.setAttribute("aria-label", name);
+
+        const icon = document.createElement("img");
+        icon.className = "smuggle-item-icon";
+        icon.alt = name;
+        icon.draggable = false;
+        icon.src = typeof getItemImagePath === "function"
+            ? getItemImagePath(name)
+            : "images/inv/empty1.gif";
+        button.appendChild(icon);
+
         if (typeof getItemTooltipHtml === "function") {
             button.setAttribute(
                 "data-tooltip",
                 getItemTooltipHtml(item, name)
             );
         }
+        button.setAttribute("data-tooltip-class", "limbo-tooltip");
+
         button.addEventListener("click", function () {
-            selectedIndex = entry.index;
-            Array.prototype.forEach.call(list.children, function (child) {
-                child.classList.toggle("selected", child === button);
-            });
-            smuggleButton.disabled = false;
+            if (selectedIndexes.has(entry.index)) {
+                selectedIndexes.delete(entry.index);
+            } else {
+                if (selectedIndexes.size >= maxItems) return;
+                selectedIndexes.add(entry.index);
+            }
+
+            button.classList.toggle(
+                "selected",
+                selectedIndexes.has(entry.index)
+            );
+            counter.innerText = "Selected " + selectedIndexes.size
+                + "/" + maxItems;
+            smuggleButton.disabled = selectedIndexes.size === 0;
         });
         list.appendChild(button);
     });
 
     overlay.appendChild(list);
+    overlay.appendChild(counter);
 
     const footer = document.createElement("div");
     footer.className = "smuggle-footer";
@@ -349,13 +391,19 @@ function showSmuggleSelection(cause) {
     smuggleButton.innerText = "smuggle";
     smuggleButton.disabled = true;
     smuggleButton.addEventListener("click", function () {
-        if (selectedIndex == null) return;
-        const item = player.equipinventory[selectedIndex];
-        if (!item) return;
+        if (!selectedIndexes.size || !player) return;
+
+        const items = [];
+        selectedIndexes.forEach(function (index) {
+            const item = player.equipinventory[index];
+            if (item) items.push(item);
+        });
+        if (!items.length) return;
+
         try {
             localStorage.setItem(
                 SMUGGLED_ITEM_STORAGE_KEY,
-                JSON.stringify(item)
+                JSON.stringify(items)
             );
         } catch (error) {
             // The run continues without a transfer if storage is blocked.

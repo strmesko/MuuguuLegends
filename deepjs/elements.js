@@ -1442,8 +1442,12 @@ function showTooltip(target) {
   removeTooltip();
   tooltipTarget = target;
 
+  const tooltipClass = target && target.dataset
+    ? target.dataset.tooltipClass
+    : "";
   tooltipElem = document.createElement('div');
-  tooltipElem.className = 'tooltip';
+  tooltipElem.className = 'tooltip'
+    + (tooltipClass ? ' ' + tooltipClass : '');
   tooltipElem.innerHTML = tooltipHtml;
   document.body.append(tooltipElem);
 
