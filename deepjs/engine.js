@@ -743,6 +743,13 @@ function updateAutoHungerEating() {
         return;
     }
 
+    // Tiny hunger values are not worth a meal, and an already-running
+    // auto-eat has to stop when hunger drops below this floor.
+    if (hunger < 100) {
+        player.autoEatActive = false;
+        return;
+    }
+
     if (player.autoEatActive !== true) {
         if (typeof DIET_BASICS_TECHNOLOGY !== "undefined"
             && DIET_BASICS_TECHNOLOGY.level >= 1) {
@@ -769,6 +776,11 @@ function updateAutoHungerEating() {
     try {
     while (hunger > 0 && safety < 1000) {
         safety += 1;
+
+        if (hunger < 100) {
+            player.autoEatActive = false;
+            break;
+        }
 
         // DietBasics 3: inventory food comes before raw edible resources.
         if (DIET_BASICS_TECHNOLOGY.level >= 3) {
