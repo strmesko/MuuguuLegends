@@ -2090,7 +2090,7 @@ function getResourceMultiplier(tile, resourceId) {
 const PERCENT = 100;
 const CORE_STAT_COUNT = 10;
 const CORE_STAT_NAMES = ["str", "agi", "vit", "per", "int", "ins", "sou", "cha", "luck", "speed"];
-const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking"];
+const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking"];
 
 // Every edible resource is bound to one core stat for the whole playthrough.
 // The binding is rolled once when a new game starts and is stored in saves.
@@ -2445,6 +2445,7 @@ class Character {
         this.exploration = new Skill("exploration", "This wonderfull world are just wait ot being explored. you this skill are helps with it.");
         this.forage = new Skill("forage", "Gather the garbage things like a vacuum sucker");
         this.rest = new Skill("rest", "The art of sloth. Poor way to regain stamina");
+        this.athletics = new Skill("Athletics", "The art of pushing through exhaustion. Each level increases SP regeneration by 1%. Gains experience from restored stamina.");
         this.focus = new Skill("Focus", "The art of concentrating the mind and bending time around a running task.");
         this.meditation = new Skill("Meditation", "The art of quieting the mind and restoring mana through stillness.");
         this.tactics = new Skill("Tactics", "The art of reading a fight and turning position into advantage.");

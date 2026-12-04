@@ -6,6 +6,7 @@
         "forage",
         "exploration",
         "rest",
+        "athletics",
         "focus",
         "meditation",
         "tactics",

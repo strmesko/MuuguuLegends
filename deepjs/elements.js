@@ -1182,6 +1182,7 @@ function ensureSkillsDivider(){
 
 const SKILL_DISPLAY_NAMES = Object.freeze({
     focus: "Focus",
+    athletics: "Athletics",
     meditation: "Meditation",
     tactics: "Tactics",
     anatomy: "Anatomy",

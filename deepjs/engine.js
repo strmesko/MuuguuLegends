@@ -3,6 +3,7 @@ const LEARNED_SKILLS = [
     { barId: 'skillsplaceforage', key: 'forage', label: 'forage', descriptionKey: 'exploration' },
     { barId: 'skillsplacerest', key: 'rest', label: 'rest', descriptionKey: 'rest' },
     { barId: 'skillsplaceregeneration', key: 'regeneration', label: 'Regeneration', descriptionKey: 'regeneration' },
+    { barId: 'skillsplaceathletics', key: 'athletics', label: 'Athletics', descriptionKey: 'athletics' },
     { barId: 'skillsplacefocus', key: 'focus', label: 'Focus', descriptionKey: 'focus' },
     { barId: 'skillsplacemeditation', key: 'meditation', label: 'Meditation', descriptionKey: 'meditation' },
     { barId: 'skillsplacetactics', key: 'tactics', label: 'Tactics', descriptionKey: 'tactics' },
@@ -982,7 +983,8 @@ function getStaminaRegenMultiplier() {
         ? getSittingPlaceStaminaRegenMultiplier(currentTile)
         : 1;
     return Math.max(0, 1 + getSleepynessEffectTotals().staminaRegen)
-        * sittingPlaceMultiplier;
+        * sittingPlaceMultiplier
+        * (1 + Math.max(0, getEffectiveLevel("athletics") || 0) * 0.01);
 }
 
 function formatSleepynessEffectPercent(value) {
@@ -5057,6 +5059,9 @@ function staminaRegen(timeAmount){
         
     }
     player.stamina = round2(player.stamina);
+    if (restored > 0 && player.athletics) {
+        player.athletics.addexp(restored);
+    }
     if (restored > 0 && !regenHungerSuppressed) {
         addHunger(round2(
             restored
