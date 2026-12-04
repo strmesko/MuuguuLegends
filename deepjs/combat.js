@@ -1214,7 +1214,10 @@ function getSpiritSpeakPower() {
 }
 
 function getSpiritSpeakHeal() {
-    return roundCombatDamage(getSpiritSpeakPower());
+    const baseHeal = roundCombatDamage(getSpiritSpeakPower());
+    const maxHp = Math.max(0, Number(player && player.maxhp) || 0);
+    const minimumHeal = roundCombatDamage(maxHp * 0.01);
+    return Math.max(baseHeal, minimumHeal);
 }
 
 function getSpiritSpeakManaCost() {
