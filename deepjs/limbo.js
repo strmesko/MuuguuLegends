@@ -232,6 +232,22 @@ function getInventoryItemEntries() {
     }).filter(Boolean);
 }
 
+function getEquippedItemEntries() {
+    if (!player || !player.equipment) return [];
+
+    const slotIds = typeof EQUIPMENT_SLOT_IDS !== "undefined"
+        ? EQUIPMENT_SLOT_IDS.slice()
+        : [];
+    Object.keys(player.equipment).forEach(function (slotId) {
+        if (slotIds.indexOf(slotId) === -1) slotIds.push(slotId);
+    });
+
+    return slotIds.map(function (slotId) {
+        const item = player.equipment[slotId];
+        return item ? { item: item, slotId: slotId, equipped: true } : null;
+    }).filter(Boolean);
+}
+
 function applySmuggledItem() {
     try {
         const raw = localStorage.getItem(SMUGGLED_ITEM_STORAGE_KEY);
@@ -343,7 +359,9 @@ function queueNextWorldSeed() {
 
 function showSmuggleSelection(cause) {
     if (document.getElementById("smuggleoverlay")) return;
-    const entries = getInventoryItemEntries();
+    const inventoryEntries = getInventoryItemEntries();
+    const equippedEntries = getEquippedItemEntries();
+    const entries = equippedEntries.concat(inventoryEntries);
     if (!entries.length) {
         showLimbo(cause);
         return;
@@ -376,13 +394,24 @@ function showSmuggleSelection(cause) {
     counter.className = "smuggle-counter";
     counter.innerText = "Selected 0/" + maxItems;
 
-    const selectedIndexes = new Set();
+    const selectedItems = new Set();
 
-    entries.forEach(function (entry) {
+    function appendGroupLabel(text) {
+        const label = document.createElement("div");
+        label.className = "smuggle-group-label";
+        label.innerText = text;
+        list.appendChild(label);
+    }
+
+    function appendItemButton(entry) {
         const item = entry.item;
         const button = document.createElement("button");
         button.type = "button";
         button.className = "smuggle-item";
+        if (entry.equipped) {
+            button.classList.add("equipped");
+            button.setAttribute("data-equip-slot", entry.slotId || "");
+        }
         const name = typeof getInventoryItemName === "function"
             ? getInventoryItemName(item)
             : "item";
@@ -406,23 +435,32 @@ function showSmuggleSelection(cause) {
         button.setAttribute("data-tooltip-class", "limbo-tooltip");
 
         button.addEventListener("click", function () {
-            if (selectedIndexes.has(entry.index)) {
-                selectedIndexes.delete(entry.index);
+            if (selectedItems.has(item)) {
+                selectedItems.delete(item);
             } else {
-                if (selectedIndexes.size >= maxItems) return;
-                selectedIndexes.add(entry.index);
+                if (selectedItems.size >= maxItems) return;
+                selectedItems.add(item);
             }
 
             button.classList.toggle(
                 "selected",
-                selectedIndexes.has(entry.index)
+                selectedItems.has(item)
             );
-            counter.innerText = "Selected " + selectedIndexes.size
+            counter.innerText = "Selected " + selectedItems.size
                 + "/" + maxItems;
-            smuggleButton.disabled = selectedIndexes.size === 0;
+            smuggleButton.disabled = selectedItems.size === 0;
         });
         list.appendChild(button);
-    });
+    }
+
+    if (equippedEntries.length) {
+        appendGroupLabel("Equipped");
+        equippedEntries.forEach(appendItemButton);
+    }
+    if (inventoryEntries.length) {
+        appendGroupLabel("Inventory");
+        inventoryEntries.forEach(appendItemButton);
+    }
 
     overlay.appendChild(list);
     overlay.appendChild(counter);
@@ -446,11 +484,10 @@ function showSmuggleSelection(cause) {
     smuggleButton.innerText = "smuggle";
     smuggleButton.disabled = true;
     smuggleButton.addEventListener("click", function () {
-        if (!selectedIndexes.size || !player) return;
+        if (!selectedItems.size || !player) return;
 
         const items = [];
-        selectedIndexes.forEach(function (index) {
-            const item = player.equipinventory[index];
+        selectedItems.forEach(function (item) {
             if (item) items.push(item);
         });
         if (!items.length) return;

@@ -2908,6 +2908,17 @@ ul.resource-tree li a:before {
   object-fit: contain;
   image-rendering: pixelated;
 }
+.smuggle-group-label {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: #c4b5fd;
+  font: max(6px, 0.68em) "SimSun", serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.smuggle-group-label:first-child {
+  margin-top: 0;
+}
 .smuggle-counter {
   width: min(760px, 100%);
   margin-top: 8px;
