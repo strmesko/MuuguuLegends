@@ -586,13 +586,29 @@ function getCombatantSkill(combatant, key) {
 function getCombatGearStat(key) {
     if (typeof getEquippedStatBonus !== "function") return 0;
     let value = Number(getEquippedStatBonus(key)) || 0;
-    // Random "Mob level" properties are global flat properties, while the
-    // static Predator Band bonus is a normal equipment stat. Stack both.
-    if (key === "mobLevelBonus"
-        && typeof getEquippedGlobalFlatBonus === "function") {
-        value += Number(getEquippedGlobalFlatBonus("mobLevelBonus")) || 0;
+    // Random global properties are stored separately from static item stats.
+    // Percent properties are fractions (0.05 = 5%), while combat gear stats
+    // use percentage points (10 = +10%), so convert them here. Flat globals
+    // (Hit, Flee, Mob level) are already in points.
+    if (typeof getEquippedGlobalPropertyBonus === "function") {
+        value += (Number(getEquippedGlobalPropertyBonus(key)) || 0) * 100;
+    }
+    if (typeof getEquippedGlobalFlatBonus === "function") {
+        value += Number(getEquippedGlobalFlatBonus(key)) || 0;
     }
     return Math.max(0, value);
+}
+
+// Final damage bonus from random equipment properties.
+function getCombatDamageMultiplier(attacker) {
+    if (!attacker || attacker.kind !== "player") return 1;
+    return 1 + getCombatGearStat("damage") / 100;
+}
+
+// Fraction of the defender's armour ignored by the player's attacks.
+function getCombatDamagePenetration(attacker) {
+    if (!attacker || attacker.kind !== "player") return 0;
+    return Math.min(0.75, Math.max(0, getCombatGearStat("damagePenetration") / 100));
 }
 
 function rollCombatGearChance(key) {
@@ -1730,8 +1746,15 @@ function performCombatAttack(attacker, defender, options) {
     if (piercing) {
         defence *= 1 - WEAPON_PIERCE_ARMOR_IGNORE;
     }
+    // Random "Damage penetration" properties let player attacks punch through
+    // part of the defender's armour before the damage is calculated.
+    if (attacker.kind === "player") {
+        defence *= 1 - getCombatDamagePenetration(attacker);
+    }
     const multiplier = crit ? getCombatCritMultiplier(attacker) : 1;
-    const damage = Math.max(1, roundCombatDamage(attack * multiplier - defence));
+    // Random "Damage" properties boost the final damage after armour.
+    const damageMultiplier = getCombatDamageMultiplier(attacker);
+    const damage = Math.max(1, roundCombatDamage((attack * multiplier - defence) * damageMultiplier));
 
     defender.hp = Math.max(0, roundCombatDamage(defender.hp - damage));
 

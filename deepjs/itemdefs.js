@@ -527,6 +527,13 @@ const ITEM_GLOBAL_PROPERTY_DEFS = Object.freeze([
     // each other. ChopYield increases Cut Tree output, but never Fertile Soil.
     { key: "allToolsPowerMult", label: "All tools power", basePercent: 0.10 },
     { key: "chopYield", label: "Chop yield", basePercent: 0.05 },
+    // Combat properties. Percent values are stored as fractions and converted
+    // to combat percentage points when the gear stat is read.
+    { key: "damage", label: "Damage", basePercent: 0.05 },
+    { key: "damagePenetration", label: "Damage penetration", basePercent: 0.05 },
+    { key: "critDamage", label: "Crit damage", basePercent: 0.05 },
+    { key: "hit", label: "Hit", flatValue: 2, kind: "flat" },
+    { key: "flee", label: "Flee", flatValue: 2, kind: "flat" },
 ]);
 
 // Funny prefixes and suffixes used to decorate generated item names. Every
@@ -632,6 +639,26 @@ const ITEM_GLOBAL_PROPERTY_NAMING = Object.freeze({
     chopYield: {
         prefixes: ["Wood-hungry", "Lumber-happy", "Splintering"],
         suffixes: ["of excessive firewood", "that chops twice as smug", "and the trees are nervous"],
+    },
+    damage: {
+        prefixes: ["Bruising", "Heavy-handed", "Ouch-making"],
+        suffixes: ["of unnecessary force", "that hits like a rumor", "and the bruise is personal"],
+    },
+    damagePenetration: {
+        prefixes: ["Armor-bored", "Pointy", "Defence-ignoring"],
+        suffixes: ["of finding the gap", "that goes through the important bits", "and the armor feels useless"],
+    },
+    critDamage: {
+        prefixes: ["Devastating", "Lucky-struck", "Overkill"],
+        suffixes: ["of dramatic timing", "that crits where it hurts", "and the number is rude"],
+    },
+    hit: {
+        prefixes: ["Accurate", "Can't-miss", "Locked-on"],
+        suffixes: ["of suspicious precision", "that rarely whiffs", "and the target is offended"],
+    },
+    flee: {
+        prefixes: ["Slippery", "Quick-footed", "Nope-shaped"],
+        suffixes: ["of tactical retreat", "that dodges responsibility", "and the exit is nearby"],
     },
 });
 
