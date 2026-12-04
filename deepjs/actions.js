@@ -800,6 +800,39 @@ const ACTIONS = [
         },
     },
     {
+        id: "trainwithdummy",
+        label: "Train with dummy",
+        tags: ["combat"],
+        description: function () {
+            const level = typeof getTargetDummyLevel === "function"
+                ? getTargetDummyLevel()
+                : 1;
+            return "Fight the Target dummy on this tile. Its level is based on the building's quality (currently level "
+                + level + "). The building is destroyed after you win. All other actions are blocked until combat ends.";
+        },
+        kind: ACTION_KIND.Instant,
+        initialState: Activity.Idle,
+        isVisible: function () {
+            return typeof hasTargetDummy === "function"
+                && hasTargetDummy()
+                && !(typeof isTraveling === "function" && isTraveling())
+                && !(typeof isCombatActive === "function" && isCombatActive());
+        },
+        isEnabled: function () {
+            return typeof hasTargetDummy === "function"
+                && hasTargetDummy()
+                && !(typeof isTraveling === "function" && isTraveling())
+                && !(typeof isCombatActive === "function" && isCombatActive())
+                && Number(player && player.hp) > 0;
+        },
+        unavailableMessage: "There is no Target dummy here, or you cannot train right now.",
+        run: function () {
+            return typeof startTargetDummyTraining === "function"
+                ? startTargetDummyTraining()
+                : false;
+        },
+    },
+    {
         id: "talktonpc",
         label: "Talk to NPC",
         tags: ["social"],

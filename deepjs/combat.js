@@ -282,6 +282,33 @@ const MOBS = Object.freeze({
         attackSpeedMs: COMBAT_ATTACK_SPEED_BASE_MS / 3,
         hitMultiplier: 0.5,
     }),
+    // Spawned only by the Target dummy building. Compared to Catterpuwa it
+    // deals 5x less damage, has 5x less flee, 2x less armor and 1000x more HP.
+    targetdummy: Object.freeze({
+        id: "targetdummy",
+        name: "Target dummy",
+        description: "A straw-stuffed training dummy on a wooden frame. It hits softly and dodges poorly, but it can absorb an absurd amount of punishment.",
+        image: "images/combat/mobs/targetdummy.png",
+        stats: Object.freeze({
+            str: 1,
+            agi: 2,
+            vit: 1,
+            per: 1,
+            int: 1,
+            ins: 1,
+            sou: 1,
+            luck: 1,
+            speed: 100,
+        }),
+        hp: 12000,
+        mana: 0,
+        sp: 4,
+        attack: 0.04,
+        armor: 0.25,
+        attackSpeedMs: COMBAT_ATTACK_SPEED_BASE_MS,
+        fleeMultiplier: 0.2,
+        trainingOnly: true,
+    }),
 });
 
 function getMobYearLevelBonus() {
@@ -325,7 +352,9 @@ function getMobLevelMultiplier(level) {
 }
 
 function getRandomMobId() {
-    const ids = Object.keys(MOBS);
+    const ids = Object.keys(MOBS).filter(function (id) {
+        return !(MOBS[id] && MOBS[id].trainingOnly);
+    });
     if (!ids.length) return "catterpuwa";
     return ids[Math.floor(Math.random() * ids.length)];
 }
@@ -1435,6 +1464,21 @@ function finishCombat(victory) {
         dropMobLoot(activeCombat.enemy);
         dropMobSpiritResources(activeCombat.enemy);
 
+        // A Target dummy is destroyed only after the player actually wins.
+        if (activeCombat.trainingBuildingUid != null
+            && typeof buildings !== "undefined"
+            && Array.isArray(buildings)
+            && typeof removeBuildingInstance === "function") {
+            const trainingBuilding = buildings.find(function (building) {
+                return building
+                    && building.uid === activeCombat.trainingBuildingUid;
+            });
+            if (trainingBuilding) {
+                removeBuildingInstance(trainingBuilding);
+                logCombat("The target dummy is destroyed.");
+            }
+        }
+
         if (activeCombat.enemy.id === "bombchick") {
             const explosionDamage = roundCombatDamage(activeCombat.enemy.maxHp / 2);
             activeCombat.player.hp = Math.max(
@@ -1896,6 +1940,20 @@ function tryAutoSpiritSpeak() {
     return castSpiritSpeak();
 }
 
+function startTargetDummyTraining() {
+    if (typeof getTargetDummyBuilding !== "function") return false;
+
+    const building = getTargetDummyBuilding();
+    if (!building) return false;
+
+    return enterCombat("targetdummy", {
+        level: typeof getTargetDummyLevel === "function"
+            ? getTargetDummyLevel()
+            : 1,
+        trainingBuildingUid: building.uid,
+    });
+}
+
 function enterCombat(mobId, options) {
     if (activeCombat) return false;
     if (typeof player === "undefined" || !player || Number(player.hp) <= 0) {
@@ -1924,6 +1982,9 @@ function enterCombat(mobId, options) {
             settings.prefixes
         ),
         forced: settings.forced === true,
+        trainingBuildingUid: settings.trainingBuildingUid != null
+            ? settings.trainingBuildingUid
+            : null,
         finished: false,
         result: false,
         autoCloseTimer: null,

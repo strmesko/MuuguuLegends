@@ -29,6 +29,7 @@ const BUILDING_IDS = Object.freeze({
     BOOKCASE: "bookcase",
     DREAM_CATCHER: "dream-catcher",
     MAPLE_EXTRACTOR: "maple-extractor",
+    TARGET_DUMMY: "target-dummy",
 });
 
 const BUILDING_CATEGORY = Object.freeze({
@@ -960,6 +961,23 @@ const BUILDING_DEFS = Object.freeze({
         iconClass: "fa-tree",
         effectText: "Produces Maple sirup once per in-game day equal to BuildingQuality. Multiple Maple extractors on the tile each produce their own amount. Missed days are collected when you return.",
     }),
+    [BUILDING_IDS.TARGET_DUMMY]: Object.freeze({
+        id: BUILDING_IDS.TARGET_DUMMY,
+        name: "Target dummy",
+        category: FURNITURE_CATEGORY.id,
+        description: "A straw-stuffed training dummy mounted on a wooden frame. Its quality determines how strong the dummy fights, and it is destroyed when you defeat it.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_LOGS, amount: 10 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.SHAFTS, amount: 5 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 5 }),
+        ]),
+        workPoints: 5000,
+        roomSpace: 1,
+        skill: "carpentry",
+        effects: Object.freeze([]),
+        iconClass: "fa-bullseye",
+        effectText: "Enables Train with dummy on this tile. The dummy's level is based on BuildingQuality, and the building is destroyed after you win the fight.",
+    }),
     ...createTreeBuildingDefinitions(),
 });
 
@@ -1611,6 +1629,40 @@ function getLoomQuality(tile) {
 
 function hasLoom(tile) {
     return getLoomQuality(tile) !== null;
+}
+
+function getTargetDummyBuilding(tile) {
+    const targetTile = tile || currentTile;
+    if (!targetTile || !Array.isArray(targetTile.buildings)) return null;
+
+    let bestBuilding = null;
+    targetTile.buildings.forEach(function (building) {
+        if (!building || building.defId !== BUILDING_IDS.TARGET_DUMMY
+            || !building.completed) {
+            return;
+        }
+        if (!bestBuilding
+            || getBuildingQualityValue(building)
+                > getBuildingQualityValue(bestBuilding)) {
+            bestBuilding = building;
+        }
+    });
+
+    return bestBuilding;
+}
+
+function getTargetDummyQuality(tile) {
+    const building = getTargetDummyBuilding(tile);
+    return building ? getBuildingQualityValue(building) : null;
+}
+
+function hasTargetDummy(tile) {
+    return getTargetDummyBuilding(tile) !== null;
+}
+
+function getTargetDummyLevel(tile) {
+    const quality = getTargetDummyQuality(tile);
+    return quality === null ? 0 : Math.max(1, Math.floor(quality));
 }
 
 function getDreamCatcherQuality(tile) {
