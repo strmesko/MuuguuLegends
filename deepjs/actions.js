@@ -671,6 +671,50 @@ const ACTIONS = [
         },
     },
     {
+        id: "forcesleep",
+        label: "Force sleep",
+        tags: ["Magic", "Instant"],
+        description: function () {
+            return "Force yourself to sleep, filling Sleepyness to its maximum."
+                + "<br>Mana cost: 100."
+                + "<br>Unlocked at DreamMastery above 100.";
+        },
+        kind: ACTION_KIND.Instant,
+        initialState: Activity.Idle,
+        isVisible: function () {
+            return typeof getEffectiveLevel === "function"
+                && getEffectiveLevel("dreammastery") > 100;
+        },
+        isEnabled: function () {
+            return typeof getEffectiveLevel === "function"
+                && getEffectiveLevel("dreammastery") > 100
+                && Number(player && player.mana) >= 100
+                && Number(player && player.sleepyness) < getSleepynessLimit();
+        },
+        unavailableMessage: "Force sleep requires 100 mana, DreamMastery above 100, and not being fully sleepy.",
+        run: function () {
+            if (!player
+                || typeof getEffectiveLevel !== "function"
+                || getEffectiveLevel("dreammastery") <= 100
+                || Number(player.mana) < 100
+                || Number(player.sleepyness) >= getSleepynessLimit()) {
+                return false;
+            }
+
+            if (typeof spendPlayerMana === "function") {
+                spendPlayerMana(100, { deferDamage: true });
+            } else {
+                player.mana = Math.max(0, Number(player.mana) - 100);
+            }
+            player.sleepyness = clampSleepyness(getSleepynessLimit());
+            if (typeof logMessage === "function") {
+                logMessage("You force yourself to sleep. Sleepyness is now at maximum.");
+            }
+            if (typeof updateGUI === "function") updateGUI();
+            return true;
+        },
+    },
+    {
         id: "caloriesbooster",
         label: "Calories booster",
         tags: ["Magic", "Toggleable"],
