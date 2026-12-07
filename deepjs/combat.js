@@ -1040,11 +1040,25 @@ function normalizeMobPrefixes(prefixes) {
     });
 }
 
+function getCombatSkillExpMultiplier() {
+    if (typeof activeCombat === "undefined" || !activeCombat || activeCombat.finished) {
+        return 1;
+    }
+    const playerLevel = Math.max(1, Number(player && player.lvl) || 1);
+    const mobLevel = Math.max(
+        1,
+        Number(activeCombat.enemy && activeCombat.enemy.level) || 1
+    );
+    return mobLevel / playerLevel;
+}
+
 function addCombatSkillExp(key, amount) {
     if (typeof player === "undefined" || !player || !player[key]) return;
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) return;
-    if (typeof player[key].addexp === "function") player[key].addexp(value);
+    if (typeof player[key].addexp === "function") {
+        player[key].addexp(value * getCombatSkillExpMultiplier());
+    }
 }
 
 // Weapon experience follows the damage dealt. Holding two items of the same
