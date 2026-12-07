@@ -55,6 +55,7 @@ class MapView {
         this.discoveryBounds = null;
         this.generationMargin = 12;
         this.tileTypeById = new Map(this.world.tileTypes.map((type) => [type.id, type]));
+        this.chunkLayers = new Map();
 
         this.container.innerHTML = '';
 
@@ -147,6 +148,7 @@ class MapView {
 
     setTileStates(states) {
         const source = states && typeof states === 'object' ? states : {};
+        this.releaseChunkLayers();
         this.discoveryBounds = null;
         if (this.world && typeof this.world.setGenerationBounds === "function") {
             this.world.setGenerationBounds(null);
@@ -843,8 +845,102 @@ class MapView {
         }
     }
 
+    releaseChunkLayers() {
+        if (!this.chunkLayers) return;
+        this.chunkLayers.forEach((layer) => {
+            if (layer && layer.canvas) {
+                layer.canvas.width = 0;
+                layer.canvas.height = 0;
+            }
+        });
+        this.chunkLayers.clear();
+    }
+
+    pruneChunkLayers(visibleKeys) {
+        if (!this.chunkLayers) return;
+        this.chunkLayers.forEach((layer, key) => {
+            if (visibleKeys.has(key)) return;
+            if (layer && layer.canvas) {
+                layer.canvas.width = 0;
+                layer.canvas.height = 0;
+            }
+            this.chunkLayers.delete(key);
+        });
+    }
+
+    getChunkLayer(cx, cy) {
+        const chunkSize = Math.max(1, Number(this.world && this.world.chunkSize) || 16);
+        const dpr = Math.max(1, Math.min(2, Math.round(window.devicePixelRatio || 1)));
+        const key = cx + ',' + cy + ',' + this.tileSize + ',' + dpr;
+        const cached = this.chunkLayers.get(key);
+        if (cached) return cached;
+
+        const pixelSize = chunkSize * this.tileSize;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(pixelSize * dpr));
+        canvas.height = Math.max(1, Math.round(pixelSize * dpr));
+        const ctx = canvas.getContext('2d', {
+            alpha: false,
+            willReadFrequently: true,
+        });
+        const segments = [];
+        if (!ctx) {
+            const fallback = { key: key, canvas: canvas, pixelSize: pixelSize, segments: segments };
+            this.chunkLayers.set(key, fallback);
+            return fallback;
+        }
+
+        ctx.imageSmoothingEnabled = false;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, pixelSize, pixelSize);
+
+        const baseX = cx * chunkSize;
+        const baseY = cy * chunkSize;
+        for (let ly = 0; ly < chunkSize; ly++) {
+            for (let lx = 0; lx < chunkSize; lx++) {
+                const tile = this.world.getTileData(baseX + lx, baseY + ly);
+                if (!tile) continue;
+                const type = this.tileTypeById.get(tile.type);
+                const color = type && type.color ? type.color : '#4a8a4a';
+                const char = type ? type.char : '';
+                const riverLinks = Array.isArray(tile.riverLinks) ? tile.riverLinks : [];
+                const screenX = lx * this.tileSize;
+                const screenY = ly * this.tileSize;
+
+                if (riverLinks.length > 0) {
+                    const centerX = screenX + this.tileSize / 2;
+                    const centerY = screenY + this.tileSize / 2;
+                    for (const [dx, dy] of riverLinks) {
+                        segments.push(
+                            centerX, centerY,
+                            centerX + dx * this.tileSize / 2,
+                            centerY + dy * this.tileSize / 2
+                        );
+                    }
+                }
+
+                ctx.fillStyle = color;
+                ctx.fillRect(screenX, screenY, this.tileSize, this.tileSize);
+
+                if (this.tileSize > 20) {
+                    ctx.font = `${this.tileSize - 8}px Arial`;
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.fillText(char, screenX + 3, screenY + this.tileSize - 5);
+                }
+            }
+        }
+
+        const layer = { key: key, canvas: canvas, pixelSize: pixelSize, segments: segments };
+        this.chunkLayers.set(key, layer);
+        return layer;
+    }
+
     draw() {
         if (!this.ctx || this.width <= 1 || this.height <= 1) return;
+        // Do not build display chunks while the MAP tab is hidden. This keeps
+        // background refreshes from recreating the cache after it was released.
+        if (!this.container || this.container.offsetParent === null) return;
 
         this.updateDiscoveredTiles();
         this.ctx.clearRect(0, 0, this.width, this.height);
@@ -855,45 +951,42 @@ class MapView {
         const startY = Math.floor(this.cameraY / this.tileSize);
         const endX = Math.ceil((this.cameraX + this.width) / this.tileSize);
         const endY = Math.ceil((this.cameraY + this.height) / this.tileSize);
+        const chunkSize = Math.max(1, Number(this.world && this.world.chunkSize) || 16);
+        const layerSize = chunkSize * this.tileSize;
+        const startChunkX = Math.floor(startX / chunkSize);
+        const startChunkY = Math.floor(startY / chunkSize);
+        const endChunkX = Math.floor(endX / chunkSize);
+        const endChunkY = Math.floor(endY / chunkSize);
+        const visibleChunkKeys = new Set();
         const riverSegments = [];
 
-        for (let y = startY; y <= endY; y++) {
-            for (let x = startX; x <= endX; x++) {
-                const tile = this.world.getTileData(x, y);
-                const screenX = x * this.tileSize - this.cameraX;
-                const screenY = y * this.tileSize - this.cameraY;
-                if (!tile) {
-                    this.ctx.fillStyle = '#000000';
-                    this.ctx.fillRect(screenX, screenY, this.tileSize, this.tileSize);
-                    continue;
-                }
-                const type = this.tileTypeById.get(tile.type);
-                const color = type && type.color ? type.color : '#4a8a4a';
-                const char = type ? type.char : '';
-                const riverLinks = Array.isArray(tile.riverLinks) ? tile.riverLinks : [];
+        for (let cy = startChunkY; cy <= endChunkY; cy++) {
+            for (let cx = startChunkX; cx <= endChunkX; cx++) {
+                const layer = this.getChunkLayer(cx, cy);
+                if (!layer) continue;
+                visibleChunkKeys.add(layer.key);
 
-                if (riverLinks.length > 0) {
-                    const centerX = screenX + this.tileSize / 2;
-                    const centerY = screenY + this.tileSize / 2;
-                    for (const [dx, dy] of riverLinks) {
-                        riverSegments.push(
-                            centerX, centerY,
-                            centerX + dx * this.tileSize / 2,
-                            centerY + dy * this.tileSize / 2
-                        );
-                    }
-                }
+                const screenX = cx * chunkSize * this.tileSize - this.cameraX;
+                const screenY = cy * chunkSize * this.tileSize - this.cameraY;
+                this.ctx.drawImage(
+                    layer.canvas,
+                    screenX,
+                    screenY,
+                    layerSize,
+                    layerSize
+                );
 
-                this.ctx.fillStyle = color;
-                this.ctx.fillRect(screenX, screenY, this.tileSize, this.tileSize);
-
-                if (this.tileSize > 20) {
-                    this.ctx.font = `${this.tileSize - 8}px Arial`;
-                    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-                    this.ctx.fillText(char, screenX + 3, screenY + this.tileSize - 5);
+                for (let i = 0; i < layer.segments.length; i += 4) {
+                    riverSegments.push(
+                        layer.segments[i] + screenX,
+                        layer.segments[i + 1] + screenY,
+                        layer.segments[i + 2] + screenX,
+                        layer.segments[i + 3] + screenY
+                    );
                 }
             }
         }
+        this.pruneChunkLayers(visibleChunkKeys);
 
         if (riverSegments.length > 0) {
             const riverWidth = Math.max(2.5, Math.min(11, this.tileSize * 0.16));

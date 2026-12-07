@@ -5,6 +5,12 @@ function switchTab(evt, tabName, contentClass, tabClass) {
         tabcontent[i].style.display = "none";
     }
 
+    if (contentClass === "actionplace" && tabName !== "mapcontent"
+        && window.mapView
+        && typeof window.mapView.releaseChunkLayers === "function") {
+        window.mapView.releaseChunkLayers();
+    }
+
     var tablinks = document.getElementsByClassName(tabClass);
     for (i = 0; i < tablinks.length; i++) {
         tablinks[i].className = tablinks[i].className.replace(" active", "");
