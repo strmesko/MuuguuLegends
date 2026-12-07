@@ -341,18 +341,26 @@
     exportCurrentButton.innerText = "Export current";
     exportCurrentButton.title = "Put the current game save into the text box.";
     exportCurrentButton.addEventListener("click", function () {
-        if (typeof window.exportCurrentSaveToString !== "function") {
-            setSaveTransferStatus("Export is not available.", true);
-            return;
-        }
-        try {
-            const text = window.exportCurrentSaveToString();
-            saveTransferText.value = text;
-            setSaveTransferStatus(
-                "Current save exported (" + text.length + " chars)."
-            );
-        } catch (error) {
-            setSaveTransferStatus("Export failed.", true);
+        const exportTask = function () {
+            if (typeof window.exportCurrentSaveToString !== "function") {
+                setSaveTransferStatus("Export is not available.", true);
+                return;
+            }
+            try {
+                const text = window.exportCurrentSaveToString();
+                saveTransferText.value = text;
+                setSaveTransferStatus(
+                    "Current save exported (" + text.length + " chars)."
+                );
+            } catch (error) {
+                setSaveTransferStatus("Export failed.", true);
+            }
+        };
+
+        if (typeof window.runWithSaveLoadOverlay === "function") {
+            window.runWithSaveLoadOverlay("Exporting save...", exportTask);
+        } else {
+            exportTask();
         }
     });
     saveTransferButtons.appendChild(exportCurrentButton);
@@ -386,20 +394,28 @@
     importSaveButton.innerText = "Import to slot";
     importSaveButton.title = "Validate the save string, write it to the selected slot and load it.";
     importSaveButton.addEventListener("click", function () {
-        const text = saveTransferText.value.trim();
-        const slot = Number(saveTransferSlot.value) || 1;
-        if (!text) {
-            setSaveTransferStatus("Paste a save string or choose a file first.", true);
-            return;
+        const importTask = function () {
+            const text = saveTransferText.value.trim();
+            const slot = Number(saveTransferSlot.value) || 1;
+            if (!text) {
+                setSaveTransferStatus("Paste a save string or choose a file first.", true);
+                return;
+            }
+            if (typeof window.importSaveStringToSlot !== "function") {
+                setSaveTransferStatus("Import is not available.", true);
+                return;
+            }
+            const ok = window.importSaveStringToSlot(text, slot);
+            setSaveTransferStatus(ok
+                ? "Imported into slot " + slot + "."
+                : "Import failed. See the log.", !ok);
+        };
+
+        if (typeof window.runWithSaveLoadOverlay === "function") {
+            window.runWithSaveLoadOverlay("Importing save...", importTask);
+        } else {
+            importTask();
         }
-        if (typeof window.importSaveStringToSlot !== "function") {
-            setSaveTransferStatus("Import is not available.", true);
-            return;
-        }
-        const ok = window.importSaveStringToSlot(text, slot);
-        setSaveTransferStatus(ok
-            ? "Imported into slot " + slot + "."
-            : "Import failed. See the log.", !ok);
     });
     saveTransferButtons.appendChild(importSaveButton);
 

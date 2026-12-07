@@ -34,12 +34,22 @@
     };
     saveSlotButtons.forEach(function(button, index){
         button.onclick = function(){
-            saveGame(index + 1);
+            const saveTask = function(){ saveGame(index + 1); };
+            if (typeof window.runWithSaveLoadOverlay === "function") {
+                window.runWithSaveLoadOverlay("Saving...", saveTask);
+            } else {
+                saveTask();
+            }
         };
     });
     loadSlotButtons.forEach(function(button, index){
         button.onclick = function(){
-            loadGame(index + 1);
+            const loadTask = function(){ loadGame(index + 1); };
+            if (typeof window.runWithSaveLoadOverlay === "function") {
+                window.runWithSaveLoadOverlay("Loading...", loadTask);
+            } else {
+                loadTask();
+            }
         };
     });
     debugFilterButton.onclick = function(){

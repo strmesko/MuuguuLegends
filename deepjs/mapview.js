@@ -23,8 +23,26 @@ function ensureGameplayTileState(tile, x, y) {
         tile.harvestedTrees = {};
     }
     if (!Array.isArray(tile.buildings)) tile.buildings = [];
+    if (tile.discovered === false
+        && typeof window !== "undefined"
+        && window.mapView
+        && typeof window.mapView.isDiscoveredTile === "function"
+        && window.mapView.isDiscoveredTile(x, y)) {
+        tile.discovered = true;
+    }
     if (typeof attachBuildingsToTile === "function") attachBuildingsToTile(tile);
     return tile;
+}
+
+function isDefaultDiscoveredTileState(state) {
+    if (!state || typeof state !== "object" || state.discovered !== true) {
+        return false;
+    }
+    return !(Number(state.revealed) > 0)
+        && !(Number(state.investigated) > 0)
+        && !(Number(state.hiddenstuff) > 0)
+        && !(Number(state.maxSearchUnits) > 0)
+        && !(Number(state.scouted) > 0);
 }
 
 class MapView {
@@ -56,6 +74,7 @@ class MapView {
         this.generationMargin = 12;
         this.tileTypeById = new Map(this.world.tileTypes.map((type) => [type.id, type]));
         this.chunkLayers = new Map();
+        this.discoveredByRow = new Map();
 
         this.container.innerHTML = '';
 
@@ -146,12 +165,17 @@ class MapView {
         return x + ',' + y;
     }
 
-    setTileStates(states) {
+    setTileStates(states, discoveredTiles) {
         const source = states && typeof states === 'object' ? states : {};
         this.releaseChunkLayers();
         this.discoveryBounds = null;
+        this.discoveredByRow.clear();
         if (this.world && typeof this.world.setGenerationBounds === "function") {
             this.world.setGenerationBounds(null);
+        }
+
+        if (Array.isArray(discoveredTiles)) {
+            this.applyDiscoveredRows(discoveredTiles);
         }
 
         Object.keys(source).forEach((key) => {
@@ -162,6 +186,11 @@ class MapView {
             const x = Number(coordinates[0]);
             const y = Number(coordinates[1]);
             if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+            if (isDefaultDiscoveredTileState(state)) {
+                this.noteDiscoveredTile(x, y);
+                return;
+            }
 
             const tile = ensureGameplayTileState(
                 this.world.getTileData(x, y),
@@ -177,11 +206,7 @@ class MapView {
         this.updateGenerationBounds();
     }
 
-    noteDiscoveredTile(x, y) {
-        const tileX = Number(x);
-        const tileY = Number(y);
-        if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) return;
-
+    noteDiscoveredBounds(tileX, tileY) {
         if (!this.discoveryBounds) {
             this.discoveryBounds = {
                 minX: tileX, maxX: tileX, minY: tileY, maxY: tileY,
@@ -192,6 +217,76 @@ class MapView {
         this.discoveryBounds.maxX = Math.max(this.discoveryBounds.maxX, tileX);
         this.discoveryBounds.minY = Math.min(this.discoveryBounds.minY, tileY);
         this.discoveryBounds.maxY = Math.max(this.discoveryBounds.maxY, tileY);
+    }
+
+    addDiscoveredRow(x, y) {
+        const tileX = Number(x);
+        const tileY = Number(y);
+        if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) return;
+        let row = this.discoveredByRow.get(tileY);
+        if (!row) {
+            row = new Set();
+            this.discoveredByRow.set(tileY, row);
+        }
+        row.add(tileX);
+    }
+
+    isDiscoveredTile(x, y) {
+        const row = this.discoveredByRow.get(Number(y));
+        return !!row && row.has(Number(x));
+    }
+
+    applyDiscoveredRows(rows) {
+        if (!Array.isArray(rows)) return;
+        rows.forEach((row) => {
+            if (!row || !Array.isArray(row.ranges)) return;
+            const y = Number(row.y);
+            if (!Number.isFinite(y)) return;
+            row.ranges.forEach((range) => {
+                if (!Array.isArray(range) || range.length < 2) return;
+                const start = Math.floor(Number(range[0]));
+                const end = Math.floor(Number(range[1]));
+                if (!Number.isFinite(start) || !Number.isFinite(end)) return;
+                for (let x = start; x <= end; x++) {
+                    this.addDiscoveredRow(x, y);
+                }
+                this.noteDiscoveredBounds(start, y);
+                this.noteDiscoveredBounds(end, y);
+            });
+        });
+    }
+
+    noteDiscoveredTile(x, y) {
+        const tileX = Number(x);
+        const tileY = Number(y);
+        if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) return;
+        this.addDiscoveredRow(tileX, tileY);
+        this.noteDiscoveredBounds(tileX, tileY);
+    }
+
+    collectDiscoveredTiles() {
+        const rows = [];
+        this.discoveredByRow.forEach((xSet, y) => {
+            if (!xSet || !xSet.size) return;
+            const values = Array.from(xSet).sort((a, b) => a - b);
+            const ranges = [];
+            let start = values[0];
+            let end = values[0];
+            for (let i = 1; i < values.length; i++) {
+                const x = values[i];
+                if (x === end + 1) {
+                    end = x;
+                    continue;
+                }
+                ranges.push([start, end]);
+                start = x;
+                end = x;
+            }
+            ranges.push([start, end]);
+            rows.push({ y: Number(y), ranges: ranges });
+        });
+        rows.sort((a, b) => a.y - b.y);
+        return rows;
     }
 
     updateGenerationBounds() {
@@ -320,6 +415,8 @@ class MapView {
                     const worldY = chunkY * size + localY;
                     const state = this.serializeTileState(tile);
                     if (!state) return;
+                    if (tile.discovered) this.addDiscoveredRow(worldX, worldY);
+                    if (isDefaultDiscoveredTileState(state)) return;
                     states[this.getTileStateKey(worldX, worldY)] = state;
                 });
             });
@@ -330,11 +427,23 @@ class MapView {
         if (typeof currentTile !== 'undefined' && currentTile) {
             const state = this.serializeTileState(currentTile);
             if (state) {
-                states[this.getTileStateKey(currentTile.x, currentTile.y)] = state;
+                if (currentTile.discovered) {
+                    this.addDiscoveredRow(currentTile.x, currentTile.y);
+                }
+                if (!isDefaultDiscoveredTileState(state)) {
+                    states[this.getTileStateKey(currentTile.x, currentTile.y)] = state;
+                }
             }
         }
 
         return states;
+    }
+
+    collectTileStateSave() {
+        return {
+            tileStates: this.collectTileStates(),
+            discoveredTiles: this.collectDiscoveredTiles(),
+        };
     }
 
     getBuildingsOnTile(x, y) {

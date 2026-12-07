@@ -1,3 +1,48 @@
+    function showSaveLoadOverlay(message) {
+        const existing = document.getElementById("saveloadoverlay");
+        if (existing) existing.remove();
+
+        const overlay = document.createElement("div");
+        overlay.id = "saveloadoverlay";
+        overlay.className = "save-load-overlay";
+
+        const box = document.createElement("div");
+        box.className = "save-load-box";
+
+        const spinner = document.createElement("div");
+        spinner.className = "save-load-spinner";
+
+        const text = document.createElement("div");
+        text.className = "save-load-text";
+        text.innerText = message || "Please wait...";
+
+        box.appendChild(spinner);
+        box.appendChild(text);
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+        return overlay;
+    }
+
+    function runWithSaveLoadOverlay(message, task) {
+        const overlay = showSaveLoadOverlay(message);
+        let started = false;
+        const runTask = function () {
+            if (started) return;
+            started = true;
+            try {
+                if (typeof task === "function") task();
+            } finally {
+                overlay.remove();
+            }
+        };
+        requestAnimationFrame(function () {
+            requestAnimationFrame(runTask);
+        });
+        setTimeout(runTask, 60);
+    }
+
+    window.runWithSaveLoadOverlay = runWithSaveLoadOverlay;
+
     const SAVE_VERSION = 3;
     const SAVE_STORAGE_KEY = "data";
     const SAVE_SLOT_COUNT = 3;
@@ -114,6 +159,16 @@
     }
 
     function collectSaveData() {
+        const tileStateSave = window.mapView
+            && typeof window.mapView.collectTileStateSave === "function"
+            ? window.mapView.collectTileStateSave()
+            : {
+                tileStates: window.mapView
+                    && typeof window.mapView.collectTileStates === "function"
+                    ? window.mapView.collectTileStates()
+                    : {},
+                discoveredTiles: [],
+            };
         return {
             version: SAVE_VERSION,
             player: player,
@@ -134,11 +189,10 @@
             },
             startX: getStartCoordinates().x,
             startY: getStartCoordinates().y,
-            // Exploration and search progress for every generated tile.
-            tileStates: window.mapView
-                && typeof window.mapView.collectTileStates === "function"
-                ? window.mapView.collectTileStates()
-                : {},
+            // Detailed progress only for tiles with non-default state.
+            tileStates: tileStateSave.tileStates,
+            // Compact list of discovered-only tiles, regenerated on load.
+            discoveredTiles: tileStateSave.discoveredTiles,
             logLength: logLength,
             maxActions: maxActions,
             actionsCount: actionsCount,
@@ -539,6 +593,9 @@
             ),
             mapSeed: saveData.mapSeed ?? null,
             tileStates: saveData.tileStates ?? {},
+            discoveredTiles: Array.isArray(saveData.discoveredTiles)
+                ? saveData.discoveredTiles
+                : [],
             landTotals: saveData.landTotals ?? {
                 trees: saveData.trees ?? 0,
                 grass: saveData.grass ?? 0,
@@ -837,7 +894,10 @@
             window.mapView.setSeed(saved.mapSeed);
         }
         if (window.mapView && typeof window.mapView.setTileStates === "function") {
-            window.mapView.setTileStates(saved.tileStates || {});
+            window.mapView.setTileStates(
+                saved.tileStates || {},
+                saved.discoveredTiles || null
+            );
         }
         restoreCurrentTile(saved.currentTile);
         if (typeof restoreStartCoordinates === "function") {
