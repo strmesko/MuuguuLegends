@@ -1788,7 +1788,7 @@ function performCombatAttack(attacker, defender, options) {
         if (typeof addCombatSkillExp === "function") {
             addCombatSkillExp(
                 "hacking",
-                damage * 5 + armorIgnoringDamage * 5
+                damage * 5 + Math.pow(armorIgnoringDamage, 1.1)
             );
         }
         if (typeof player !== "undefined" && player && player.str) {
