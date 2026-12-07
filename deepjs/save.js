@@ -287,11 +287,39 @@
         return null;
     }
 
+    function decodeSaveText(rawSave) {
+        return typeof decodeSaveString === "function"
+            ? decodeSaveString(rawSave)
+            : rawSave;
+    }
+
+    function encodeSaveText(saveData, saveText) {
+        if (typeof encodeSaveString !== "function") return saveText;
+        return encodeSaveString(saveText, {
+            name: saveData.name ?? (saveData.player ? saveData.player.name : null) ?? "You",
+            savedAt: saveData.savedAt ?? saveData.lastUpdate ?? null,
+            level: saveData.player ? saveData.player.lvl : null,
+        });
+    }
+
+    function getSaveSlotMetadata(rawSave) {
+        return typeof getSaveStringMetadata === "function"
+            ? getSaveStringMetadata(rawSave)
+            : null;
+    }
+
     function getSaveSlotInfo(slot) {
         const rawSave = readSaveSlotRaw(slot);
         if (!rawSave) return null;
 
         try {
+            const metadata = getSaveSlotMetadata(rawSave);
+            if (metadata) {
+                return {
+                    name: metadata.name ?? "You",
+                    savedAt: metadata.savedAt ?? null,
+                };
+            }
             const saveData = JSON.parse(rawSave);
             const savedAt = saveData.savedAt ?? saveData.lastUpdate ?? null;
             return {
@@ -324,7 +352,12 @@
         if (!rawSave) return null;
 
         try {
-            const saveData = JSON.parse(rawSave);
+            const metadata = getSaveSlotMetadata(rawSave);
+            if (metadata) {
+                const metadataLevel = Number(metadata.level);
+                if (Number.isFinite(metadataLevel)) return metadataLevel;
+            }
+            const saveData = JSON.parse(decodeSaveText(rawSave));
             const savedPlayer = saveData && saveData.player ? saveData.player : saveData;
             const savedLevel = Number(savedPlayer && savedPlayer.lvl);
             return Number.isFinite(savedLevel) ? savedLevel : null;
@@ -364,7 +397,12 @@
         const saveData = collectSaveData();
         saveData.slot = targetSlot;
         saveData.savedAt = Date.now();
-        localStorage.setItem(getSaveSlotKey(targetSlot), JSON.stringify(saveData));
+        const saveText = JSON.stringify(saveData);
+        const encodedSave = encodeSaveText(saveData, saveText);
+        if (!writeStorageString(getSaveSlotKey(targetSlot), encodedSave)) {
+            logMessage("Could not write save slot.");
+            return false;
+        }
         activeSaveSlot = targetSlot;
         autoSaveArmed = true;
         autoSaveLastAt = Date.now();
@@ -410,7 +448,7 @@
         const rawSave = readSaveSlotRaw(targetSlot);
         if (!rawSave) return null;
 
-        return normalizeSaveData(JSON.parse(rawSave));
+        return normalizeSaveData(JSON.parse(decodeSaveText(rawSave)));
     }
 
     function normalizeActionStates(saveData) {
@@ -1222,7 +1260,8 @@
     }
 
     function exportCurrentSaveToString() {
-        return JSON.stringify(collectSaveData());
+        const saveData = collectSaveData();
+        return encodeSaveText(saveData, JSON.stringify(saveData));
     }
 
     function importSaveStringToSlot(text, slot) {
@@ -1233,9 +1272,17 @@
             return false;
         }
 
+        let decoded;
+        try {
+            decoded = decodeSaveText(raw);
+        } catch (error) {
+            logMessage("Could not decompress save.");
+            return false;
+        }
+
         let parsed;
         try {
-            parsed = JSON.parse(raw);
+            parsed = JSON.parse(decoded);
         } catch (error) {
             logMessage("Invalid save JSON.");
             return false;
@@ -1257,10 +1304,15 @@
         }
 
         try {
-            localStorage.setItem(
+            const saveText = JSON.stringify(parsed);
+            const encodedSave = encodeSaveText(parsed, saveText);
+            if (!writeStorageString(
                 SAVE_SLOT_KEY_PREFIX + targetSlot,
-                JSON.stringify(parsed)
-            );
+                encodedSave
+            )) {
+                logMessage("Could not write save slot.");
+                return false;
+            }
         } catch (error) {
             logMessage("Could not write save slot.");
             return false;
