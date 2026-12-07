@@ -787,8 +787,11 @@ function updateAutoHungerEating() {
         if (DIET_BASICS_TECHNOLOGY.level >= 3) {
             const foodIndex = getAutoEatInventoryFoodIndex();
             if (foodIndex !== -1) {
+                const foodCount = typeof getInventoryFoodConsumeCount === "function"
+                    ? getInventoryFoodConsumeCount(foodIndex)
+                    : 1;
                 const ate = typeof consumeInventoryFood === "function"
-                    && consumeInventoryFood(foodIndex);
+                    && consumeInventoryFood(foodIndex, foodCount);
                 if (ate) {
                     hunger = getHungerValue();
                     if (hunger <= 0) break;

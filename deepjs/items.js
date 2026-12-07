@@ -604,7 +604,26 @@ function getItemFoodHungerRestore(item) {
 
 // Generic item food consumption. Any future dish only needs `food` data in its
 // item definition; double-clicking it in the inventory will use this path.
-function consumeInventoryFood(index) {
+function getInventoryFoodConsumeCount(index) {
+    if (!player || !Array.isArray(player.equipinventory)) return 1;
+    const item = player.equipinventory[index];
+    if (!item || typeof isConsumableFoodItem !== "function"
+        || !isConsumableFoodItem(item)) {
+        return 1;
+    }
+
+    const hunger = Math.max(0, Number(player.hunger) || 0);
+    if (hunger <= 100) return 1;
+
+    const restore = getItemFoodHungerRestore(item);
+    if (!(restore > 0) || restore * 2 >= hunger) return 1;
+
+    const stackCount = Math.max(1, Math.floor(Number(item.count) || 1));
+    const needed = Math.floor((hunger - 100) / restore) + 1;
+    return Math.max(1, Math.min(stackCount, needed));
+}
+
+function consumeInventoryFood(index, count) {
     if (typeof player === "undefined" || !player || !Array.isArray(player.equipinventory)) {
         return false;
     }
@@ -624,7 +643,15 @@ function consumeInventoryFood(index) {
     const name = getInventoryItemName(item) || "food";
     const hungerRestore = getItemFoodHungerRestore(item);
     const hungerBefore = Number.isFinite(currentHunger) ? currentHunger : 0;
-    const hungerAfter = Math.max(-100, hungerBefore - hungerRestore);
+    const itemCount = Math.max(1, Math.floor(item.count || 1));
+    const consumeCount = Math.min(
+        itemCount,
+        Math.max(1, Math.floor(Number(count) || 1))
+    );
+    const hungerAfter = Math.max(
+        -100,
+        hungerBefore - hungerRestore * consumeCount
+    );
 
     if (typeof player !== "undefined" && player) {
         player.hunger = round2(hungerAfter);
@@ -653,7 +680,7 @@ function consumeInventoryFood(index) {
 
             const gained = increasePotential(
                 stat,
-                value * feastMultiplier * vitaminsMultiplier
+                value * feastMultiplier * vitaminsMultiplier * consumeCount
             );
             if (gained > 0) {
                 const label = stat.name || String(statName).toUpperCase();
@@ -662,9 +689,8 @@ function consumeInventoryFood(index) {
         });
     }
 
-    const itemCount = Math.max(1, Math.floor(item.count || 1));
-    if (itemCount > 1) {
-        item.count = itemCount - 1;
+    if (itemCount > consumeCount) {
+        item.count = itemCount - consumeCount;
     } else {
         player.equipinventory[index] = null;
     }
@@ -672,7 +698,10 @@ function consumeInventoryFood(index) {
         startFocusFoodCooldown();
     }
 
-    const eatLogText = "You eat " + name
+    const eatLabel = consumeCount > 1
+        ? consumeCount + " " + name
+        : name;
+    const eatLogText = "You eat " + eatLabel
         + ". Hunger -" + round2(Math.max(0, hungerBefore - hungerAfter))
         + (potentialLines.length ? ". " + potentialLines.join(", ") : "");
     if (!(typeof queueAutoCookLog === "function"
