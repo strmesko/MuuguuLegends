@@ -303,6 +303,13 @@ function getHungerUseMultiplier() {
     return Math.max(0, 1 - reduction);
 }
 
+function getHungerFloor() {
+    const maxHunger = typeof getHungerMax === "function"
+        ? Number(getHungerMax()) || 0
+        : 1000;
+    return Math.max(1, maxHunger * 0.1);
+}
+
 function getHungerValue() {
     const hunger = Number(player && player.hunger);
     return Number.isFinite(hunger) && hunger > 0 ? hunger : 0;
@@ -746,7 +753,7 @@ function updateAutoHungerEating() {
 
     // Tiny hunger values are not worth a meal, and an already-running
     // auto-eat has to stop when hunger drops below this floor.
-    if (hunger < 100) {
+    if (hunger < getHungerFloor()) {
         player.autoEatActive = false;
         return;
     }
@@ -778,7 +785,7 @@ function updateAutoHungerEating() {
     while (hunger > 0 && safety < 1000) {
         safety += 1;
 
-        if (hunger < 100) {
+        if (hunger < getHungerFloor()) {
             player.autoEatActive = false;
             break;
         }

@@ -613,13 +613,16 @@ function getInventoryFoodConsumeCount(index) {
     }
 
     const hunger = Math.max(0, Number(player.hunger) || 0);
-    if (hunger <= 100) return 1;
+    const hungerFloor = typeof getHungerFloor === "function"
+        ? getHungerFloor()
+        : 100;
+    if (hunger <= hungerFloor) return 1;
 
     const restore = getItemFoodHungerRestore(item);
     if (!(restore > 0) || restore * 2 >= hunger) return 1;
 
     const stackCount = Math.max(1, Math.floor(Number(item.count) || 1));
-    const needed = Math.floor((hunger - 100) / restore) + 1;
+    const needed = Math.floor((hunger - hungerFloor) / restore) + 1;
     return Math.max(1, Math.min(stackCount, needed));
 }
 
