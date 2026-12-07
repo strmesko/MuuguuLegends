@@ -281,6 +281,7 @@ function getHungerMax() {
         1,
         (HUNGER_MAX_BASE + vit * HUNGER_MAX_PER_VIT + sou * HUNGER_MAX_PER_SOU)
         * getGlobalPropertyMultiplier("maxHunger")
+        * (1 + Math.max(0, Number(getEffectiveLevel("digestomancy")) || 0) * 0.01)
         * Math.pow(
             HUNGER_MAX_CHARACTER_LEVEL_MULTIPLIER,
             characterLevel
