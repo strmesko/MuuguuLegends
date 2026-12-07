@@ -4610,8 +4610,8 @@ function getMiningResourceChance(difficulty, power) {
 }
 
 // Mining can uncover one raw gemstone per second above Mining level 30. The
-// odd-looking fraction is intentional: at level 30 it is 1/100, and every
-// level above 30 (plus Luck / 5) increases both the numerator and denominator.
+// odd-looking fraction is intentional: at level 30 it is 1/100. The level
+// bonus (plus Luck / 5) is cube-rooted so gem chance grows slowly.
 const MINING_GEM_MIN_LEVEL = 30;
 
 function getMiningGemChance() {
@@ -4619,7 +4619,9 @@ function getMiningGemChance() {
     if (mining <= MINING_GEM_MIN_LEVEL) return 0;
 
     const luck = Math.max(0, Number(getEffectiveLevel("luck")) || 0);
-    const bonus = mining - MINING_GEM_MIN_LEVEL + luck / 5;
+    const bonus = Math.cbrt(
+        mining - MINING_GEM_MIN_LEVEL + luck / 5
+    );
     return (1 + bonus) / (100 + bonus);
 }
 
