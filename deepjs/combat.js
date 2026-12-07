@@ -1752,9 +1752,26 @@ function performCombatAttack(attacker, defender, options) {
         defence *= 1 - getCombatDamagePenetration(attacker);
     }
     const multiplier = crit ? getCombatCritMultiplier(attacker) : 1;
+    // Critical hits completely bypass the defender's armour.
+    if (crit) {
+        defence = 0;
+    }
+    const hackingLevel = attacker.kind === "player"
+        ? Math.max(0, Number(getEffectiveLevel("hacking")) || 0)
+        : 0;
+    const hackingMinimumDamage = hackingLevel > 0
+        ? roundCombatDamage(Math.pow(hackingLevel, 1.1))
+        : 0;
     // Random "Damage" properties boost the final damage after armour.
     const damageMultiplier = getCombatDamageMultiplier(attacker);
-    const damage = Math.max(1, roundCombatDamage((attack * multiplier - defence) * damageMultiplier));
+    const damage = Math.max(
+        1,
+        roundCombatDamage((attack * multiplier - defence) * damageMultiplier),
+        hackingMinimumDamage
+    );
+    const armorIgnoringDamage = attacker.kind === "player"
+        ? (crit ? damage : Math.min(damage, hackingMinimumDamage))
+        : 0;
 
     defender.hp = Math.max(0, roundCombatDamage(defender.hp - damage));
 
@@ -1768,6 +1785,12 @@ function performCombatAttack(attacker, defender, options) {
         addCombatSkillExp("anatomy", 1);
         if (crit) addCombatSkillExp("bullseye", 2);
         grantWeaponSkillExp(damage);
+        if (typeof addCombatSkillExp === "function") {
+            addCombatSkillExp(
+                "hacking",
+                damage * 5 + armorIgnoringDamage * 5
+            );
+        }
         if (typeof player !== "undefined" && player && player.str) {
             player.str.addexp(damage);
         }

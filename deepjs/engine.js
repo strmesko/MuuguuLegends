@@ -45,6 +45,7 @@ const LEARNED_SKILLS = [
     { barId: 'skillsplacespiritspeak', key: 'spiritspeak', label: 'Spirit speak', descriptionKey: 'spiritspeak' },
     { barId: 'skillsplacedigestomancy', key: 'digestomancy', label: 'Digestomancy', descriptionKey: 'digestomancy' },
     { barId: 'skillsplacemanaspanking', key: 'manaspanking', label: 'ManaSpanking', descriptionKey: 'manaspanking' },
+    { barId: 'skillsplacehacking', key: 'hacking', label: 'Hacking', descriptionKey: 'hacking' },
 ];
 
 function updateCharacterHeader() {

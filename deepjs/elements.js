@@ -1215,6 +1215,7 @@ const SKILL_DISPLAY_NAMES = Object.freeze({
     spiritspeak: "Spirit speak",
     digestomancy: "Digestomancy",
     manaspanking: "ManaSpanking",
+    hacking: "Hacking",
     fishing: "Fishing",
     farming: "Farming",
     social: "Social",

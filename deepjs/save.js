@@ -69,6 +69,7 @@
         "spiritspeak",
         "digestomancy",
         "manaspanking",
+        "hacking",
         "wizardy",
         "alchemy",
         "masonry",
