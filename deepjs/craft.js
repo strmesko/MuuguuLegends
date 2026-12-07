@@ -6271,8 +6271,14 @@ function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices, plan) {
                     1,
                     batchTarget - getCraftItemChoices(recipe).length
                 );
-                for (let index = 0; index < neededIngredients; index++) {
-                    if (!performCraft(ingredientRecipe)) return false;
+                if (typeof performCraftBatch === "function") {
+                    if (!performCraftBatch(ingredientRecipe, neededIngredients)) {
+                        return false;
+                    }
+                } else {
+                    for (let index = 0; index < neededIngredients; index++) {
+                        if (!performCraft(ingredientRecipe)) return false;
+                    }
                 }
                 // The fresh ingredient is now part of the inventory; drop the
                 // explicit "none" so the mandatory pick selects it.
@@ -6299,9 +6305,13 @@ function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices, plan) {
         const canFit = hasInventoryRoomForItem(recipe.itemId)
             || getCraftInventoryIngredientItems(recipe).length > 0;
         if (canCraftRecipe(recipe) && canFit) {
-            crafted = prepared
-                ? performCraft(recipe, { prepared: prepared })
-                : performCraft(recipe);
+            if (typeof performCraftBatch === "function") {
+                crafted = performCraftBatch(recipe, batchTarget);
+            } else {
+                crafted = prepared
+                    ? performCraft(recipe, { prepared: prepared })
+                    : performCraft(recipe);
+            }
         }
     } finally {
         if (previousChoice === undefined) {
@@ -6542,7 +6552,7 @@ function autoCookDietFood(plan) {
             });
         if (choices
             && tryAutoCookRecipe(plan.recipe, level, priorityStat, choices, plan)) {
-            plan.capacity -= 1;
+            plan.capacity = 0;
             plan.reuse = {
                 choiceResourceId: choices.choiceResourceId,
                 slotChoices: Object.assign({}, choices.slotChoices),
@@ -6604,7 +6614,7 @@ function autoCookDietFood(plan) {
                 slotChoices: Object.assign({}, choices.slotChoices),
                 bonusResourceIds: choices.bonusResourceIds.slice(),
             };
-            plan.capacity = Math.max(0, choices.capacity - 1);
+            plan.capacity = 0;
         }
         return true;
     }

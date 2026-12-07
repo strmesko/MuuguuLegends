@@ -822,27 +822,8 @@ function updateAutoHungerEating() {
                     if (typeof noteAutoCookDish === "function") {
                         noteAutoCookDish();
                     }
-                    for (let batch = 1; batch < batchTarget; batch++) {
-                        // Cooked food stacks, so extra dishes only need room
-                        // for this recipe's output stack, not a free slot.
-                        const batchItemId = autoCookPlan && autoCookPlan.recipe
-                            ? autoCookPlan.recipe.itemId
-                            : null;
-                        if (typeof hasInventoryRoomForItem === "function"
-                            && !hasInventoryRoomForItem(batchItemId)) {
-                            break;
-                        }
-                        if (autoCookPlan) {
-                            autoCookPlan.targetDishes = Math.max(
-                                1, batchTarget - batch
-                            );
-                        }
-                        if (!autoCookDietFood(autoCookPlan)) break;
-                        autoCookCooked = true;
-                        if (typeof noteAutoCookDish === "function") {
-                            noteAutoCookDish();
-                        }
-                    }
+                    // autoCookDietFood now cooks the whole batch in one
+                    // performCraftBatch call, so there is no per-dish loop.
                     continue;
                 }
             }
