@@ -6113,16 +6113,34 @@ function buildAutoCookChoices(recipe, level, priorityStat, options) {
         );
     });
 
+    const capacity = Math.max(0, Math.min(
+        Number.isFinite(resourceCapacity) ? resourceCapacity : targetDishes,
+        itemCapacity
+    ));
+    if (capacity < targetDishes) return null;
+
+    const mandatoryItemChoice = getCraftItemChoice(recipe);
+    if (mandatoryItemChoice && mandatoryItemChoice.optional !== true
+        && getCraftItemChoices(recipe).length === 0) {
+        if (level < 7) return null;
+        const ingredientRecipe = getAutoCookPreCraftRecipe(recipe);
+        if (!ingredientRecipe
+            || !canAffordCraftIngredients(
+                recipe,
+                ingredientRecipe,
+                targetDishes
+            )) {
+            return null;
+        }
+    }
+
     return {
         choiceResourceId: choiceResourceId,
         bonusResourceIds: bonusResourceIds,
         slotChoices: slotChoices,
         itemInstanceId: itemInstanceId,
         sauceInstanceIds: sauceInstanceIds,
-        capacity: Math.max(0, Math.min(
-            Number.isFinite(resourceCapacity) ? resourceCapacity : targetDishes,
-            itemCapacity
-        )),
+        capacity: capacity,
     };
 }
 
@@ -6142,15 +6160,16 @@ function getAutoCookPreCraftRecipe(recipe) {
 
 // Combined resource cost of the dish and its pre-crafted ingredient, so the
 // auto-cooker never spends resources it still needs for the main recipe.
-function canAffordCraftIngredients(recipe, ingredientRecipe) {
+function canAffordCraftIngredients(recipe, ingredientRecipe, targetDishes) {
     const needed = Object.create(null);
+    const target = Math.max(1, Math.floor(Number(targetDishes) || 1));
 
     [recipe, ingredientRecipe].forEach(function (entry) {
         if (!entry) return;
         getCraftRequirements(entry).forEach(function (requirement) {
             const resourceId = Number(requirement.resourceId);
             const amount = Math.max(1, Number(requirement.amount) || 1);
-            needed[resourceId] = (needed[resourceId] || 0) + amount;
+            needed[resourceId] = (needed[resourceId] || 0) + amount * target;
         });
     });
 
@@ -6179,7 +6198,7 @@ function isCraftPanelRenderSuppressed() {
     return craftPanelRenderSuppressionDepth > 0;
 }
 
-function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices) {
+function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices, plan) {
     const choices = presetChoices || buildAutoCookChoices(recipe, level, priorityStat);
     if (!choices) return false;
 
@@ -6221,9 +6240,16 @@ function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices) {
 
     let crafted = false;
     try {
+        const batchTarget = Math.max(
+            1,
+            Math.floor(Number(plan && plan.targetDishes) || 1)
+        );
+        const batchStarted = !!(plan && plan.recipe
+            && plan.recipe.id === recipe.id && plan.prepared);
+
         if (level >= 7) {
             const ingredientRecipe = getAutoCookPreCraftRecipe(recipe);
-            if (ingredientRecipe) {
+            if (ingredientRecipe && !batchStarted) {
                 // Never spend an ingredient before the dish itself is
                 // guaranteed to be cookable (tool, station and power gates).
                 const dishReady = hasCraftToolPower(recipe)
@@ -6231,23 +6257,51 @@ function tryAutoCookRecipe(recipe, level, priorityStat, presetChoices) {
                     && (recipe.requiresCookingPower !== true
                         || getCraftCookingPower() > 0);
                 if (!dishReady
-                    || !canAffordCraftIngredients(recipe, ingredientRecipe)
+                    || !canAffordCraftIngredients(
+                        recipe,
+                        ingredientRecipe,
+                        batchTarget
+                    )
                     || !canCraftRecipe(ingredientRecipe)
                     || !hasInventoryRoomForItem(ingredientRecipe.itemId)) {
                     return false;
                 }
 
-                if (!performCraft(ingredientRecipe)) return false;
+                const neededIngredients = Math.max(
+                    1,
+                    batchTarget - getCraftItemChoices(recipe).length
+                );
+                for (let index = 0; index < neededIngredients; index++) {
+                    if (!performCraft(ingredientRecipe)) return false;
+                }
                 // The fresh ingredient is now part of the inventory; drop the
                 // explicit "none" so the mandatory pick selects it.
                 delete selectedCraftItemByRecipe[recipe.id];
             }
         }
 
+        if (getCraftItemChoice(recipe)) {
+            const itemChoices = getCraftItemChoices(recipe);
+            if (itemChoices.length) {
+                selectedCraftItemByRecipe[recipe.id] =
+                    itemChoices[0].instanceId;
+            }
+        }
+
+        let prepared = plan && plan.recipe && plan.recipe.id === recipe.id
+            ? plan.prepared
+            : null;
+        if (!prepared && typeof prepareCraftOutcome === "function") {
+            prepared = prepareCraftOutcome(recipe);
+            if (plan) plan.prepared = prepared;
+        }
+
         const canFit = hasInventoryRoomForItem(recipe.itemId)
             || getCraftInventoryIngredientItems(recipe).length > 0;
         if (canCraftRecipe(recipe) && canFit) {
-            crafted = performCraft(recipe);
+            crafted = prepared
+                ? performCraft(recipe, { prepared: prepared })
+                : performCraft(recipe);
         }
     } finally {
         if (previousChoice === undefined) {
@@ -6460,6 +6514,8 @@ function refreshAutoCookChoiceInstances(recipe, choices) {
     return refreshed;
 }
 
+let lastAutoCookRecipeId = null;
+
 function autoCookDietFood(plan) {
     if (typeof DIET_BASICS_TECHNOLOGY === "undefined"
         || DIET_BASICS_TECHNOLOGY.level < 4) {
@@ -6485,7 +6541,7 @@ function autoCookDietFood(plan) {
                 reuse: plan.reuse,
             });
         if (choices
-            && tryAutoCookRecipe(plan.recipe, level, priorityStat, choices)) {
+            && tryAutoCookRecipe(plan.recipe, level, priorityStat, choices, plan)) {
             plan.capacity -= 1;
             plan.reuse = {
                 choiceResourceId: choices.choiceResourceId,
@@ -6496,9 +6552,18 @@ function autoCookDietFood(plan) {
         }
         plan.capacity = 0;
         plan.choices = null;
+        plan.prepared = null;
     }
 
     let recipes = filterAutoCookRecipesByCategory(getAutoCookRecipes());
+
+    // Prefer a different dish than the previous batch when alternatives exist.
+    if (lastAutoCookRecipeId) {
+        const alternatives = recipes.filter(function (recipe) {
+            return recipe.id !== lastAutoCookRecipeId;
+        });
+        if (alternatives.length) recipes = alternatives;
+    }
 
     // Random dish order: every attempt starts with a random available meal.
     for (let index = recipes.length - 1; index > 0; index--) {
@@ -6527,9 +6592,10 @@ function autoCookDietFood(plan) {
     const candidates = [];
 
     function cookSelected(recipe, choices) {
-        if (!tryAutoCookRecipe(recipe, level, priorityStat, choices)) {
+        if (!tryAutoCookRecipe(recipe, level, priorityStat, choices, plan)) {
             return false;
         }
+        lastAutoCookRecipeId = recipe.id;
         if (plan) {
             plan.recipe = recipe;
             plan.choices = choices;
