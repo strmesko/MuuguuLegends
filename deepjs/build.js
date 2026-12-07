@@ -74,6 +74,7 @@ const BUILDING_CATEGORIES = Object.freeze([
     FURNITURE_CATEGORY,
     BUILDING_IMPROVE_CATEGORY,
 ]);
+let activeBuildCategoryId = BUILDING_CATEGORY.id;
 
 // Buildings ask the shared technology unlock table. A building without an
 // entry is always available.
@@ -2530,31 +2531,64 @@ function renderBuildDetails() {
     panel.appendChild(button);
 }
 
-function renderBuildPanels() {
+function renderBuildCategory(categoryId) {
+    const activeId = categoryId || activeBuildCategoryId || BUILDING_CATEGORY.id;
+
+    if (activeId === BUILDINGS_CATEGORY.id) {
+        renderBuildingsPanels();
+        return;
+    }
+    if (activeId === HOUSES_CATEGORY.id) {
+        renderHousesPanels();
+        return;
+    }
+    if (activeId === FURNITURE_CATEGORY.id) {
+        renderFurniturePanels();
+        return;
+    }
+    if (activeId === BUILDING_IMPROVE_CATEGORY.id) {
+        renderImprovePanels();
+        return;
+    }
+
     if (!ensureBuildPanel()) return;
 
     renderBuildList();
     renderBuildResources();
     renderBuildDetails();
-    renderBuildingsPanels();
-    renderHousesPanels();
-    renderFurniturePanels();
+}
+
+function renderBuildPanels() {
+    const activeId = activeBuildCategoryId || BUILDING_CATEGORY.id;
+    activeBuildCategoryId = activeId;
+    renderBuildCategory(activeId);
     refreshBuildAvailability();
-    renderImprovePanels();
 }
 
 function refreshBuildAvailability() {
     if (typeof BUILDING_DEFS === "undefined") return;
 
-    if (typeof refreshBuildingsAvailability === "function") {
-        refreshBuildingsAvailability();
+    const activeId = activeBuildCategoryId || BUILDING_CATEGORY.id;
+
+    if (activeId === BUILDINGS_CATEGORY.id) {
+        if (typeof refreshBuildingsAvailability === "function") {
+            refreshBuildingsAvailability();
+        }
+        return;
     }
-    if (typeof refreshHousesAvailability === "function") {
-        refreshHousesAvailability();
+    if (activeId === HOUSES_CATEGORY.id) {
+        if (typeof refreshHousesAvailability === "function") {
+            refreshHousesAvailability();
+        }
+        return;
     }
-    if (typeof refreshFurnitureAvailability === "function") {
-        refreshFurnitureAvailability();
+    if (activeId === FURNITURE_CATEGORY.id) {
+        if (typeof refreshFurnitureAvailability === "function") {
+            refreshFurnitureAvailability();
+        }
+        return;
     }
+    if (activeId !== BUILDING_CATEGORY.id) return;
 
     const def = getSelectedBuildingDefinition();
     if (!def) return;
@@ -4487,6 +4521,8 @@ function performImprovement(building) {
 
 function setActiveBuildCategory(categoryId) {
     const activeId = categoryId || BUILDING_CATEGORY.id;
+    const changed = activeBuildCategoryId !== activeId;
+    activeBuildCategoryId = activeId;
 
     BUILDING_CATEGORIES.forEach(function (category) {
         const button = document.getElementById(category.buttonId);
@@ -4495,6 +4531,11 @@ function setActiveBuildCategory(categoryId) {
         if (button) button.classList.toggle("active", category.id === activeId);
         if (place) place.style.display = category.id === activeId ? "block" : "none";
     });
+
+    if (changed) {
+        renderBuildCategory(activeId);
+        refreshBuildAvailability();
+    }
 }
 
 function initBuildInterface() {
@@ -4539,10 +4580,6 @@ function initBuildInterface() {
     ensureFurniturePanel();
     ensureImprovePanel();
     renderBuildPanels();
-    renderBuildingsPanels();
-    renderHousesPanels();
-    renderFurniturePanels();
-    renderImprovePanels();
     if (typeof createHousePowerSection === "function") createHousePowerSection();
     if (typeof updateCharacterPowerGUI === "function") updateCharacterPowerGUI();
     setActiveBuildCategory(BUILDING_CATEGORY.id);

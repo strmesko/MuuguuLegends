@@ -7,6 +7,8 @@
 // the base quality of the result, the skill level softcaps that quality and
 // the skill gains experience from every crafted item.
 
+let activeCraftCategoryId = null;
+
 const CRAFT_CATEGORIES = Object.freeze([
     Object.freeze({
         id: "common",
@@ -5626,13 +5628,14 @@ function renderCraftDetails(category) {
 }
 
 function renderCraftPanels() {
-    CRAFT_CATEGORIES.forEach(function (category) {
-        if (!ensureCraftPanel(category)) return;
-
+    const categoryId = activeCraftCategoryId || getDefaultCraftCategoryId();
+    const category = getCraftCategory(categoryId);
+    if (category && ensureCraftPanel(category)) {
+        activeCraftCategoryId = category.id;
         renderCraftList(category);
         renderCraftResources(category);
         renderCraftDetails(category);
-    });
+    }
 
     refreshCraftAvailability();
 }
@@ -5680,6 +5683,8 @@ function refreshCraftAvailability() {
     if (typeof CRAFT_CATEGORIES === "undefined") return;
 
     CRAFT_CATEGORIES.forEach(function (category) {
+        if (!document.getElementById(category.id + "craftlist")) return;
+
         if (category.id === "food" && getSelectedSpiceRecipe()) {
             refreshSpiceCraftSelection();
             updateCraftGroupVisibility(category);
@@ -7007,15 +7012,29 @@ function performCraftBatch(recipe, quantity) {
 // --- category filters / bootstrap ------------------------------------------
 
 function setActiveCraftCategory(categoryId) {
+    const activeId = categoryId || getDefaultCraftCategoryId();
+    const changed = activeCraftCategoryId !== activeId;
+    activeCraftCategoryId = activeId;
+
     CRAFT_CATEGORIES.forEach(function (category) {
         const place = document.getElementById(category.placeholderId);
         if (place) {
-            place.style.display = category.id === categoryId ? "block" : "none";
+            place.style.display = category.id === activeId ? "block" : "none";
         }
 
         const button = document.getElementById(category.buttonId);
-        if (button) button.classList.toggle("active", category.id === categoryId);
+        if (button) button.classList.toggle("active", category.id === activeId);
     });
+
+    if (changed) {
+        const category = getCraftCategory(activeId);
+        if (category && ensureCraftPanel(category)) {
+            renderCraftList(category);
+            renderCraftResources(category);
+            renderCraftDetails(category);
+            refreshCraftAvailability();
+        }
+    }
 }
 
 function getDefaultCraftCategoryId() {
