@@ -75,6 +75,9 @@ class MapView {
         this.tileTypeById = new Map(this.world.tileTypes.map((type) => [type.id, type]));
         this.chunkLayers = new Map();
         this.discoveredByRow = new Map();
+        this.lastDiscoveryCenterX = null;
+        this.lastDiscoveryCenterY = null;
+        this.lastDiscoveryRange = null;
 
         this.container.innerHTML = '';
 
@@ -170,6 +173,9 @@ class MapView {
         this.releaseChunkLayers();
         this.discoveryBounds = null;
         this.discoveredByRow.clear();
+        this.lastDiscoveryCenterX = null;
+        this.lastDiscoveryCenterY = null;
+        this.lastDiscoveryRange = null;
         if (this.world && typeof this.world.setGenerationBounds === "function") {
             this.world.setGenerationBounds(null);
         }
@@ -853,22 +859,37 @@ class MapView {
             : 0;
         const centerX = Number(currentTile.x) || 0;
         const centerY = Number(currentTile.y) || 0;
+
+        if (this.lastDiscoveryCenterX === centerX
+            && this.lastDiscoveryCenterY === centerY
+            && this.lastDiscoveryRange === range) {
+            return;
+        }
+
+        this.lastDiscoveryCenterX = centerX;
+        this.lastDiscoveryCenterY = centerY;
+        this.lastDiscoveryRange = range;
         this.discoverTilesAround(centerX, centerY, range);
     }
 
     discoverTilesAround(centerX, centerY, radius) {
         const range = Math.max(0, Math.floor(Number(radius) || 0));
         const maxDistanceSquared = range * range;
+        const centerTileX = Number(centerX) || 0;
+        const centerTileY = Number(centerY) || 0;
+
         for (let dy = -range; dy <= range; dy++) {
-            for (let dx = -range; dx <= range; dx++) {
-                if (dx * dx + dy * dy > maxDistanceSquared) continue;
-                const tile = this.getGameplayTile(centerX + dx, centerY + dy);
-                if (tile) {
-                    tile.discovered = true;
-                    this.noteDiscoveredTile(centerX + dx, centerY + dy);
-                }
+            const maxDx = Math.floor(Math.sqrt(
+                Math.max(0, maxDistanceSquared - dy * dy)
+            ));
+            const y = centerTileY + dy;
+            for (let dx = -maxDx; dx <= maxDx; dx++) {
+                this.addDiscoveredRow(centerTileX + dx, y);
             }
         }
+
+        this.noteDiscoveredBounds(centerTileX - range, centerTileY - range);
+        this.noteDiscoveredBounds(centerTileX + range, centerTileY + range);
         this.updateGenerationBounds();
     }
 
@@ -930,6 +951,10 @@ class MapView {
             currentTile.discovered = false;
         }
         this.discoveryBounds = null;
+        this.discoveredByRow.clear();
+        this.lastDiscoveryCenterX = null;
+        this.lastDiscoveryCenterY = null;
+        this.lastDiscoveryRange = null;
         if (this.world && typeof this.world.setGenerationBounds === "function") {
             this.world.setGenerationBounds(null);
         }
@@ -1047,9 +1072,12 @@ class MapView {
 
     draw() {
         if (!this.ctx || this.width <= 1 || this.height <= 1) return;
-        // Do not build display chunks while the MAP tab is hidden. This keeps
-        // background refreshes from recreating the cache after it was released.
-        if (!this.container || this.container.offsetParent === null) return;
+        // Do not build display chunks while the MAP tab is hidden. Unload any
+        // cached layers as well, so hidden chunks never stay in the interface.
+        if (!this.container || this.container.offsetParent === null) {
+            this.releaseChunkLayers();
+            return;
+        }
 
         this.updateDiscoveredTiles();
         this.ctx.clearRect(0, 0, this.width, this.height);
