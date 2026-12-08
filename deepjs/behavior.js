@@ -26,8 +26,10 @@ const PLAYER_BEHAVIOR_PRIORITIES = Object.freeze([
     { id: "daydream", name: "Daydream", rank: 7 },
 ]);
 
-function isBehaviorBlocked() {
-    if (typeof isOfflineSimulationRunning === "function"
+function isBehaviorBlocked(options) {
+    const allowOfflineSimulation = !!(options && options.allowOfflineSimulation);
+    if (!allowOfflineSimulation
+        && typeof isOfflineSimulationRunning === "function"
         && isOfflineSimulationRunning()) {
         return true;
     }
@@ -561,8 +563,8 @@ function runTileHabitOfflineBehavior() {
     return tryBehaviorTileHabits();
 }
 
-function runPlayerBehavior(reason) {
-    if (isBehaviorBlocked()) return false;
+function runPlayerBehavior(reason, options) {
+    if (isBehaviorBlocked(options)) return false;
     if (typeof isActionActive === "function" && isActionActive("sleep")) {
         return false;
     }

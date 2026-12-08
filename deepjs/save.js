@@ -67,6 +67,7 @@
         "dodgedancing",
         "critomancy",
         "spiritspeak",
+        "callofnature",
         "digestomancy",
         "manaspanking",
         "hacking",
@@ -669,6 +670,18 @@
         restoredPlayer.hunger = Number.isFinite(savedHunger)
             ? Math.max(-100, savedHunger)
             : 0;
+        // Call Of Nature is unlocked after 50 successful Spirit Speak uses.
+        // Saves from before the skill simply start at zero and locked.
+        const savedSpiritSpeakUses = Number(savedPlayer && savedPlayer.spiritSpeakUses);
+        restoredPlayer.spiritSpeakUses = Number.isFinite(savedSpiritSpeakUses)
+            ? Math.max(0, Math.floor(savedSpiritSpeakUses))
+            : 0;
+        restoredPlayer.callOfNatureUnlocked = savedPlayer
+            && savedPlayer.callOfNatureUnlocked === true;
+        if (!restoredPlayer.callOfNatureUnlocked
+            && restoredPlayer.spiritSpeakUses >= 50) {
+            restoredPlayer.callOfNatureUnlocked = true;
+        }
         restoredPlayer.hasExperiencedHunger = savedPlayer
             && savedPlayer.hasExperiencedHunger === true;
         restoredPlayer.hasDayDreamed = savedPlayer
@@ -1043,6 +1056,9 @@
             ['dodgedancing', player.dodgedancing.lvl > 1 || player.dodgedancing.exp != BASE_EXP],
             ['critomancy', player.critomancy.lvl > 1 || player.critomancy.exp != BASE_EXP],
             ['spiritspeak', player.spiritspeak.lvl > 1 || player.spiritspeak.exp != BASE_EXP],
+            ['callofnature', player.callOfNatureUnlocked === true
+                || player.callofnature.lvl > 1
+                || player.callofnature.exp != BASE_EXP],
             ['digestomancy', player.digestomancy.lvl > 1 || player.digestomancy.exp != BASE_EXP],
             ['manaspanking', player.manaspanking.lvl > 1 || player.manaspanking.exp != BASE_EXP],
             ['wizardy', player.wizardy.lvl > 1 || player.wizardy.exp != BASE_EXP],
@@ -1212,6 +1228,13 @@
                 // responsive during very long catch-up runs.
                 while (simulated < total
                     && Date.now() - batchStarted < 12) {
+                    // The Limbo screen waits for the player's choice; the game
+                    // clock does not advance either, so catch-up can end here.
+                    if (typeof playerDeathInProgress !== "undefined"
+                        && playerDeathInProgress) {
+                        simulated = total;
+                        break;
+                    }
                     const remaining = total - simulated;
                     const chunk = getOfflineChunkSeconds(total);
                     const seconds = Math.min(chunk, remaining);

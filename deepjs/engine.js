@@ -43,6 +43,7 @@ const LEARNED_SKILLS = [
     { barId: 'skillsplacedodgedancing', key: 'dodgedancing', label: 'Dodge dancing', descriptionKey: 'dodgedancing' },
     { barId: 'skillsplacecritomancy', key: 'critomancy', label: 'Critomancy', descriptionKey: 'critomancy' },
     { barId: 'skillsplacespiritspeak', key: 'spiritspeak', label: 'Spirit speak', descriptionKey: 'spiritspeak' },
+    { barId: 'skillsplacecallofnature', key: 'callofnature', label: 'Call Of Nature', descriptionKey: 'callofnature' },
     { barId: 'skillsplacedigestomancy', key: 'digestomancy', label: 'Digestomancy', descriptionKey: 'digestomancy' },
     { barId: 'skillsplacemanaspanking', key: 'manaspanking', label: 'ManaSpanking', descriptionKey: 'manaspanking' },
     { barId: 'skillsplacehacking', key: 'hacking', label: 'Hacking', descriptionKey: 'hacking' },
@@ -1676,13 +1677,20 @@ function productionLoop(diff, options) {
     if (typeof flushPendingFocusSkipTime === "function") {
         flushPendingFocusSkipTime();
     }
+    const offlineSimulation = typeof isOfflineSimulationRunning === "function"
+        && isOfflineSimulationRunning();
     if (typeof runPlayerBehavior === "function") {
-        runPlayerBehavior("tick");
+        // Offline time skips must be able to start and advance actions too,
+        // otherwise a save with no running action produces nothing while the
+        // clock is fast-forwarded.
+        runPlayerBehavior("tick", offlineSimulation
+            ? { allowOfflineSimulation: true }
+            : undefined);
     }
-    // Offline time skips keep the regular behavior blocked, but TileHabits is
-    // the cross-tile continuation model and must keep choosing actions while
-    // the save is fast-forwarded.
-    if (typeof runTileHabitOfflineBehavior === "function") {
+    // TileHabits is covered by the regular behavior chain above during an
+    // offline skip, so the offline-only pass is used for live ticks only.
+    if (!offlineSimulation
+        && typeof runTileHabitOfflineBehavior === "function") {
         runTileHabitOfflineBehavior();
     }
     if (typeof autoRestRequested !== "undefined") {
@@ -1700,25 +1708,64 @@ function productionLoop(diff, options) {
 // such as Focus: active actions, regeneration, hunger, starvation, sleep
 // pressure and the game clock all advance exactly as they would in mainLoop.
 // Focus passes skipManaRegen so the skipped time never refills mana.
+// Long periods are processed in slices: while a timed action is running the
+// slice stays short so the action (and the behavior that may switch it) reacts
+// quickly; idle time is consumed in a few large slices so a very long offline
+// period does not turn into thousands of ticks.
+const SIMULATION_ACTIVE_SLICE_SECONDS = 300;
+const SIMULATION_IDLE_MAX_SLICE_SECONDS = 18000;
+
+function hasAnyActiveTimedAction() {
+    if (typeof ACTIONS === "undefined" || typeof actionStates === "undefined"
+        || typeof Activity === "undefined" || typeof ACTION_KIND === "undefined") {
+        return false;
+    }
+    for (let index = 0; index < ACTIONS.length; index += 1) {
+        const action = ACTIONS[index];
+        if (action && action.kind === ACTION_KIND.Timed
+            && actionStates[action.id] === Activity.Active) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function getSimulationSliceSeconds(total, hasActiveAction) {
+    if (hasActiveAction) return SIMULATION_ACTIVE_SLICE_SECONDS;
+    return Math.max(
+        SIMULATION_ACTIVE_SLICE_SECONDS,
+        Math.min(SIMULATION_IDLE_MAX_SLICE_SECONDS, total / 200)
+    );
+}
+
 function simulateTimePassage(seconds, options) {
     const value = Math.max(0, Number(seconds) || 0);
     if (!Number.isFinite(value) || value <= 0) return;
 
-    updateSleepyness(value);
-    tryFallAsleep(value);
-    productionLoop(value, options);
-    updateAutoHungerEating();
-    updateHungerStarvationTick(value);
-    if (typeof advanceGameClock === "function") {
-        advanceGameClock(value, { skipBanner: true });
+    let remaining = value;
+    while (remaining > 0.0001) {
+        const slice = Math.min(
+            remaining,
+            getSimulationSliceSeconds(value, hasAnyActiveTimedAction())
+        );
+        remaining = round2(remaining - slice);
+
+        updateSleepyness(slice);
+        tryFallAsleep(slice);
+        productionLoop(slice, options);
+        updateAutoHungerEating();
+        updateHungerStarvationTick(slice);
+        if (typeof advanceGameClock === "function") {
+            advanceGameClock(slice, { skipBanner: true });
+        }
+        if (typeof processMapleExtractors === "function") {
+            processMapleExtractors(currentTile);
+        }
+        if (typeof updateNpcAmbientLines === "function") {
+            updateNpcAmbientLines(slice);
+        }
+        if (typeof updateDrama === "function") updateDrama(slice);
     }
-    if (typeof processMapleExtractors === "function") {
-        processMapleExtractors(currentTile);
-    }
-    if (typeof updateNpcAmbientLines === "function") {
-        updateNpcAmbientLines(value);
-    }
-    if (typeof updateDrama === "function") updateDrama(value);
     if (!options || options.skipGUI !== true) {
         updateGUI();
         if (typeof refreshActionButtons === "function") {
@@ -1795,6 +1842,37 @@ function generateLand(tile) {
     tile.land[resource] += 1;
 }
 
+// Long offline ticks can ask for millions of generated lands, so large batches
+// are sampled with binomial counts per land type instead of iterating every
+// single roll. The distribution matches the per-roll version.
+function addLandRolls(tile, attempts) {
+    const count = Math.max(0, Math.floor(Number(attempts) || 0));
+    if (count <= 0 || !tile) return;
+
+    if (count <= HYBRID_EXACT_ROLL_LIMIT) {
+        for (let index = 0; index < count; index++) generateLand(tile);
+        return;
+    }
+
+    const rolls = LAND_ROLLS[tile.type] || DEFAULT_LAND_ROLLS;
+    if (!tile.land) tile.land = { trees: 0, grass: 0, rocks: 0, water: 0 };
+
+    let previous = 0;
+    rolls.forEach(function (roll, index) {
+        const resource = roll[0];
+        const threshold = Math.max(0, Math.min(1, Number(roll[1]) || 0));
+        const chance = index === rolls.length - 1
+            ? Math.max(0, 1 - previous)
+            : Math.max(0, threshold - previous);
+        previous = Math.max(previous, threshold);
+        if (!(chance > 0)) return;
+        const hits = sampleBinomialCount(count, chance);
+        if (hits <= 0) return;
+        landTotals[resource] += hits;
+        tile.land[resource] += hits;
+    });
+}
+
 function runSearchProduction(diff) {
     if (actionStates.search !== Activity.Active) return;
     if (currentTile.revealed <= 0) return;
@@ -1809,9 +1887,7 @@ function runSearchProduction(diff) {
     currentTile.hiddenstuff = round2(currentTile.hiddenstuff + searchGain);
     currentTile.maxSearchUnits = round2(previousMax + searchGain);
     currentTile.investigated = Math.min(currentTile.revealed, currentTile.investigated + SEARCH_INVESTIGATION_RATE * searchPower);
-    for (let t = 0; t < round2(searchPower); t++) {
-        generateLand(currentTile);
-    }
+    addLandRolls(currentTile, round2(searchPower));
     player.per.addexp(0.5 * diff);
     player.exploration.addexp(1 * diff);
 }
@@ -1882,6 +1958,208 @@ function runResearchProduction(diff) {
                 researchUnlocked = false;
                 activeResearchTechnology = null;
                 updateTechnologyButtons();
+            }
+        }
+    }
+}
+
+// --- Call Of Nature ------------------------------------------------------
+// Power follows the fishing pattern: the average of Charisma, Insight and
+// Soul multiplied by the effective Call Of Nature level.
+const CALL_OF_NATURE_MANA_FRACTION = 0.3;
+const CALL_OF_NATURE_HP_MANA_CHANCE = 0.05;
+const CALL_OF_NATURE_HP_MANA_RESTORE = 0.05;
+const CALL_OF_NATURE_FAIRY_CHANCE = 0.001;
+const CALL_OF_NATURE_MAX_FAIRIES = 3;
+const CALL_OF_NATURE_SEARCH_CHANCE = 0.05;
+const CALL_OF_NATURE_SEARCH_RESTORE = 0.05;
+const CALL_OF_NATURE_TERRAIN_CHANCE = 0.01;
+
+function getCallOfNatureActionPower() {
+    const cha = Math.max(1, Number(getEffectiveLevel("cha")) || 0);
+    const ins = Math.max(1, Number(getEffectiveLevel("ins")) || 0);
+    const sou = Math.max(1, Number(getEffectiveLevel("sou")) || 0);
+    const level = Math.max(1, Number(getEffectiveLevel("callofnature")) || 0);
+    return Math.sqrt(((cha + ins + sou) / 3) * level);
+}
+
+function getCallOfNatureManaCostPerSecond() {
+    return getCallOfNatureActionPower() * CALL_OF_NATURE_MANA_FRACTION;
+}
+
+function rollScaledChance(chancePerSecond, seconds) {
+    const chance = Math.max(0, Math.min(1, Number(chancePerSecond) || 0));
+    const duration = Math.max(0, Number(seconds) || 0);
+    return Math.random() < (1 - Math.pow(1 - chance, duration));
+}
+
+function getCallOfNatureTileTreeCount(tile) {
+    const space = tile && tile.space;
+    if (!space) return 0;
+
+    let total = 0;
+    Object.keys(space).forEach(function (name) {
+        if (typeof isTreeSpaceElement === "function" && isTreeSpaceElement(name)) {
+            total += Math.max(0, Number(space[name]) || 0);
+        }
+    });
+    return total;
+}
+
+function restoreCallOfNatureSearchUnits(tile) {
+    const maxSearchUnits = Math.max(0, Number(tile.maxSearchUnits) || 0);
+    if (maxSearchUnits <= 0) return 0;
+
+    const before = Math.max(0, Number(tile.hiddenstuff) || 0);
+    tile.hiddenstuff = round2(Math.min(
+        maxSearchUnits,
+        before + maxSearchUnits * CALL_OF_NATURE_SEARCH_RESTORE
+    ));
+    return tile.hiddenstuff - before;
+}
+
+// One randomly chosen vegetation step. The number of converted objects grows
+// with every 50 levels above 50.
+function convertCallOfNatureTerrain(tile, level) {
+    if (!tile || !tile.space) return null;
+
+    const steps = [
+        { from: "FertileLand", to: "Grass", landDelta: { grass: 1 } },
+        { from: "Grass", to: "Bushes", landDelta: { grass: -1 } },
+        { from: "Bushes", to: "Tree", landDelta: { trees: 1 } },
+    ].filter(function (step) {
+        return (Number(tile.space[step.from]) || 0) >= 1;
+    });
+    if (steps.length === 0) return null;
+
+    const step = steps[Math.floor(Math.random() * steps.length)];
+    const requested = 1 + Math.floor(
+        Math.max(0, Number(level) - 50) / 50
+    );
+    const available = Math.max(0, Math.floor(Number(tile.space[step.from]) || 0));
+    const amount = Math.min(requested, available);
+    if (amount <= 0) return null;
+
+    const setSpace = function (name, value) {
+        const rounded = round2(Math.max(0, value));
+        if (rounded > 0) {
+            tile.space[name] = rounded;
+        } else {
+            delete tile.space[name];
+        }
+    };
+    setSpace(step.from, (Number(tile.space[step.from]) || 0) - amount);
+    setSpace(step.to, (Number(tile.space[step.to]) || 0) + amount);
+
+    // Keep the generated land counters roughly in sync where a matching
+    // counter exists. FertileLand and Bushes have no land counter.
+    if (!tile.land) tile.land = { trees: 0, grass: 0, rocks: 0, water: 0 };
+    if (step.landDelta.grass) {
+        tile.land.grass = round2(Math.max(0,
+            (Number(tile.land.grass) || 0) + step.landDelta.grass * amount));
+    }
+    if (step.landDelta.trees) {
+        tile.land.trees = round2(Math.max(0,
+            (Number(tile.land.trees) || 0) + step.landDelta.trees * amount));
+    }
+
+    return { from: step.from, to: step.to, amount: amount };
+}
+
+function runCommuneWithNatureProduction(diff) {
+    if (actionStates.communewithnature !== Activity.Active) return;
+
+    const seconds = Math.max(0, Number(diff) || 0);
+    if (seconds <= 0) return;
+
+    const power = getCallOfNatureActionPower();
+    const manaCost = power * CALL_OF_NATURE_MANA_FRACTION * seconds;
+    const mana = Number(player.mana) || 0;
+    if (mana < manaCost) {
+        logMessage("You cannot pay " + round2(manaCost)
+            + " mana to commune with nature.");
+        stopTimedAction(getAction("communewithnature"));
+        return;
+    }
+
+    const spend = typeof spendPlayerMana === "function"
+        ? spendPlayerMana(manaCost)
+        : { after: Math.max(0, mana - manaCost) };
+    player.mana = spend.after;
+
+    if (player.callofnature) player.callofnature.addexp(power * seconds);
+
+    const level = Math.max(1, Number(getEffectiveLevel("callofnature")) || 0);
+    const tile = typeof currentTile !== "undefined" ? currentTile : null;
+    if (!tile) return;
+
+    // Level 10: restore a little HP or mana.
+    if (level >= 10
+        && rollScaledChance(CALL_OF_NATURE_HP_MANA_CHANCE, seconds)) {
+        const useMana = Math.random() < 0.5;
+        if (useMana) {
+            const maxMana = Math.max(0, Number(player.maxmana) || 0);
+            const before = Math.max(0, Number(player.mana) || 0);
+            player.mana = round2(Math.min(
+                maxMana,
+                before + maxMana * CALL_OF_NATURE_HP_MANA_RESTORE
+            ));
+            const restored = player.mana - before;
+            if (restored > 0) {
+                logMessage("Nature's calm restores " + round2(restored)
+                    + " mana.");
+            }
+        } else {
+            const maxHp = Math.max(0, Number(player.maxhp) || 0);
+            const before = Math.max(0, Number(player.hp) || 0);
+            player.hp = round2(Math.min(
+                maxHp,
+                before + maxHp * CALL_OF_NATURE_HP_MANA_RESTORE
+            ));
+            const restored = player.hp - before;
+            if (restored > 0) {
+                logMessage("Nature's touch restores " + round2(restored)
+                    + " hp.");
+            }
+        }
+    }
+
+    // Level 20: fairies may appear on a tile with trees, at most three.
+    if (level >= 20
+        && getCallOfNatureTileTreeCount(tile) > 0
+        && rollScaledChance(CALL_OF_NATURE_FAIRY_CHANCE, seconds)
+        && typeof getNpcsAtTile === "function"
+        && typeof spawnNpc === "function") {
+        const fairies = getNpcsAtTile(tile.x, tile.y).filter(function (npc) {
+            return npc && npc.type === NPC_TYPE_IDS.FAIRY;
+        }).length;
+        if (fairies < CALL_OF_NATURE_MAX_FAIRIES) {
+            spawnNpc(NPC_TYPE_IDS.FAIRY, tile.x, tile.y);
+            logMessage("A Fairy appears among the trees.");
+        }
+    }
+
+    // Level 50: recover search units and slowly reshape the land.
+    if (level >= 50) {
+        if (rollScaledChance(CALL_OF_NATURE_SEARCH_CHANCE, seconds)) {
+            const restored = restoreCallOfNatureSearchUnits(tile);
+            if (restored > 0) {
+                logMessage("The land reveals " + round2(restored)
+                    + " search units.");
+            }
+        }
+
+        if (rollScaledChance(CALL_OF_NATURE_TERRAIN_CHANCE, seconds)) {
+            const change = convertCallOfNatureTerrain(tile, level);
+            if (change) {
+                logMessage("Nature shifts " + change.amount + " "
+                    + change.from + " into " + change.to + ".");
+                const offline = typeof isOfflineSimulationRunning === "function"
+                    && isOfflineSimulationRunning();
+                if (!offline && window.mapView
+                    && typeof window.mapView.refresh === "function") {
+                    window.mapView.refresh();
+                }
             }
         }
     }
@@ -4410,16 +4688,13 @@ function rollDigResources(power, seconds, quality, foundTotals) {
     resolveIntervalResourceRolls(seconds, entries);
 }
 
-function runExtractionProduction(diff, config) {
+function runExtractionSlice(seconds, config) {
     if (!config) return;
 
     const actionId = config.actionId;
     if (actionStates[actionId] !== Activity.Active) return;
 
-    const seconds = Math.min(
-        Math.max(0, Number(diff) || 0),
-        config.maxSeconds
-    );
+    seconds = Math.max(0, Number(seconds) || 0);
     if (seconds <= 0) return;
 
     const action = typeof getAction === "function" ? getAction(actionId) : null;
@@ -4489,6 +4764,25 @@ function runExtractionProduction(diff, config) {
 
     if (foundParts.length) {
         logMessage(config.foundPrefix + foundParts.join(", "));
+    }
+}
+
+// Long ticks (offline simulation, Focus time skips) are processed in slices of
+// config.maxSeconds so the whole period produces resources instead of only the
+// first minute.
+function runExtractionProduction(diff, config) {
+    if (!config) return;
+
+    const actionId = config.actionId;
+    const total = Math.max(0, Number(diff) || 0);
+    if (total <= 0) return;
+
+    let remaining = total;
+    while (remaining > 0.0001) {
+        if (actionStates[actionId] !== Activity.Active) return;
+        const slice = Math.min(remaining, config.maxSeconds);
+        runExtractionSlice(slice, config);
+        remaining -= slice;
     }
 }
 
@@ -4591,52 +4885,109 @@ function getMiningResourceChance(difficulty, power) {
     );
 }
 
-// Mining can uncover one raw gemstone per second above Mining level 30. The
-// odd-looking fraction is intentional: at level 30 it is 1/100. The level
-// bonus (plus Luck / 5) is cube-rooted so gem chance grows slowly.
-const MINING_GEM_MIN_LEVEL = 30;
+// Mining gems: the first gemstone type unlocks at Mining 50 and every 5 further
+// Mining levels unlock one more type. Each unlocked type rolls its own 0.01%
+// chance per second, and only buildings (Mine entrance quality and count) can
+// raise that chance - level, Luck, gear and buffs do not.
+const MINING_GEM_FIRST_LEVEL = 50;
+const MINING_GEM_LEVELS_PER_TYPE = 5;
+const MINING_GEM_BASE_CHANCE_PER_SECOND = 0.0001;
+const MINING_GEM_RARITY_ORDER = Object.freeze([
+    "uncommon", "somewhat-rare", "rare", "rare-rare", "unique",
+]);
+let miningGemProgression = null;
 
-function getMiningGemChance() {
-    const mining = Math.max(0, Number(getEffectiveLevel("mining")) || 0);
-    if (mining <= MINING_GEM_MIN_LEVEL) return 0;
+// Types unlock from the most common rarity upwards, so later Mining levels
+// expose the rarer stones.
+function getMiningGemProgression() {
+    if (miningGemProgression) return miningGemProgression;
 
-    const luck = Math.max(0, Number(getEffectiveLevel("luck")) || 0);
-    const bonus = Math.cbrt(
-        mining - MINING_GEM_MIN_LEVEL + luck / 5
+    const ids = (typeof GEMSTONE_RESOURCE_IDS !== "undefined"
+        && Array.isArray(GEMSTONE_RESOURCE_IDS))
+        ? GEMSTONE_RESOURCE_IDS.slice()
+        : [];
+    const rarityRank = function (resourceId) {
+        const def = RESOURCE_DEFS[resourceId];
+        const rank = def ? MINING_GEM_RARITY_ORDER.indexOf(def.gemRarity) : -1;
+        return rank === -1 ? MINING_GEM_RARITY_ORDER.length : rank;
+    };
+
+    miningGemProgression = ids
+        .map(function (resourceId, index) {
+            return { id: resourceId, order: index };
+        })
+        .sort(function (left, right) {
+            return rarityRank(left.id) - rarityRank(right.id)
+                || left.order - right.order;
+        })
+        .map(function (entry) { return entry.id; });
+
+    return miningGemProgression;
+}
+
+function getUnlockedMiningGemCount() {
+    const progression = getMiningGemProgression();
+    if (!progression.length) return 0;
+
+    // The progression follows the trained Mining skill level, not the effective
+    // level that equipment bonuses inflate.
+    const entry = typeof player !== "undefined" && player ? player.mining : null;
+    const mining = Math.max(0, Number(entry && entry.lvl) || 0);
+    if (mining < MINING_GEM_FIRST_LEVEL) return 0;
+
+    const extraTypes = Math.floor(
+        (mining - MINING_GEM_FIRST_LEVEL) / MINING_GEM_LEVELS_PER_TYPE
     );
-    return (1 + bonus) / (100 + bonus);
+    return Math.min(progression.length, 1 + extraTypes);
+}
+
+// Buildings are the only source of a gemstone chance bonus.
+function getMiningGemChancePerSecond() {
+    const buildingMultiplier = typeof getMineEntranceMiningMultiplier === "function"
+        ? Math.max(1, Number(getMineEntranceMiningMultiplier(currentTile)) || 1)
+        : 1;
+    return MINING_GEM_BASE_CHANCE_PER_SECOND * buildingMultiplier;
+}
+
+// Chance per second for one unlocked gemstone type (used by the wiki page).
+function getMiningGemChance() {
+    if (getUnlockedMiningGemCount() <= 0) return 0;
+    return Math.min(1, getMiningGemChancePerSecond());
 }
 
 function getRandomMiningGemResourceId() {
-    if (typeof GEMSTONE_RESOURCE_IDS === "undefined"
-        || !Array.isArray(GEMSTONE_RESOURCE_IDS)
-        || GEMSTONE_RESOURCE_IDS.length === 0) {
-        return null;
-    }
-    return GEMSTONE_RESOURCE_IDS[
-        Math.floor(Math.random() * GEMSTONE_RESOURCE_IDS.length)
-    ];
+    const progression = getMiningGemProgression();
+    if (!progression.length) return null;
+    return progression[Math.floor(Math.random() * progression.length)];
 }
 
-function rollMiningGem(seconds, quality, foundTotals, yieldMultiplier) {
-    const chancePerSecond = getMiningGemChance();
-    if (chancePerSecond <= 0 || !(seconds > 0)) return null;
+function rollMiningGem(seconds, quality, foundTotals) {
+    const duration = Math.max(0, Number(seconds) || 0);
+    if (!(duration > 0)) return null;
 
-    const chance = 1 - Math.pow(1 - chancePerSecond, seconds);
-    if (Math.random() >= chance) return null;
+    const unlocked = getUnlockedMiningGemCount();
+    if (unlocked <= 0) return null;
 
-    const resourceId = getRandomMiningGemResourceId();
-    if (resourceId == null) return null;
+    const chancePerSecond = Math.min(1, getMiningGemChancePerSecond());
+    if (!(chancePerSecond > 0)) return null;
 
-    const multiplier = Number.isFinite(yieldMultiplier) && yieldMultiplier > 0
-        ? yieldMultiplier
-        : 1;
-    const amount = round2(multiplier);
-    addResource(resourceId, amount, quality);
-    if (foundTotals) {
-        foundTotals[resourceId] = (foundTotals[resourceId] || 0) + amount;
+    // Every unlocked type is rolled independently for this time span.
+    const chance = 1 - Math.pow(1 - chancePerSecond, duration);
+    const progression = getMiningGemProgression();
+    const found = [];
+
+    for (let index = 0; index < unlocked; index++) {
+        if (Math.random() >= chance) continue;
+        const resourceId = progression[index];
+        if (resourceId == null) continue;
+        addResource(resourceId, 1, quality);
+        if (foundTotals) {
+            foundTotals[resourceId] = (foundTotals[resourceId] || 0) + 1;
+        }
+        found.push(resourceId);
     }
-    return resourceId;
+
+    return found.length ? found : null;
 }
 
 function getAvailableMiningSpecialStones() {
@@ -4709,7 +5060,7 @@ function rollMiningResources(power, seconds, quality, foundTotals, yieldMultipli
     });
 
     resolveIntervalResourceRolls(seconds, entries);
-    rollMiningGem(seconds, quality, foundTotals, multiplier);
+    rollMiningGem(seconds, quality, foundTotals);
 }
 
 const MINING_EXTRACTION = Object.freeze({

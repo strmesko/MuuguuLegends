@@ -1213,6 +1213,7 @@ const SKILL_DISPLAY_NAMES = Object.freeze({
     dodgedancing: "Dodge dancing",
     critomancy: "Critomancy",
     spiritspeak: "Spirit speak",
+    callofnature: "Call Of Nature",
     digestomancy: "Digestomancy",
     manaspanking: "ManaSpanking",
     hacking: "Hacking",

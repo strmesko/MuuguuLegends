@@ -2090,7 +2090,7 @@ function getResourceMultiplier(tile, resourceId) {
 const PERCENT = 100;
 const CORE_STAT_COUNT = 10;
 const CORE_STAT_NAMES = ["str", "agi", "vit", "per", "int", "ins", "sou", "cha", "luck", "speed"];
-const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking"];
+const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking", "callofnature"];
 
 // Every edible resource is bound to one core stat for the whole playthrough.
 // The binding is rolled once when a new game starts and is stored in saves.
@@ -2461,6 +2461,7 @@ class Character {
         this.dodgedancing = new Skill("Dodge dancing", "The art of dancing out of the way. Every dodge grants experience based on the attacker's base hit, and each level adds 2 flee.");
         this.critomancy = new Skill("Critomancy", "The art of finding the one perfect opening. Each level adds 1% critical damage and reshapes critical chance.");
         this.spiritspeak = new Skill("Spirit speak", "The art of asking the spirits for help. Heals sqrt(Soul + Spirit speak) HP in combat at triple the mana cost.");
+        this.callofnature = new Skill("Call Of Nature", "The art of listening to the living world. Unlocked by speaking with spirits 50 times, it slowly shapes the land around you.");
         this.digestomancy = new Skill("Digestomancy", "The art of getting more out of every meal. Divides hunger gain by (1 + level * 0.05) / (level * 0.05) and gains 1 exp per hunger point actually added.");
         this.wizardy = new Skill("Wizardy", "The art of channeling spent mana into arcane understanding.");
         this.manaspanking = new Skill("ManaSpanking", "The art of surviving mana debt. Reduces negative mana damage by (level * 0.06) / (1 + level * 0.06).");
@@ -2508,21 +2509,105 @@ class Character {
         this.quartermisterTargets = {};
         this.lastTalkGameHour = null;
         this.talkActionsUsed = 0;
+        this.spiritSpeakUses = 0;
+        this.callOfNatureUnlocked = false;
     }
 }
+// Level-up messages are collected while experience is being applied so that a
+// single large gain (several levels at once, a stat and a skill level together,
+// or a whole offline catch-up) produces one message instead of one per level.
+var levelUpLogBatch = null;
+var levelUpLogDepth = 0;
+
+function beginLevelUpLogBatch() {
+    levelUpLogDepth += 1;
+    if (!levelUpLogBatch) {
+        levelUpLogBatch = { character: null, entries: [] };
+    }
+}
+
+function endLevelUpLogBatch() {
+    levelUpLogDepth = Math.max(0, levelUpLogDepth - 1);
+    if (levelUpLogDepth === 0) flushLevelUpLogBatch();
+}
+
+function recordCharacterLevelUp(fromLevel, toLevel) {
+    if (!levelUpLogBatch) {
+        logMessage("Your character are now level " + toLevel);
+        return;
+    }
+    if (!levelUpLogBatch.character) {
+        levelUpLogBatch.character = { from: fromLevel, to: toLevel };
+    } else {
+        levelUpLogBatch.character.to = toLevel;
+    }
+}
+
+function recordEntryLevelUp(name, fromLevel, toLevel) {
+    if (!levelUpLogBatch) {
+        logMessage("Your " + name + " are now level " + toLevel);
+        return;
+    }
+    const label = String(name);
+    const existing = levelUpLogBatch.entries.filter(function (entry) {
+        return entry.name === label;
+    })[0];
+    if (existing) {
+        existing.to = toLevel;
+    } else {
+        levelUpLogBatch.entries.push({ name: label, from: fromLevel, to: toLevel });
+    }
+}
+
+function flushLevelUpLogBatch() {
+    const batch = levelUpLogBatch;
+    levelUpLogBatch = null;
+    if (!batch) return;
+
+    const parts = [];
+    let levelCount = 0;
+    if (batch.character) {
+        levelCount += Math.max(1, batch.character.to - batch.character.from);
+        parts.push("Character " + batch.character.from + " -> " + batch.character.to);
+    }
+    batch.entries.forEach(function (entry) {
+        levelCount += Math.max(1, entry.to - entry.from);
+        parts.push(entry.name + " " + entry.from + " -> " + entry.to);
+    });
+    if (!parts.length) return;
+
+    // A single level keeps the original wording.
+    if (levelCount <= 1 && parts.length <= 1) {
+        if (batch.character) {
+            logMessage("Your character are now level " + batch.character.to);
+        } else {
+            logMessage("Your " + batch.entries[0].name + " are now level "
+                + batch.entries[0].to);
+        }
+        return;
+    }
+    logMessage("Level up: " + parts.join(", "));
+}
+
 function addPlayerExp(amount) {
     if (!player || amount <= 0) return;
 
-    amount *= getGlobalPropertyMultiplier("characterExp");
+    beginLevelUpLogBatch();
+    try {
+        amount *= getGlobalPropertyMultiplier("characterExp");
 
-    player.maxexp = player.maxexp || getCharacterExperienceRequiredForLevel(player.lvl || 1);
-    player.exp += amount;
+        player.maxexp = player.maxexp || getCharacterExperienceRequiredForLevel(player.lvl || 1);
+        player.exp += amount;
 
-    while (player.exp >= player.maxexp) {
-        player.exp -= player.maxexp;
-        player.lvl += 1;
-        player.maxexp = getCharacterExperienceRequiredForLevel(player.lvl);
-        logMessage("Your character are now level " + player.lvl);
+        while (player.exp >= player.maxexp) {
+            const previousLevel = player.lvl;
+            player.exp -= player.maxexp;
+            player.lvl += 1;
+            player.maxexp = getCharacterExperienceRequiredForLevel(player.lvl);
+            recordCharacterLevelUp(previousLevel, player.lvl);
+        }
+    } finally {
+        endLevelUpLogBatch();
     }
 
     if (typeof calculateStats === "function") calculateStats();
@@ -2723,6 +2808,7 @@ function getExperienceLevelCost(entry, potentialRate) {
 
 function levelUpExperienceEntry(entry, options, key) {
     const opts = options || {};
+    const previousLevel = entry.lvl;
     entry.lvl += 1;
     entry.exp = getExperienceRequiredForLevel(entry.lvl);
 
@@ -2738,7 +2824,7 @@ function levelUpExperienceEntry(entry, options, key) {
     const shouldLog = typeof opts.shouldLogLevelUp !== "function"
         || opts.shouldLogLevelUp(entry, key);
     if (shouldLog) {
-        logMessage("Your " + entry.name + " are now level " + entry.lvl);
+        recordEntryLevelUp(entry.name, previousLevel, entry.lvl);
     }
 
     addPlayerExp(entry.lvl);
@@ -2753,6 +2839,17 @@ function levelUpExperienceEntry(entry, options, key) {
 function addExperienceToEntry(entry, amount, options) {
     if (!entry || !Number.isFinite(amount) || amount <= 0) return 0;
 
+    // One batch per top level call: every level gained inside it is reported
+    // with a single message.
+    beginLevelUpLogBatch();
+    try {
+        return applyExperienceToEntry(entry, amount, options);
+    } finally {
+        endLevelUpLogBatch();
+    }
+}
+
+function applyExperienceToEntry(entry, amount, options) {
     const opts = options || {};
     const key = typeof opts.getPropertyKey === "function"
         ? opts.getPropertyKey(entry)

@@ -1040,6 +1040,26 @@ function scrapInventoryItem(index) {
     return true;
 }
 
+// Bulk scrap never touches prepared food or gemstones: food is meant to be
+// eaten, and carved gemstones (plus the gem-set Ring) are ingredients for
+// further jewelry work.
+function isItemProtectedFromBulkScrap(item) {
+    if (!item) return true;
+
+    const definition = typeof getItemDefinition === "function"
+        ? getItemDefinition(item.itemId)
+        : null;
+    if (!definition) return false;
+
+    if (definition.food) return true;
+    if (typeof ITEM_IDS !== "undefined"
+        && (item.itemId === ITEM_IDS.CARVED_GEMSTONE
+            || item.itemId === ITEM_IDS.RING)) {
+        return true;
+    }
+    return false;
+}
+
 function scrapAllByRarity() {
     if (!player || !Array.isArray(player.equipinventory)) return 0;
 
@@ -1057,6 +1077,8 @@ function scrapAllByRarity() {
         if (!item) continue;
         // Locked items are explicitly protected from the bulk scrap action.
         if (isInventoryItemLocked(item)) continue;
+        // Food and gemstones are never bulk-scrapped.
+        if (isItemProtectedFromBulkScrap(item)) continue;
 
         const recipe = typeof getCraftRecipeForItem === "function"
             ? getCraftRecipeForItem(item.itemId)

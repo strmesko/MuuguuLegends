@@ -1205,7 +1205,7 @@ const ACTIONS = [
         id: "mining",
         label: "Mining",
         tags: ["harvest"],
-        description: "MINERS. STRIKE THE STONE NOW! This rock is your prey.<br>Action power: 1 + sqrt(STR * Mining) + Mining power. Mining trains Mining and Strength.<br>Each mined Rock has a 1/10 chance to become Limestone or Coal at Mining power 10, or Rocksalt at Mining power 20.<br>Above Mining level 30, each second has a chance to find 1 random gemstone: (1 + (Mining - 30 + Luck / 5)^(1/3)) / (100 + (Mining - 30 + Luck / 5)^(1/3)).",
+        description: "MINERS. STRIKE THE STONE NOW! This rock is your prey.<br>Action power: 1 + sqrt(STR * Mining) + Mining power. Mining trains Mining and Strength.<br>Each mined Rock has a 1/10 chance to become Limestone or Coal at Mining power 10, or Rocksalt at Mining power 20.<br>At Mining level 50 you start finding gemstones: the first gemstone type unlocks, then one more type every 5 Mining levels. Every unlocked type has its own 0.01% chance per second, and only buildings (Mine entrances) can raise that chance - level, Luck and gear do not.",
         kind: ACTION_KIND.Timed,
         initialState: Activity.Idle,
         startMessage: "You start mining",
@@ -1666,6 +1666,40 @@ const ACTIONS = [
             return dayDreamUnlocked;
         },
         run: runDayDreamProduction,
+    },
+    {
+        id: "communewithnature",
+        label: "Commune with nature",
+        tags: ["Magic", "Social"],
+        description: function () {
+            const power = typeof getCallOfNatureActionPower === "function"
+                ? getCallOfNatureActionPower()
+                : 0;
+            const mana = typeof getCallOfNatureManaCostPerSecond === "function"
+                ? getCallOfNatureManaCostPerSecond()
+                : 0;
+            return "Sit still and listen to the living world."
+                + "<br>Action power: " + round2(power)
+                + " XP per second and " + round2(mana)
+                + " mana per second."
+                + "<br>At Call Of Nature 10: 5% chance per second to restore"
+                + " 5% of max HP or mana."
+                + "<br>At level 20: 0.1% chance per second to attract a Fairy"
+                + " on a tile with trees (max 3 per tile)."
+                + "<br>At level 50: 5% chance per second to restore 5% of max"
+                + " search units, and 1% chance per second to turn"
+                + " FertileLand into Grass, Grass into Bushes or Bushes into"
+                + " Tree. Every 50 levels above 50 converts one more object."
+                + "<br>Stops when you cannot pay the mana cost.";
+        },
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You begin communing with nature",
+        stopMessage: "You stop communing with nature",
+        isVisible: function () {
+            return player.callOfNatureUnlocked === true;
+        },
+        run: runCommuneWithNatureProduction,
     },
     {
         id: "movetoxy",

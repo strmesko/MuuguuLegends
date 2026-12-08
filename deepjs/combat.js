@@ -13,6 +13,7 @@ const COMBAT_ATTACK_SPEED_BASE_MS = 5000;
 const COMBAT_ATTACK_SPEED_FACTOR = 0.03;
 const COMBAT_AUTO_CLOSE_DELAY_MS = 2500;
 const SPIRIT_SPEAK_COOLDOWN_MS = 3000;
+const SPIRIT_SPEAK_CALL_OF_NATURE_USES = 50;
 const MOB_LEVEL_STAT_MULTIPLIER = 1.05;
 const ASS_POISON_DURATION_SECONDS = 30;
 const ASS_POISON_DAMAGE_PER_STACK_PER_SECOND = 0.05;
@@ -1386,6 +1387,22 @@ function attemptCombatFlee() {
     return false;
 }
 
+function registerSpiritSpeakUse() {
+    if (typeof player === "undefined" || !player) return;
+    const uses = Math.max(0, Math.floor(Number(player.spiritSpeakUses) || 0)) + 1;
+    player.spiritSpeakUses = uses;
+
+    if (player.callOfNatureUnlocked === true) return;
+    if (uses < SPIRIT_SPEAK_CALL_OF_NATURE_USES) return;
+
+    player.callOfNatureUnlocked = true;
+    if (typeof createSkillBar === "function") createSkillBar("callofnature");
+    logCombat("You have spoken with the spirits enough times. Call Of Nature is unlocked!");
+    if (typeof refreshActionButtons === "function") {
+        refreshActionButtons(true);
+    }
+}
+
 function castSpiritSpeak() {
     if (!activeCombat || activeCombat.finished) return false;
     if (typeof player === "undefined" || !player) return false;
@@ -1418,6 +1435,7 @@ function castSpiritSpeak() {
 
     logCombat("You speak with spirits and heal "
         + formatCombatStat(healed) + " hp");
+    registerSpiritSpeakUse();
 
     if (typeof updateGUI === "function") updateGUI();
     renderCombatOverlay();
@@ -1461,6 +1479,7 @@ function performSpiritSpeakAction() {
 
     logMessage("You speak with spirits and heal "
         + round2(healed) + " hp");
+    registerSpiritSpeakUse();
 
     if (player.hp <= 0 && typeof checkPlayerDeath === "function") {
         checkPlayerDeath("Your body gave out.");
@@ -1905,21 +1924,24 @@ function updateCombat(diff) {
     const enemyInterval = getCombatAttackIntervalMs(activeCombat.enemy);
 
     let guard = 0;
-    while (!activeCombat.finished && guard < 1000) {
+    // Combat can end inside performCombatAttack (death of either side), which
+    // clears activeCombat, so the loop must not read it again afterwards.
+    const combat = activeCombat;
+    while (activeCombat === combat && !combat.finished && guard < 1000) {
         guard += 1;
-        const playerReady = activeCombat.player.attackTimerMs >= playerInterval;
-        const enemyReady = activeCombat.enemy.attackTimerMs >= enemyInterval;
+        const playerReady = combat.player.attackTimerMs >= playerInterval;
+        const enemyReady = combat.enemy.attackTimerMs >= enemyInterval;
 
         if (!playerReady && !enemyReady) break;
 
         if (playerReady && (!enemyReady
-            || activeCombat.player.attackTimerMs - playerInterval
-                <= activeCombat.enemy.attackTimerMs - enemyInterval)) {
-            activeCombat.player.attackTimerMs -= playerInterval;
-            performCombatAttack(activeCombat.player, activeCombat.enemy);
+            || combat.player.attackTimerMs - playerInterval
+                <= combat.enemy.attackTimerMs - enemyInterval)) {
+            combat.player.attackTimerMs -= playerInterval;
+            performCombatAttack(combat.player, combat.enemy);
         } else {
-            activeCombat.enemy.attackTimerMs -= enemyInterval;
-            performCombatAttack(activeCombat.enemy, activeCombat.player);
+            combat.enemy.attackTimerMs -= enemyInterval;
+            performCombatAttack(combat.enemy, combat.player);
         }
     }
 
