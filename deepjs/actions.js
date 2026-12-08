@@ -930,7 +930,7 @@ const ACTIONS = [
         id: "gift",
         label: "Gift",
         tags: ["social"],
-        description: "Give an item from your inventory to an NPC on the current tile. Favor is based on the item's quality and rarity, doubled for every favorite tag it has. Food is consumed by the NPC and grants its bonuses. Equipment is equipped only if it is better than the NPC's current item; otherwise it is destroyed and Favor is divided by 4. Gemstones are always destroyed. The first gift to an NPC each game hour also raises its Boredom by half of the Favor gained.",
+        description: "Give an item from your inventory to an NPC on the current tile. Favor is based on the item's quality and rarity, doubled for every favorite tag it has. Food is consumed by the NPC and grants its bonuses. Equipment is equipped only if it is better than the NPC's current item; otherwise it is destroyed and Favor is divided by 4. Gemstones are always destroyed. The first gift to an NPC each game hour also raises its Boredom by half of the base gift value; favorite tags can increase it, but item quality, rarity and modifiers do not.",
         kind: ACTION_KIND.Instant,
         initialState: Activity.Idle,
         isVisible: function () {

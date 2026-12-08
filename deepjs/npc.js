@@ -1261,6 +1261,11 @@ function getGiftFavorValue(npc, item) {
     return round2(quality * rarity * Math.pow(2, favoriteCount));
 }
 
+function getGiftBoredomGain(npc, item) {
+    const favoriteCount = getGiftFavoriteTagCount(npc, item);
+    return round2(Math.pow(2, favoriteCount) / 2);
+}
+
 function getGiftEquipmentScore(item) {
     if (!item) return 0;
 
@@ -1405,7 +1410,7 @@ function giveGiftToNpc(npc, item) {
     let boredomGain = 0;
     if (npc.lastGiftGameHour == null
         || Number(npc.lastGiftGameHour) !== hour) {
-        boredomGain = round2(favor / 2);
+        boredomGain = getGiftBoredomGain(npc, item);
         adjustNpcBoredom(npc, boredomGain);
         npc.lastGiftGameHour = hour;
     }
@@ -1519,7 +1524,7 @@ function renderGiftChooser() {
     if (!entries.length) {
         closeGiftChooser();
         if (typeof logMessage === "function") {
-            logMessage("You have no items to give.");
+            logMessage("You have no items to give" + (typeof npc !== "undefined" && npc ? " to " + getNpcDisplayName(npc) : "") + ".");
         }
         return;
     }
@@ -1566,7 +1571,7 @@ function openGiftItemChooser(npc) {
     }
     if (!getGiftableInventoryItems().length) {
         if (typeof logMessage === "function") {
-            logMessage("You have no items to give.");
+            logMessage("You have no items to give" + (typeof npc !== "undefined" && npc ? " to " + getNpcDisplayName(npc) : "") + ".");
         }
         return false;
     }
