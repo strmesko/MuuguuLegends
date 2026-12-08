@@ -611,6 +611,8 @@ const RESOURCE_IDS = Object.freeze({
     BEEF: 6118,
     BOAR_MEAT: 6119,
     TEMPUS: 6120,
+    GILDED_CLOTH: 6121,
+    QUICK_LIME: 6122,
 });
 
 const RESOURCE_DEFS = {
@@ -686,6 +688,8 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.JELLY]: { name: "Jelly", weight: 0.5, unitType: "kg", description: "A wobbly blue jelly. It jiggles when you look at it.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 5, jelly: true },
     [RESOURCE_IDS.EGG]: { name: "Egg", weight: 0.05, unitType: "kg", description: "A fresh egg, still warm from the nest. Handle it gently.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 6, egg: true },
     [RESOURCE_IDS.LINEN_CLOTH]: { name: "Linen cloth", weight: 0.2, unitType: "kg", description: "Woven flax cloth, soft and sturdy. The first real textile of a settled tailor.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
+    [RESOURCE_IDS.GILDED_CLOTH]: { name: "Gilded cloth", weight: 0.2, unitType: "kg", description: "Linen cloth reinforced with gold thread and caustic lime. Rich, bright and surprisingly sturdy.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
+    [RESOURCE_IDS.QUICK_LIME]: { name: "Quick lime", weight: 1, unitType: "kg", description: "A caustic white powder made by burning limestone. Useful in alchemy, but harsh on the hands and lungs.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
     [RESOURCE_IDS.MYSTERY_MEAT]: { name: "Mystery meat", weight: 0.4, unitType: "kg", description: "A dense cube of unidentified meat. It is still warm and faintly twitching.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 3, meat: true },
     [RESOURCE_IDS.BEEF]: { name: "Beef", weight: 0.5, unitType: "kg", description: "A thick cut of beef from a very strange cow. Rich, red and reassuringly ordinary.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 8, meat: true },
     [RESOURCE_IDS.BOAR_MEAT]: { name: "Boar meat", weight: 0.5, unitType: "kg", description: "Dark, gamey meat from a very square boar. Best cooked thoroughly.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 7, meat: true },
@@ -2390,6 +2394,24 @@ const LINEN_CLOTH_OUTPUT_PER_BATCH = 1;
 const LINEN_CLOTH_STAMINA_PER_BATCH = 3;
 const LINEN_CLOTH_TAILORING_EXP = 5;
 const LINEN_CLOTH_AGI_EXP = 0.5;
+// "Make quick lime": 3 limestone -> 1 quick lime per effectiveness unit.
+// The caustic process costs as much health as stamina.
+const QUICK_LIME_LIMESTONE_PER_BATCH = 3;
+const QUICK_LIME_OUTPUT_PER_BATCH = 1;
+const QUICK_LIME_STAMINA_PER_BATCH = 3;
+const QUICK_LIME_HEALTH_PER_BATCH = 3;
+const QUICK_LIME_ALCHEMY_EXP = 5;
+const QUICK_LIME_AGI_EXP = 0.5;
+// "Make gilded cloth": 100 linen cloth, 1 quick lime, 10 golden rivets and
+// 20 golden chains -> 20 gilded cloth per effectiveness unit.
+const GILDED_CLOTH_LINEN_PER_BATCH = 100;
+const GILDED_CLOTH_QUICK_LIME_PER_BATCH = 1;
+const GILDED_CLOTH_GOLD_RIVETS_PER_BATCH = 10;
+const GILDED_CLOTH_GOLD_CHAIN_PER_BATCH = 20;
+const GILDED_CLOTH_OUTPUT_PER_BATCH = 20;
+const GILDED_CLOTH_STAMINA_PER_BATCH = 3;
+const GILDED_CLOTH_TAILORING_EXP = 5;
+const GILDED_CLOTH_AGI_EXP = 0.5;
 // "Make shafts" action: 1 stick -> 1 shaft per effectiveness unit.
 const SHAFT_STICKS_PER_BATCH = 1;
 const SHAFT_OUTPUT_PER_BATCH = 1;

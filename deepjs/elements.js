@@ -889,7 +889,8 @@
         return document.getElementById('mob-spirit-items');
       }
       if (resource && (resource.id === RESOURCE_IDS.ASH
-        || resource.id === RESOURCE_IDS.SPIRIT_ASPIC)) {
+        || resource.id === RESOURCE_IDS.SPIRIT_ASPIC
+        || resource.id === RESOURCE_IDS.QUICK_LIME)) {
         return ensureResourceBranch('intermediate-resources-items', 'alchemy', 'alchemy', 'Ash and other alchemical materials');
       }
       ensureResourceBranch('intermediate-resources-items', 'herbs', 'herbs', 'Alchemical and magical herbs gathered with Forage');
@@ -2241,6 +2242,50 @@ function renderStatusIcons() {
         });
     }
 
+    const collapsedHabitCategories = Object.create(null);
+
+    function applyHabitCategoryCollapsed(categoryElement, titleElement, key, name, collapsed) {
+        collapsedHabitCategories[key] = !!collapsed;
+        categoryElement.classList.toggle('collapsed', !!collapsed);
+        titleElement.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        titleElement.setAttribute('data-tooltip',
+            'Click to hide/show ' + name + ' section.');
+    }
+
+    function createHabitCategoryTitle(categoryElement, key, name) {
+        const title = document.createElement('div');
+        title.className = 'habitcategorytitle habitcollapsible';
+        title.innerText = name;
+        title.setAttribute('role', 'button');
+        title.setAttribute('tabindex', '0');
+
+        const toggle = function () {
+            applyHabitCategoryCollapsed(
+                categoryElement,
+                title,
+                key,
+                name,
+                !categoryElement.classList.contains('collapsed')
+            );
+        };
+
+        title.addEventListener('click', toggle);
+        title.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            toggle();
+        });
+
+        applyHabitCategoryCollapsed(
+            categoryElement,
+            title,
+            key,
+            name,
+            !!collapsedHabitCategories[key]
+        );
+        return title;
+    }
+
     function renderHabitCategories(){
         const content = document.getElementById('habitscontent');
         if (!content) return;
@@ -2258,9 +2303,11 @@ function renderStatusIcons() {
         behaviorCategory.className = 'habitcategory habitbehavior';
         behaviorCategory.id = 'habitbehavior';
 
-        const behaviorTitle = document.createElement('div');
-        behaviorTitle.className = 'habitcategorytitle';
-        behaviorTitle.innerText = 'Automatic behavior';
+        const behaviorTitle = createHabitCategoryTitle(
+            behaviorCategory,
+            'behavior',
+            'Automatic behavior'
+        );
         behaviorCategory.appendChild(behaviorTitle);
 
         const behaviorPriority = document.createElement('div');
@@ -2280,9 +2327,11 @@ function renderStatusIcons() {
             categoryElement.className = 'habitcategory';
             categoryElement.id = 'habitcategory-' + category.id;
 
-            const categoryTitle = document.createElement('div');
-            categoryTitle.className = 'habitcategorytitle';
-            categoryTitle.innerText = category.name;
+            const categoryTitle = createHabitCategoryTitle(
+                categoryElement,
+                category.id,
+                category.name
+            );
             categoryElement.appendChild(categoryTitle);
 
             if (category.id === 'manageResources') {

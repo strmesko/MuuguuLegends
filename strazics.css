@@ -514,6 +514,24 @@ body{font-size:max(6px,1em);}
     background-color: #8fe0a3;
     border-bottom: 1px solid #63c47a;
   }
+  .habitcategorytitle.habitcollapsible {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .habitcategorytitle.habitcollapsible::before {
+    content: "\25BC";
+    font-size: 0.75em;
+    line-height: 1;
+  }
+  .habitcategory.collapsed > .habitcategorytitle.habitcollapsible::before {
+    content: "\25B6";
+  }
+  .habitcategory.collapsed > :not(.habitcategorytitle) {
+    display: none;
+  }
   .habitlist {
     list-style: none;
     margin: 0;

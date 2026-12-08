@@ -1484,6 +1484,73 @@ const ACTIONS = [
         run: runMakeLinenClothProduction,
     },
     {
+        id: "makequicklime",
+        label: "Make quick lime",
+        tags: ["Production"],
+        description: "Burn limestone into caustic quick lime. Requires water on the current tile.<br>3 Limestone -> 1 Quick lime. Costs 3 stamina and 3 HP per batch. Trains Alchemy and Agility.",
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You start making quick lime",
+        stopMessage: "You stop making quick lime",
+        isVisible: function () {
+            return typeof hasWaterOnCurrentTile === "function"
+                && hasWaterOnCurrentTile()
+                && getEffectiveLevel("alchemy") >= 1
+                && !!resources[RESOURCE_IDS.LIMESTONE]
+                && resources[RESOURCE_IDS.LIMESTONE].amount >= QUICK_LIME_LIMESTONE_PER_BATCH
+                && player.stamina >= QUICK_LIME_STAMINA_PER_BATCH
+                && player.hp >= QUICK_LIME_HEALTH_PER_BATCH;
+        },
+        isComplete: function () {
+            return typeof hasWaterOnCurrentTile !== "function"
+                || !hasWaterOnCurrentTile()
+                || !resources[RESOURCE_IDS.LIMESTONE]
+                || resources[RESOURCE_IDS.LIMESTONE].amount < QUICK_LIME_LIMESTONE_PER_BATCH
+                || player.stamina < QUICK_LIME_STAMINA_PER_BATCH
+                || player.hp < QUICK_LIME_HEALTH_PER_BATCH;
+        },
+        completeMessage: "You have no limestone, water or health left to make quick lime",
+        run: runMakeQuickLimeProduction,
+    },
+    {
+        id: "makegildedcloth",
+        label: "Make gilded cloth",
+        tags: ["Production"],
+        description: "Weave linen cloth with quick lime and golden fittings on a Loom.<br>100 Linen cloth, 1 Quick lime, 10 Golden rivets and 20 Golden chains -> 20 Gilded cloth. Trains Tailoring and Agility. Loom quality increases processing amount and final quality.",
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You start weaving gilded cloth",
+        stopMessage: "You stop weaving gilded cloth",
+        isVisible: function () {
+            return typeof hasLoom === "function"
+                && hasLoom()
+                && getEffectiveLevel("tailoring") >= 1
+                && !!resources[RESOURCE_IDS.LINEN_CLOTH]
+                && resources[RESOURCE_IDS.LINEN_CLOTH].amount >= GILDED_CLOTH_LINEN_PER_BATCH
+                && !!resources[RESOURCE_IDS.QUICK_LIME]
+                && resources[RESOURCE_IDS.QUICK_LIME].amount >= GILDED_CLOTH_QUICK_LIME_PER_BATCH
+                && !!resources[RESOURCE_IDS.GOLD_RIVETS]
+                && resources[RESOURCE_IDS.GOLD_RIVETS].amount >= GILDED_CLOTH_GOLD_RIVETS_PER_BATCH
+                && !!resources[RESOURCE_IDS.GOLD_CHAIN]
+                && resources[RESOURCE_IDS.GOLD_CHAIN].amount >= GILDED_CLOTH_GOLD_CHAIN_PER_BATCH
+                && player.stamina >= GILDED_CLOTH_STAMINA_PER_BATCH;
+        },
+        isComplete: function () {
+            return typeof hasLoom !== "function"
+                || !hasLoom()
+                || !resources[RESOURCE_IDS.LINEN_CLOTH]
+                || resources[RESOURCE_IDS.LINEN_CLOTH].amount < GILDED_CLOTH_LINEN_PER_BATCH
+                || !resources[RESOURCE_IDS.QUICK_LIME]
+                || resources[RESOURCE_IDS.QUICK_LIME].amount < GILDED_CLOTH_QUICK_LIME_PER_BATCH
+                || !resources[RESOURCE_IDS.GOLD_RIVETS]
+                || resources[RESOURCE_IDS.GOLD_RIVETS].amount < GILDED_CLOTH_GOLD_RIVETS_PER_BATCH
+                || !resources[RESOURCE_IDS.GOLD_CHAIN]
+                || resources[RESOURCE_IDS.GOLD_CHAIN].amount < GILDED_CLOTH_GOLD_CHAIN_PER_BATCH;
+        },
+        completeMessage: "You have no materials left to make gilded cloth",
+        run: runMakeGildedClothProduction,
+    },
+    {
         id: "makeshafts",
         label: "Make shafts",
         tags: ["Production"],

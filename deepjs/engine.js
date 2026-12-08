@@ -2465,10 +2465,14 @@ function runBatchProduction(diff, recipe) {
     if (!(effectiveness > 0)) return;
 
     const staminaPerBatch = Math.max(0, Number(recipe.staminaPerBatch) || 0);
+    const healthPerBatch = Math.max(0, Number(recipe.healthPerBatch) || 0);
     const limits = [effectiveness * seconds];
 
     if (staminaPerBatch > 0) {
         limits.push(player.stamina / staminaPerBatch);
+    }
+    if (healthPerBatch > 0) {
+        limits.push(player.hp / healthPerBatch);
     }
 
     inputs.forEach(function (input) {
@@ -2482,6 +2486,10 @@ function runBatchProduction(diff, recipe) {
     if (batches <= 0) {
         if (staminaPerBatch > 0 && player.stamina < staminaPerBatch) {
             logMessage(recipe.tiredMessage || "You are too tired");
+            stopAction();
+        } else if (healthPerBatch > 0 && player.hp < healthPerBatch) {
+            logMessage(recipe.weakMessage || recipe.tiredMessage
+                || "You are too weak");
             stopAction();
         }
         return;
@@ -2511,6 +2519,10 @@ function runBatchProduction(diff, recipe) {
             player.stamina - batches * staminaPerBatch
         ));
         trackHungerSpending("stamina", staminaBefore - player.stamina);
+    }
+
+    if (healthPerBatch > 0) {
+        player.hp = round2(Math.max(0, player.hp - batches * healthPerBatch));
     }
 
     const quality = typeof recipe.getQuality === "function"
@@ -2597,6 +2609,79 @@ const PRODUCTION_RECIPES = Object.freeze({
                 : "You need a completed Loom to make linen cloth";
         },
         tiredMessage: "You are too tired to make linen cloth",
+        precision: 2,
+    }),
+    makequicklime: Object.freeze({
+        actionId: "makequicklime",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.LIMESTONE,
+                amountPerBatch: QUICK_LIME_LIMESTONE_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.QUICK_LIME,
+                amountPerBatch: QUICK_LIME_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: QUICK_LIME_STAMINA_PER_BATCH,
+        healthPerBatch: QUICK_LIME_HEALTH_PER_BATCH,
+        getEffectiveness: getMakeQuickLimeEffectiveness,
+        getQuality: getMakeQuickLimeQuality,
+        experience: Object.freeze([
+            Object.freeze({ key: "alchemy", amountPerBatch: QUICK_LIME_ALCHEMY_EXP }),
+            Object.freeze({ key: "agi", amountPerBatch: QUICK_LIME_AGI_EXP }),
+        ]),
+        validate: function () {
+            return hasWaterOnCurrentTile()
+                ? null
+                : "You need water to make quick lime";
+        },
+        tiredMessage: "You are too tired to make quick lime",
+        weakMessage: "You are too weak to make quick lime",
+        precision: 4,
+        roundConsumed: true,
+    }),
+    makegildedcloth: Object.freeze({
+        actionId: "makegildedcloth",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.LINEN_CLOTH,
+                amountPerBatch: GILDED_CLOTH_LINEN_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: RESOURCE_IDS.QUICK_LIME,
+                amountPerBatch: GILDED_CLOTH_QUICK_LIME_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: RESOURCE_IDS.GOLD_RIVETS,
+                amountPerBatch: GILDED_CLOTH_GOLD_RIVETS_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: RESOURCE_IDS.GOLD_CHAIN,
+                amountPerBatch: GILDED_CLOTH_GOLD_CHAIN_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.GILDED_CLOTH,
+                amountPerBatch: GILDED_CLOTH_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: GILDED_CLOTH_STAMINA_PER_BATCH,
+        getEffectiveness: getMakeLinenClothEffectiveness,
+        getQuality: getMakeGildedClothQuality,
+        experience: Object.freeze([
+            Object.freeze({ key: "tailoring", amountPerBatch: GILDED_CLOTH_TAILORING_EXP }),
+            Object.freeze({ key: "agi", amountPerBatch: GILDED_CLOTH_AGI_EXP }),
+        ]),
+        validate: function () {
+            return typeof hasLoom === "function" && hasLoom()
+                ? null
+                : "You need a completed Loom to make gilded cloth";
+        },
+        tiredMessage: "You are too tired to make gilded cloth",
         precision: 2,
     }),
     makeshafts: Object.freeze({
@@ -2819,6 +2904,34 @@ function getMakeLinenClothQuality() {
 
 function runMakeLinenClothProduction(diff) {
     runProductionRecipe(diff, "makelinencloth");
+}
+
+function getMakeQuickLimeEffectiveness() {
+    return getCraftingEffectiveness("agi", "alchemy");
+}
+
+function getMakeQuickLimeQuality() {
+    return getProductionQuality(["alchemy"], [RESOURCE_IDS.LIMESTONE]);
+}
+
+function runMakeQuickLimeProduction(diff) {
+    runProductionRecipe(diff, "makequicklime");
+}
+
+function getMakeGildedClothQuality() {
+    const loomQuality = typeof getLoomQuality === "function"
+        ? Math.max(0, Number(getLoomQuality()) || 0)
+        : 0;
+    return getProductionQuality(["tailoring"], [
+        RESOURCE_IDS.LINEN_CLOTH,
+        RESOURCE_IDS.QUICK_LIME,
+        RESOURCE_IDS.GOLD_RIVETS,
+        RESOURCE_IDS.GOLD_CHAIN,
+    ]) + 0.1 * loomQuality;
+}
+
+function runMakeGildedClothProduction(diff) {
+    runProductionRecipe(diff, "makegildedcloth");
 }
 
 // "Make shafts": each effectiveness unit turns 1 stick into 1 shaft.
