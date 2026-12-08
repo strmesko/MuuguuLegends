@@ -3511,6 +3511,28 @@ function sampleBinomialCount(trials, chance) {
     );
 }
 
+// Splits a whole batch between equally likely buckets without looping once per
+// unit. Sequential binomial sampling matches picking a random bucket for every
+// unit; sampleBinomialCount switches to expected counts for huge batches, so a
+// big mining multiplier cannot turn this into an unbounded loop.
+function sampleBatchedSplit(total, bucketCount) {
+    const buckets = Math.max(0, Math.floor(Number(bucketCount) || 0));
+    const counts = [];
+    if (buckets <= 0) return counts;
+
+    let remaining = Math.max(0, Math.floor(Number(total) || 0));
+    for (let index = 0; index < buckets; index++) {
+        if (index === buckets - 1) {
+            counts.push(remaining);
+            break;
+        }
+        const share = sampleBinomialCount(remaining, 1 / (buckets - index));
+        counts.push(share);
+        remaining -= share;
+    }
+    return counts;
+}
+
 function resolveHybridResourceRolls(attempts, entries) {
     const count = Math.max(0, Math.floor(Number(attempts) || 0));
     if (count <= 0 || !Array.isArray(entries) || !entries.length) return;
@@ -5181,13 +5203,18 @@ function addMiningRockOrSpecial(amount, quality, foundTotals) {
         : 0;
     rocks += wholeUnits - specialCount;
 
-    for (let unit = 0; unit < specialCount; unit++) {
-        const special = specialStones[
-            Math.floor(Math.random() * specialStones.length)
-        ];
-        addResource(special.resourceId, 1, quality);
-        foundTotals[special.resourceId] =
-            (foundTotals[special.resourceId] || 0) + 1;
+    // Split the special replacement batch between stone types in one pass.
+    // The old per-rock loop was O(amount), so a large Mine entrance multiplier
+    // could freeze the game while distributing millions of rocks.
+    if (specialCount > 0) {
+        const split = sampleBatchedSplit(specialCount, specialStones.length);
+        specialStones.forEach(function (special, index) {
+            const count = split[index] || 0;
+            if (count <= 0) return;
+            addResource(special.resourceId, count, quality);
+            foundTotals[special.resourceId] =
+                (foundTotals[special.resourceId] || 0) + count;
+        });
     }
 
     const roundedRocks = round2(rocks);
