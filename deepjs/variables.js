@@ -241,6 +241,78 @@ const BUILDINGS_TECHNOLOGY = new Technology(
     }
 );
 
+// Quartermister smithing targets. Heat Units and bars unlock first, then every
+// Copper part, then the same part order for the remaining metals.
+const QUARTERMISTER_SMITHING_TARGETS = (function () {
+    const targets = [];
+
+    function addTarget(id, name, resourceId, actionId, actionLabel) {
+        targets.push({
+            id: id,
+            name: name,
+            resourceId: resourceId,
+            actionId: actionId,
+            actionLabel: actionLabel,
+        });
+    }
+
+    function addPartTarget(metal, part) {
+        addTarget(
+            metal.name + part.actionName.replace(/\s+/g, ""),
+            metal.name + " " + part.outputName,
+            metal.ids[part.partIndex],
+            "make" + metal.name.toLowerCase() + part.key,
+            "Make " + metal.name + " " + part.actionName
+        );
+    }
+
+    addTarget("HeatUnits", "Heat Units", RESOURCE_IDS.HEAT_UNITS,
+        "makeheatunits", "Make Heat Units");
+
+    // Bronze and Steel bars have no smelting actions yet, so their targets and
+    // part targets stay unavailable until those actions are added.
+    SMITHING_METALS.forEach(function (metal) {
+        addTarget(
+            metal.name + "Bar",
+            metal.name + " Bar",
+            metal.barId,
+            "smelt" + metal.name.toLowerCase(),
+            "Smelt " + metal.name
+        );
+    });
+
+    const copper = SMITHING_METALS.filter(function (metal) {
+        return metal.name === "Copper";
+    })[0];
+    if (copper) {
+        SMITHING_PART_RECIPES.forEach(function (part) {
+            addPartTarget(copper, part);
+        });
+    }
+
+    SMITHING_METALS.forEach(function (metal) {
+        if (metal.name === "Copper") return;
+        SMITHING_PART_RECIPES.forEach(function (part) {
+            addPartTarget(metal, part);
+        });
+    });
+
+    return targets;
+})();
+
+const QUARTERMISTER_LEVEL_DESCRIPTIONS = [
+    "Unlocks Manage Resources in Habits. Sticks target uses Forage.",
+    "Adds Leaves target. Uses Forage.",
+    "Adds Stones target. Uses Mining.",
+    "Adds Fibers target. Uses Make fibers.",
+    "Adds Shafts target. Uses Make shafts.",
+    "Adds Handles target. Uses Make handles.",
+    "Adds Planks target. Uses Make planks.",
+    "Adds Wooden beams target. Uses Make wooden beams.",
+].concat(QUARTERMISTER_SMITHING_TARGETS.map(function (target) {
+    return "Adds " + target.name + " target. Uses " + target.actionLabel + ".";
+}));
+
 const QUARTERMISTER_TECHNOLOGY = new Technology(
     "Quartermister",
     "Automate gathering and processing of basic resources. Each level adds a new resource target in Habits.<br>Requires: Harvest the yummies level 1, Autism level 15 (+5 per level)",
@@ -251,17 +323,8 @@ const QUARTERMISTER_TECHNOLOGY = new Technology(
             && player.autism.lvl >= 15 + 5 * technology.level;
     },
     null,
-    8,
-    [
-        "Unlocks Manage Resources in Habits. Sticks target uses Forage.",
-        "Adds Leaves target. Uses Forage.",
-        "Adds Stones target. Uses Mining.",
-        "Adds Fibers target. Uses Make fibers.",
-        "Adds Shafts target. Uses Make shafts.",
-        "Adds Handles target. Uses Make handles.",
-        "Adds Planks target. Uses Make planks.",
-        "Adds Wooden beams target. Uses Make wooden beams.",
-    ],
+    8 + QUARTERMISTER_SMITHING_TARGETS.length,
+    QUARTERMISTER_LEVEL_DESCRIPTIONS,
     function () {
         if (typeof updateHabitVisibility === "function") updateHabitVisibility();
         if (typeof updateHabitSettings === "function") updateHabitSettings();
@@ -1017,6 +1080,23 @@ var HABIT_CATEGORIES = [
                 resourceId: RESOURCE_IDS.WOODEN_BEAMS,
                 actionId: "makewoodenbeams",
             },
+            ...QUARTERMISTER_SMITHING_TARGETS.map(function (target, index) {
+                const level = 9 + index;
+                return {
+                    id: "manage" + target.id,
+                    name: target.name + ":",
+                    description: "Quartermister level " + level
+                        + ": use " + target.actionLabel
+                        + " automatically while " + target.name
+                        + " is at or below this value.",
+                    requiredTechnology: "quartermister",
+                    requiredLevel: level,
+                    control: "number",
+                    focusCost: 1,
+                    resourceId: target.resourceId,
+                    actionId: target.actionId,
+                };
+            }),
         ],
     },
     {

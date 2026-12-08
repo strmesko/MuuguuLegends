@@ -1600,6 +1600,31 @@ const ACTIONS = [
         run: runMakeMortarProduction,
     },
     {
+        id: "makeheatunits",
+        label: "Make Heat Units",
+        tags: ["Production"],
+        description: function () {
+            const fuelOrder = typeof BURN_ACTION_DEFS !== "undefined"
+                ? BURN_ACTION_DEFS.map(function (fuel) {
+                    return fuel.name;
+                }).join(" -> ")
+                : "";
+            return "Burn available fuel automatically to make Heat Units and Ash."
+                + "<br>Fuel order: " + fuelOrder + "."
+                + "<br>Requires a completed Smelter on the current tile."
+                + "<br>Multiplier: WorkPower(STR, Smithing) x Smelt power = "
+                + formatBurnAmount(getBurnMultiplier()) + ".";
+        },
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You start making heat units",
+        stopMessage: "You stop making heat units",
+        isVisible: canMakeHeatUnits,
+        isComplete: isHeatProductionComplete,
+        completeMessage: "You have no fuel or Smelt power left to make Heat Units",
+        run: runHeatProduction,
+    },
+    {
         id: "smeltcopper",
         label: "Smelt Copper",
         tags: ["Production"],

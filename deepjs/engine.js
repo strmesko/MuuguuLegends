@@ -3296,20 +3296,24 @@ function canBurnFuel(fuel) {
         && stack.amount >= getBurnScaledAmount(fuel.baseAmount);
 }
 
-function performBurnFuel(fuel) {
+function performBurnFuel(fuel, options) {
+    const opts = options || {};
+    const silent = !!opts.silent;
     if (!fuel) return false;
 
     const multiplier = getBurnMultiplier();
     if (multiplier <= 0) {
-        logMessage("You need Smelt power to burn fuel");
+        if (!silent) logMessage("You need Smelt power to burn fuel");
         return false;
     }
 
     const stack = resources[fuel.resourceId];
     const required = getBurnScaledAmount(fuel.baseAmount);
     if (!stack || stack.amount < required) {
-        const definition = RESOURCE_DEFS[fuel.resourceId];
-        logMessage("Not enough " + (definition ? definition.name : "fuel") + " to burn");
+        if (!silent) {
+            const definition = RESOURCE_DEFS[fuel.resourceId];
+            logMessage("Not enough " + (definition ? definition.name : "fuel") + " to burn");
+        }
         return false;
     }
 
@@ -3327,13 +3331,101 @@ function performBurnFuel(fuel) {
     addResource(RESOURCE_IDS.HEAT_UNITS, producedHeat, quality);
     addResource(RESOURCE_IDS.ASH, producedAsh, quality);
 
-    const definition = RESOURCE_DEFS[fuel.resourceId];
-    logMessage("Burned " + required + " " + (definition ? definition.name : "fuel")
-        + " for " + producedHeat + " Heat Units and " + producedAsh + " Ash.");
+    if (!silent) {
+        const definition = RESOURCE_DEFS[fuel.resourceId];
+        logMessage("Burned " + required + " " + (definition ? definition.name : "fuel")
+            + " for " + producedHeat + " Heat Units and " + producedAsh + " Ash.");
+    }
+    if (typeof opts.onBurned === "function") {
+        opts.onBurned(producedHeat, producedAsh, fuel);
+    }
 
+    if (!silent) {
+        if (typeof renderResources === "function") renderResources();
+        if (typeof refreshActionButtons === "function") refreshActionButtons(true);
+    }
+    return true;
+}
+
+// Timed Heat Units production reuses the instant burn actions. It burns the
+// first available fuel in BURN_ACTION_DEFS order, suppresses per-burn logs and
+// refreshes the UI once per production call.
+const HEAT_PRODUCTION_SECONDS_PER_BURN = 1;
+const HEAT_PRODUCTION_MAX_BURNS_PER_LOOP = 300;
+var heatProductionProgress = 0;
+
+function getFirstBurnableFuel() {
+    if (typeof BURN_ACTION_DEFS === "undefined") return null;
+    for (let index = 0; index < BURN_ACTION_DEFS.length; index++) {
+        if (canBurnFuel(BURN_ACTION_DEFS[index])) {
+            return BURN_ACTION_DEFS[index];
+        }
+    }
+    return null;
+}
+
+function canMakeHeatUnits() {
+    return getBurnSmeltPower() > 0 && !!getFirstBurnableFuel();
+}
+
+function isHeatProductionComplete() {
+    return !canMakeHeatUnits();
+}
+
+function runHeatProduction(diff) {
+    if (actionStates.makeheatunits !== Activity.Active) {
+        heatProductionProgress = 0;
+        return;
+    }
+
+    if (!canMakeHeatUnits()) {
+        heatProductionProgress = 0;
+        if (typeof getAction === "function" && typeof stopTimedAction === "function") {
+            const action = getAction("makeheatunits");
+            if (action) stopTimedAction(action);
+        }
+        return;
+    }
+
+    const seconds = capGatheringSeconds(diff);
+    if (seconds <= 0) return;
+
+    heatProductionProgress += seconds;
+    let burns = 0;
+    let totalHeat = 0;
+    let totalAsh = 0;
+
+    while (heatProductionProgress >= HEAT_PRODUCTION_SECONDS_PER_BURN
+        && burns < HEAT_PRODUCTION_MAX_BURNS_PER_LOOP) {
+        const fuel = getFirstBurnableFuel();
+        if (!fuel) {
+            heatProductionProgress = 0;
+            break;
+        }
+
+        let burnedHeat = 0;
+        let burnedAsh = 0;
+        const burned = performBurnFuel(fuel, {
+            silent: true,
+            onBurned: function (heat, ash) {
+                burnedHeat = heat;
+                burnedAsh = ash;
+            },
+        });
+        if (!burned) break;
+
+        heatProductionProgress -= HEAT_PRODUCTION_SECONDS_PER_BURN;
+        burns += 1;
+        totalHeat += burnedHeat;
+        totalAsh += burnedAsh;
+    }
+
+    if (burns <= 0) return;
+
+    logMessage("Burned fuel for " + round2(totalHeat) + " Heat Units and "
+        + round2(totalAsh) + " Ash.");
     if (typeof renderResources === "function") renderResources();
     if (typeof refreshActionButtons === "function") refreshActionButtons(true);
-    return true;
 }
 
 const FORAGE_ROLLS = [
