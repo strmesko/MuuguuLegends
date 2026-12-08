@@ -756,6 +756,7 @@ const RESOURCE_DEFS = {
 const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Iron",
+        barId: RESOURCE_IDS.IRON_BAR,
         ids: Object.freeze([
             RESOURCE_IDS.IRON_NAILS,
             RESOURCE_IDS.IRON_RIVETS,
@@ -766,6 +767,7 @@ const SMITHING_METALS = Object.freeze([
     }),
     Object.freeze({
         name: "Copper",
+        barId: RESOURCE_IDS.COPPER_BAR,
         ids: Object.freeze([
             RESOURCE_IDS.COPPER_NAILS,
             RESOURCE_IDS.COPPER_RIVETS,
@@ -776,6 +778,7 @@ const SMITHING_METALS = Object.freeze([
     }),
     Object.freeze({
         name: "Tin",
+        barId: RESOURCE_IDS.TIN_BAR,
         ids: Object.freeze([
             RESOURCE_IDS.TIN_NAILS,
             RESOURCE_IDS.TIN_RIVETS,
@@ -786,6 +789,7 @@ const SMITHING_METALS = Object.freeze([
     }),
     Object.freeze({
         name: "Bronze",
+        barId: RESOURCE_IDS.BRONZE_BAR,
         ids: Object.freeze([
             RESOURCE_IDS.BRONZE_NAILS,
             RESOURCE_IDS.BRONZE_RIVETS,
@@ -796,6 +800,7 @@ const SMITHING_METALS = Object.freeze([
     }),
     Object.freeze({
         name: "Steel",
+        barId: RESOURCE_IDS.STEEL_BAR,
         ids: Object.freeze([
             RESOURCE_IDS.STEEL_NAILS,
             RESOURCE_IDS.STEEL_RIVETS,
@@ -806,6 +811,7 @@ const SMITHING_METALS = Object.freeze([
     }),
     Object.freeze({
         name: "Gold",
+        barId: RESOURCE_IDS.GOLD_BAR,
         ids: Object.freeze([
             RESOURCE_IDS.GOLD_NAILS,
             RESOURCE_IDS.GOLD_RIVETS,
@@ -822,6 +828,62 @@ const SMITHING_PARTS = Object.freeze([
     Object.freeze({ name: "Tubes", weight: 0.5, unitType: "kg", suffix: "for pipes, frames and mechanisms." }),
     Object.freeze({ name: "Sheet Plates", weight: 1, unitType: "kg", suffix: "for panels, armor and machine parts." }),
     Object.freeze({ name: "Chain", weight: 0.5, unitType: "kg", suffix: "for pulling, lifting and securing heavy loads." }),
+]);
+
+// Per-metal part recipes. `partIndex` matches SMITHING_PARTS / metal.ids order.
+// All parts use the same Smithing production formula as bar smelting; only the
+// metal and Heat Unit costs and the output batch differ.
+const SMITHING_PART_RECIPES = Object.freeze([
+    Object.freeze({
+        key: "nails",
+        actionName: "Nails",
+        outputName: "Nails",
+        outputSingular: "Nail",
+        partIndex: 0,
+        metalPerBatch: 1,
+        heatPerBatch: 2,
+        outputPerBatch: 10,
+    }),
+    Object.freeze({
+        key: "rivets",
+        actionName: "Rivets",
+        outputName: "Rivets",
+        outputSingular: "Rivet",
+        partIndex: 1,
+        metalPerBatch: 1,
+        heatPerBatch: 2,
+        outputPerBatch: 3,
+    }),
+    Object.freeze({
+        key: "tubes",
+        actionName: "Tubes",
+        outputName: "Tubes",
+        outputSingular: "Tube",
+        partIndex: 2,
+        metalPerBatch: 2,
+        heatPerBatch: 4,
+        outputPerBatch: 1,
+    }),
+    Object.freeze({
+        key: "plates",
+        actionName: "Plates",
+        outputName: "Sheet Plates",
+        outputSingular: "Sheet Plate",
+        partIndex: 3,
+        metalPerBatch: 4,
+        heatPerBatch: 8,
+        outputPerBatch: 1,
+    }),
+    Object.freeze({
+        key: "chain",
+        actionName: "Chain",
+        outputName: "Chain",
+        outputSingular: "Chain",
+        partIndex: 4,
+        metalPerBatch: 3,
+        heatPerBatch: 3,
+        outputPerBatch: 1,
+    }),
 ]);
 
 const SMITHING_RESOURCE_IDS = [

@@ -582,6 +582,79 @@ function createBurnAction(fuel) {
     };
 }
 
+// Metal parts use the same timed Production flow as bar smelting. One action is
+// generated for every metal/part pair so each metal keeps its own inputs,
+// outputs and action state.
+function createSmithingPartAction(metal, part) {
+    const metalName = metal.name;
+    const metalLower = metalName.toLowerCase();
+    const actionId = "make" + metalLower + part.key;
+    const outputId = metal.ids[part.partIndex];
+    const batchSuffix = part.outputPerBatch > 1
+        ? " x" + part.outputPerBatch
+        : "";
+
+    return {
+        id: actionId,
+        label: "Make " + metalName + " " + part.actionName + batchSuffix,
+        tags: ["Production"],
+        description: function () {
+            const barWord = part.metalPerBatch === 1 ? "Bar" : "Bars";
+            const outputWord = part.outputPerBatch === 1
+                ? part.outputSingular
+                : part.outputName;
+            return "Make " + metalName + " " + part.outputName
+                + " from " + metalName + " bars."
+                + " Requires a Smelter on the current tile."
+                + "<br>Each batch consumes " + part.metalPerBatch + " "
+                + metalName + " " + barWord + " and " + part.heatPerBatch
+                + " Heat Units and produces " + part.outputPerBatch + " "
+                + metalName + " " + outputWord + "."
+                + "<br>Trains Smithing and Vitality; Smelt power increases processing speed.";
+        },
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You start making " + metalLower + " "
+            + part.actionName.toLowerCase(),
+        stopMessage: "You stop making " + metalLower + " "
+            + part.actionName.toLowerCase(),
+        isVisible: function () {
+            return canMakeSmithingPart(
+                metal.barId,
+                part.metalPerBatch,
+                part.heatPerBatch
+            );
+        },
+        isComplete: function () {
+            return isSmithingPartComplete(
+                metal.barId,
+                part.metalPerBatch,
+                part.heatPerBatch
+            );
+        },
+        completeMessage: "You have no " + metalLower + " bars or heat left to make "
+            + part.actionName.toLowerCase(),
+        run: function (diff) {
+            runSmithingPartProduction(
+                diff,
+                actionId,
+                metal.barId,
+                outputId,
+                part.metalPerBatch,
+                part.heatPerBatch,
+                part.outputPerBatch
+            );
+        },
+    };
+}
+
+const SMITHING_PART_ACTIONS = [];
+SMITHING_METALS.forEach(function (metal) {
+    SMITHING_PART_RECIPES.forEach(function (part) {
+        SMITHING_PART_ACTIONS.push(createSmithingPartAction(metal, part));
+    });
+});
+
 const ACTIONS = [
     {
         id: "focus",
@@ -1606,6 +1679,7 @@ const ACTIONS = [
             runSmeltProduction(diff, "smeltgold", RESOURCE_IDS.GOLD_ORE, RESOURCE_IDS.GOLD_BAR, SMELT_GOLD_POWER);
         },
     },
+    ...SMITHING_PART_ACTIONS,
     ...BURN_ACTION_DEFS.map(createBurnAction),
     {
         id: "research",

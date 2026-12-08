@@ -3197,6 +3197,72 @@ function runSmeltProduction(diff, actionId, oreId, barId, requiredPower) {
     });
 }
 
+// Metal part actions share the smelting production formula: Vitality,
+// Smithing and Smelt power drive the work, and each batch consumes metal bars
+// plus Heat Units. Only the per-part input/output amounts differ.
+function canMakeSmithingPart(barId, metalPerBatch, heatPerBatch) {
+    if (typeof getCharacterHousePower !== "function") return false;
+    if (getCharacterHousePower("smelt") < 1) return false;
+    if (getEffectiveLevel("smithing") < 1) return false;
+
+    const barStack = resources[barId];
+    const heatStack = resources[RESOURCE_IDS.HEAT_UNITS];
+    return !!barStack
+        && barStack.amount >= metalPerBatch
+        && !!heatStack
+        && heatStack.amount >= heatPerBatch
+        && player.stamina >= SMELT_STAMINA_PER_BATCH;
+}
+
+function isSmithingPartComplete(barId, metalPerBatch, heatPerBatch) {
+    if (typeof getCharacterHousePower !== "function") return true;
+    if (getCharacterHousePower("smelt") < 1) return true;
+
+    const barStack = resources[barId];
+    const heatStack = resources[RESOURCE_IDS.HEAT_UNITS];
+    return !barStack
+        || barStack.amount < metalPerBatch
+        || !heatStack
+        || heatStack.amount < heatPerBatch;
+}
+
+function getSmithingPartQuality(barId) {
+    return getProductionQuality(["smithing"], [barId]);
+}
+
+function runSmithingPartProduction(diff, actionId, barId, outputId,
+    metalPerBatch, heatPerBatch, outputPerBatch) {
+    runBatchProduction(diff, {
+        actionId: actionId,
+        inputs: [
+            { resourceId: barId, amountPerBatch: metalPerBatch },
+            { resourceId: RESOURCE_IDS.HEAT_UNITS, amountPerBatch: heatPerBatch },
+        ],
+        outputs: [
+            { resourceId: outputId, amountPerBatch: outputPerBatch },
+        ],
+        staminaPerBatch: SMELT_STAMINA_PER_BATCH,
+        getEffectiveness: getSmithingEffectiveness,
+        getQuality: function () {
+            return getSmithingPartQuality(barId);
+        },
+        experience: [
+            { key: "smithing", amountPerBatch: SMELT_SMITHING_EXP },
+            { key: "vit", amountPerBatch: SMELT_VIT_EXP },
+        ],
+        validateAfterInputs: function () {
+            if (typeof getCharacterHousePower !== "function"
+                || getCharacterHousePower("smelt") < 1) {
+                return "You need Smelt power to work metal";
+            }
+            return null;
+        },
+        tiredMessage: "You are too tired to work metal",
+        precision: 4,
+        roundConsumed: true,
+    });
+}
+
 // Burning fuel is an instant Production action. WorkPower(STR, Smithing)
 // scales the fuel cost, the Heat Units produced and the Ash produced. Smelt
 // power multiplies that amount again.
