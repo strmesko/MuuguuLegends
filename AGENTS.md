@@ -46,6 +46,7 @@
 │  ├─ buttonactions.js        static button wiring
 │  ├─ build.js                buildings, quality, improvement, farm/tree buildings
 │  ├─ save.js                 saves, restore lists, migrations
+│  ├─ savecodec.js            LZString save envelope and compact discovery codec
 │  ├─ craft.js                recipes, cooking, Jewelry, gem bonuses, craft UI
 │  ├─ cheat.js                debug-gated cheat menu
 │  ├─ tips.js                 bottom tip ticker
@@ -170,3 +171,14 @@ New JS files must be added to `index.html` at the correct point; there are no im
 - Save keys are versioned and old saves must keep loading; add restore fallbacks when adding persisted state.
 - Verify UI states in the browser: idle, disabled, active/researching, completed, missing resources, overflowed tab bars and old-save restore.
 - Do not edit `retardship-backup/` or historical `SESSION_CONTEXT_*.md` files unless explicitly asked.
+
+## Recent systems
+
+- `deepjs/savecodec.js` compresses saves with LZString; `save.js` stores a JSON envelope and compact `discoveredTiles` row ranges.
+- Hacking: combat skill; critical hits ignore armour; minimum armour-ignoring damage `HackingLvl^1.1`; XP from damage and armour-ignoring damage.
+- Athletics: +1% SP regeneration per level; XP from restored SP.
+- Auto-cook batches dishes through `performCraftBatch`; full-batch ingredient checks, previous-dish exclusion and shared quality/properties.
+- Map view caches discovery by current tile/sight range and unloads offscreen chunk layers.
+- Force sleep magic action: 100 mana, fills Sleepyness, unlocks above DreamMastery 100.
+- Mining gem chance growth is cube-rooted above Mining 30.
+- Digestomancy increases MaxHunger by 1% per level.

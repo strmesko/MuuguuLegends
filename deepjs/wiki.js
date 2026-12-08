@@ -350,8 +350,18 @@
             + formulaLink("formula-hunger", "hunger gain and regeneration");
     });
 
+    addSimplePage("basics-autocook", "basics", "Auto-cook and auto-eat", function () {
+        return "<h1>Auto-cook and auto-eat</h1>"
+            + "<p>DietBasics unlocks automatic eating. Auto-eat prefers ready meals from the inventory, then raw edible resources. Auto-cook starts at DietBasics 4.</p>"
+            + "<p>Auto-cook keeps dish randomness, but excludes recipes whose ingredients cannot cover the whole batch. Intermediate ingredients are pre-crafted as a batch. A batch is created with one <code>performCraftBatch</code> call: one stack, one quality and one property set.</p>"
+            + "<p>The next dish is different from the previous one when alternatives exist. Recipes with selected item or sauce choices may fall back to individual crafts.</p>"
+            + "<p>MaxHunger grows with Vitality, Soul, the <code>maxHunger</code> item property and Digestomancy (+1% per level). The auto-eat floor is 10% of MaxHunger.</p>";
+    });
+
     addSimplePage("basics-save", "basics", "Saving and loading", function () {
         return "<h1>Saving and loading</h1>"
+            + "<p>Saves are compressed with LZString and stored as a JSON envelope containing format, version, codec, base64 data and metadata (name, level, savedAt).</p>"
+            + "<p>Map discovery is stored compactly as row ranges in <code>discoveredTiles</code>; detailed <code>tileStates</code> are kept only for tiles with exploration or search progress. Older uncompressed saves still load.</p>"
             + "<p>The game stores one automatic save under <code>data</code> and three manual slots under <code>data_slot_1</code>, <code>data_slot_2</code> and <code>data_slot_3</code> in browser localStorage.</p>"
             + "<p>Manual slots are managed in Options. Loading an older save runs the migration code in <code>deepjs/save.js</code>: missing skills, items, buildings and NPC fields are filled with safe defaults.</p>"
             + "<p>Do not clear localStorage while testing if you want to keep a run.</p>";
@@ -362,6 +372,12 @@
             + "<p>Each timed action occupies one action point. Starting an action reduces free action points; stopping or completing it returns the point. Instant actions do not occupy a point.</p>"
             + "<p>Combat and NPC conversations pause active timed actions and block new ones until they end. Lazy basics can automatically restart previous actions after combat.</p>"
             + "<p>Some actions have stamina costs per second. If stamina runs out, the action cannot continue efficiently.</p>";
+    });
+
+    addSimplePage("basics-smuggling", "basics", "Smuggling between worlds", function () {
+        return "<h1>Smuggling between worlds</h1>"
+            + "<p>When a run ends in Limbo, Ascension can carry a limited number of items into the next world. Ethernal Smuggling sets the limit.</p>"
+            + "<p>The picker includes equipped items and inventory items. Chosen items are stored in <code>muuguu_smuggled_item</code>; on the next run they are worn if a suitable slot is free, otherwise placed in the inventory.</p>";
     });
 
     // --- Character ----------------------------------------------------------
@@ -556,8 +572,16 @@
             + "<p>Combat is turn-free: both sides accumulate attack timers and strike when ready. Attack, defence, hit chance, critical chance and flee come from stats, skills and equipment.</p>"
             + "<p>Mob level depends on distance from the start tile and the current game year. Higher levels multiply mob stats. Combat pauses timed actions; after victory or defeat, previous actions may resume.</p>"
             + "<p>Spirit speak spends mana to heal. Weapon skills gain experience when their weapon type is used, and rare mobs can drop resources, spirit resources and loot.</p>"
+            + "<p>Critical hits ignore armour. Hacking adds a minimum armour-ignoring damage floor and trains from damage dealt; combat skill experience scales with mob level / player level.</p>"
             + formulaLink("formula-combat", "combat attack, defence and hit chance")
             + formulaLink("formula-mob-level", "mob level by distance and year");
+    });
+
+    addSimplePage("character-hacking", "character", "Hacking and armour", function () {
+        return "<h1>Hacking and armour</h1>"
+            + "<p>Hacking trains from damage dealt: 5 experience per point of damage, plus experience equal to <code>armour-ignoring damage^1.1</code>.</p>"
+            + "<p>Every hit deals at least <code>Hacking level^1.1</code> armour-ignoring damage. Critical hits ignore armour completely.</p>"
+            + "<p>Combat skill experience is multiplied by <code>mob level / player level</code> while combat is active. This affects tactics, anatomy, dodging, bullseye, weapon skills, dodge dancing and Hacking, but not direct stat experience.</p>";
     });
 
     // --- Actions ------------------------------------------------------------
@@ -1064,6 +1088,19 @@
                 ["Travelling", typeof isTraveling === "function" && isTraveling() ? "Yes" : "No"],
             ])
             + formulaLink("formula-travel", "travel time and passability");
+    });
+
+    addSimplePage("world-map", "world", "Map, sight and discovered tiles", function () {
+        return "<h1>Map, sight and discovered tiles</h1>"
+            + "<p>Sight radius is <code>floor(sqrt(perception * exploration) / 10)</code> tiles. The starting area is revealed with radius 10.</p>"
+            + "<p>Discovery is circular (<code>dx&sup2; + dy&sup2; &le; radius&sup2;</code>) and permanent. The map draws only chunks intersecting the viewport; offscreen chunk canvases are unloaded, and the cache is keyed by the current tile and sight range.</p>"
+            + "<p>Discovered coordinates are saved compactly as row ranges. Detailed tile states are stored only for tiles with exploration or search progress.</p>";
+    });
+
+    addSimplePage("world-mining", "world", "Mining and gemstones", function () {
+        return "<h1>Mining and gemstones</h1>"
+            + "<p>Above Mining level 30, each second of mining can find one random raw gemstone. The bonus is cube-rooted: <code>bonus = cbrt(Mining - 30 + Luck / 5)</code>; chance = <code>(1 + bonus) / (100 + bonus)</code>.</p>"
+            + "<p>Below Mining 30 the chance is zero. Gemstone finds are rolled per second and affected by mining speed and yield.</p>";
     });
 
     addSimplePage("world-weather", "world", "Weather and climate", function () {
@@ -1587,11 +1624,13 @@
     addFormulaPage(
         "formula-mining-gem",
         "Mining gemstone chance",
-        "Above Mining level 30, each second of mining can uncover one random gemstone. The chance uses the same Mining and Luck values as the live game.",
+        "The first gemstone type is found at Mining level 50; every 5 further Mining levels unlock one more type (most common rarities first). Each unlocked type rolls its own 0.01% chance per second and only buildings can raise it.",
         [
-            ["Gemstone chance per second", typeof getMiningGemChance !== "undefined" ? getMiningGemChance : null,
+            ["Unlocked gemstone types", typeof getUnlockedMiningGemCount !== "undefined" ? getUnlockedMiningGemCount : null,
+                function () { return String(getUnlockedMiningGemCount()); }],
+            ["Gemstone chance per second (per type)", typeof getMiningGemChance !== "undefined" ? getMiningGemChance : null,
                 function () { return round2(getMiningGemChance() * 100) + "%"; }],
-            ["Roll one gemstone drop", typeof rollMiningGem !== "undefined" ? rollMiningGem : null],
+            ["Roll gemstone drops", typeof rollMiningGem !== "undefined" ? rollMiningGem : null],
             ["Random gemstone resource", typeof getRandomMiningGemResourceId !== "undefined" ? getRandomMiningGemResourceId : null],
         ]
     );
