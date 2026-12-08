@@ -2518,6 +2518,17 @@ class Character {
 // or a whole offline catch-up) produces one message instead of one per level.
 var levelUpLogBatch = null;
 var levelUpLogDepth = 0;
+var levelUpLogOwner = null;
+
+function addNpcSkillExperience(npc, skill, amount) {
+    if (!npc || !skill || typeof skill.addexp !== "function") return;
+    levelUpLogOwner = npc;
+    try {
+        skill.addexp(amount);
+    } finally {
+        levelUpLogOwner = null;
+    }
+}
 
 function beginLevelUpLogBatch() {
     levelUpLogDepth += 1;
@@ -2544,18 +2555,34 @@ function recordCharacterLevelUp(fromLevel, toLevel) {
 }
 
 function recordEntryLevelUp(name, fromLevel, toLevel) {
+    const label = String(name);
+    const owner = levelUpLogOwner;
     if (!levelUpLogBatch) {
-        logMessage("Your " + name + " are now level " + toLevel);
+        if (owner) {
+            logMessage(
+                (owner.name || "NPC") + " ("
+                + (Number(owner.x) || 0) + ","
+                + (Number(owner.y) || 0) + "): "
+                + label + " is now level " + toLevel
+            );
+        } else {
+            logMessage("Your " + label + " are now level " + toLevel);
+        }
         return;
     }
-    const label = String(name);
+
     const existing = levelUpLogBatch.entries.filter(function (entry) {
-        return entry.name === label;
+        return entry.name === label && entry.owner === owner;
     })[0];
     if (existing) {
         existing.to = toLevel;
     } else {
-        levelUpLogBatch.entries.push({ name: label, from: fromLevel, to: toLevel });
+        levelUpLogBatch.entries.push({
+            name: label,
+            from: fromLevel,
+            to: toLevel,
+            owner: owner,
+        });
     }
 }
 
@@ -2564,25 +2591,64 @@ function flushLevelUpLogBatch() {
     levelUpLogBatch = null;
     if (!batch) return;
 
+    const entries = batch.entries || [];
+    const ownerEntry = entries.filter(function (entry) {
+        return !!entry.owner;
+    })[0];
+
+    if (ownerEntry) {
+        const owner = ownerEntry.owner;
+        const prefix = (owner.name || "NPC") + " ("
+            + (Number(owner.x) || 0) + ","
+            + (Number(owner.y) || 0) + "): ";
+        const ownerEntries = entries.filter(function (entry) {
+            return entry.owner === owner;
+        });
+        const otherEntries = entries.filter(function (entry) {
+            return entry.owner !== owner;
+        });
+
+        if (batch.character) {
+            logMessage("Your character are now level " + batch.character.to);
+        }
+
+        const logEntries = function (list, textPrefix) {
+            if (!list.length) return;
+            const parts = list.map(function (entry) {
+                return entry.name + " " + entry.from + " -> " + entry.to;
+            });
+            if (list.length === 1 && list[0].to - list[0].from <= 1) {
+                logMessage(textPrefix + list[0].name
+                    + " is now level " + list[0].to);
+            } else {
+                logMessage(textPrefix + "Level up: " + parts.join(", "));
+            }
+        };
+
+        logEntries(ownerEntries, prefix);
+        logEntries(otherEntries, "");
+        return;
+    }
+
     const parts = [];
     let levelCount = 0;
     if (batch.character) {
         levelCount += Math.max(1, batch.character.to - batch.character.from);
-        parts.push("Character " + batch.character.from + " -> " + batch.character.to);
+        parts.push("Character " + batch.character.from
+            + " -> " + batch.character.to);
     }
-    batch.entries.forEach(function (entry) {
+    entries.forEach(function (entry) {
         levelCount += Math.max(1, entry.to - entry.from);
         parts.push(entry.name + " " + entry.from + " -> " + entry.to);
     });
-    if (!parts.length) return;
 
-    // A single level keeps the original wording.
+    if (!parts.length) return;
     if (levelCount <= 1 && parts.length <= 1) {
         if (batch.character) {
             logMessage("Your character are now level " + batch.character.to);
         } else {
-            logMessage("Your " + batch.entries[0].name + " are now level "
-                + batch.entries[0].to);
+            logMessage("Your " + entries[0].name
+                + " are now level " + entries[0].to);
         }
         return;
     }

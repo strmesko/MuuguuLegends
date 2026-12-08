@@ -816,10 +816,10 @@ function performNpcFairyForage(npc) {
 
         const expMultiplier = Number(FORAGE_RESOURCE_TICK_EXP_MULTIPLIER) || 1;
         if (npc.per && typeof npc.per.addexp === "function") {
-            npc.per.addexp((1 + used * 0.1) * expMultiplier);
+            addNpcSkillExperience(npc, npc.per, (1 + used * 0.1) * expMultiplier);
         }
         if (npc.forage && typeof npc.forage.addexp === "function") {
-            npc.forage.addexp((1 + used * 0.5) * expMultiplier);
+            addNpcSkillExperience(npc, npc.forage, (1 + used * 0.5) * expMultiplier);
         }
 
         for (let batch = 0; batch < batches; batch += 1) {
