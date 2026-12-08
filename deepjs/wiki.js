@@ -1306,6 +1306,12 @@
             multiTileMacro: typeof MULTI_TILE_MACRO_TECHNOLOGY !== "undefined"
                 ? MULTI_TILE_MACRO_TECHNOLOGY
                 : null,
+            salemChizo: typeof SALEM_CHIZO_TECHNOLOGY !== "undefined"
+                ? SALEM_CHIZO_TECHNOLOGY
+                : null,
+            robRobin: typeof ROB_ROBIN_TECHNOLOGY !== "undefined"
+                ? ROB_ROBIN_TECHNOLOGY
+                : null,
         };
         if (habit.requiredTechnology && mapping[habit.requiredTechnology]) {
             return mapping[habit.requiredTechnology];
@@ -1378,11 +1384,18 @@
             ? TILE_HABIT_MODELS
             : [];
         const modelRows = models.filter(function (model) {
-            return spoilers || macroLevel >= (Number(model.requiredLevel) || 1);
+            const modelLevel = typeof getTileHabitModelLevel === "function"
+                ? getTileHabitModelLevel(model)
+                : macroLevel;
+            return spoilers || modelLevel >= (Number(model.requiredLevel) || 1);
         }).map(function (model) {
+            const unlockTechnology = typeof getTileHabitModelTechnology === "function"
+                ? getTileHabitModelTechnology(model)
+                : macro;
             return [
                 escapeHtml(model.name || model.id),
-                "MultiTileMacro Lv" + formatValue(model.requiredLevel || 1),
+                (unlockTechnology ? escapeHtml(unlockTechnology.name) : "MultiTileMacro")
+                    + " Lv" + formatValue(model.requiredLevel || 1),
                 escapeHtml(model.description || ""),
             ];
         });
@@ -1409,7 +1422,7 @@
             + (modelRows.length
                 ? table(["Model", "Unlock", "Behavior"], modelRows)
                 : "<p>No TileHabits models are unlocked yet.</p>")
-            + "<p>Explore finishes scouting and investigating the current tile, then travels to the nearest unfinished tile. FoodBringer harvests ripe trees here or travels to the nearest fully scouted tile with ripe trees. Deforester needs at least 1 Chopping power, cuts trees here or travels to the nearest tile with trees.</p>";
+            + "<p>Explore finishes scouting and investigating the current tile, then travels to the nearest unfinished tile. FoodBringer harvests ripe trees here or travels to the nearest fully scouted tile with ripe trees. Deforester needs at least 1 Chopping power, cuts trees here or travels to the nearest tile with trees. Rob Robin gathers the resources configured in its slots up to the target amounts, travelling to the nearest discovered tile that can provide each resource. Each Rob Robin level adds one slot; the technology costs 2,000,000 research points at every level.</p>";
     }).hidden = function () {
         return !isHabitsWikiVisible();
     };

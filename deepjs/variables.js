@@ -362,6 +362,175 @@ const MULTI_TILE_MACRO_TECHNOLOGY = new Technology(
     }
 );
 
+// Rob Robin resource targets. Every option maps to a real gathering action and
+// to the tile space that can actually yield it, so the behaviour never asks for
+// a resource that cannot spawn on a matching tile.
+const ROB_ROBIN_SLOT_OPTIONS = [
+    {
+        id: "wood",
+        name: "Wooden logs (trees)",
+        resourceId: RESOURCE_IDS.WOODEN_LOGS,
+        actionId: "cuttree",
+        tree: true,
+        space: ["Tree"],
+        description: "Forest and other tree tiles: chop trees into Wooden logs.",
+    },
+    {
+        id: "clay",
+        name: "Clay",
+        resourceId: RESOURCE_IDS.CLAY,
+        actionId: "dig",
+        space: ["Clay"],
+        description: "Clay tiles: dig Clay.",
+    },
+    {
+        id: "sand",
+        name: "Sand",
+        resourceId: RESOURCE_IDS.SAND,
+        actionId: "dig",
+        space: ["Sand"],
+        description: "Beach, Desert, Winter Beach and Oasis tiles: dig Sand.",
+    },
+    {
+        id: "iron_ore",
+        name: "Iron Ore",
+        resourceId: RESOURCE_IDS.IRON_ORE,
+        actionId: "mining",
+        space: ["Iron"],
+        description: "Iron tiles: mine Iron Ore.",
+    },
+    {
+        id: "copper_ore",
+        name: "Copper Ore",
+        resourceId: RESOURCE_IDS.COPPER_ORE,
+        actionId: "mining",
+        space: ["Copper"],
+        description: "Copper tiles: mine Copper Ore.",
+    },
+    {
+        id: "tin_ore",
+        name: "Tin Ore",
+        resourceId: RESOURCE_IDS.TIN_ORE,
+        actionId: "mining",
+        space: ["Tin"],
+        description: "Tin tiles: mine Tin Ore.",
+    },
+    {
+        id: "gold_ore",
+        name: "Gold Ore",
+        resourceId: RESOURCE_IDS.GOLD_ORE,
+        actionId: "mining",
+        space: ["Gold"],
+        description: "Gold tiles: mine Gold Ore.",
+    },
+    {
+        id: "marble",
+        name: "Marble Slabs",
+        resourceId: RESOURCE_IDS.MARBLE_SLAB,
+        actionId: "mining",
+        space: ["Marble"],
+        description: "Marble tiles: mine Marble Slabs.",
+    },
+    {
+        id: "obsidian",
+        name: "Obsidian Chunks",
+        resourceId: RESOURCE_IDS.OBSIDIAN_CHUNKS,
+        actionId: "mining",
+        space: ["Obsidian", "Magma"],
+        description: "Obsidian and Volcano tiles: mine Obsidian Chunks.",
+    },
+    {
+        id: "corals",
+        name: "Corals",
+        resourceId: RESOURCE_IDS.CORALS,
+        actionId: "mining",
+        space: ["Coral"],
+        description: "Coral tiles: mine Corals.",
+    },
+    {
+        id: "rocks",
+        name: "Rocks",
+        resourceId: RESOURCE_IDS.ROCKS,
+        actionId: "mining",
+        space: ["Rock"],
+        description: "Rocky tiles: mine Rocks.",
+    },
+    {
+        id: "ice",
+        name: "Ice",
+        resourceId: RESOURCE_IDS.ICE,
+        actionId: "mining",
+        space: ["Ice"],
+        description: "Iceberg tiles: mine Ice.",
+    },
+    {
+        id: "fertile_soil",
+        name: "Fertile Soil",
+        resourceId: RESOURCE_IDS.FERTILE_SOIL,
+        actionId: "dig",
+        space: ["FertileLand"],
+        description: "Tiles with fertile land: dig Fertile Soil.",
+    },
+    {
+        id: "peat",
+        name: "Peat",
+        resourceId: RESOURCE_IDS.PEAT,
+        actionId: "dig",
+        space: ["Swamp"],
+        description: "Swamp tiles: dig Peat.",
+    },
+    {
+        id: "tar",
+        name: "Tar",
+        resourceId: RESOURCE_IDS.TAR,
+        actionId: "dig",
+        space: ["Tar"],
+        description: "Tar tiles: dig Tar.",
+    },
+];
+
+function getRobRobinOption(optionId) {
+    return ROB_ROBIN_SLOT_OPTIONS.find(function (option) {
+        return option.id === optionId;
+    }) || null;
+}
+
+function getRobRobinLevel() {
+    if (typeof ROB_ROBIN_TECHNOLOGY === "undefined"
+        || !ROB_ROBIN_TECHNOLOGY) {
+        return 0;
+    }
+    return Math.max(0, Math.floor(Number(ROB_ROBIN_TECHNOLOGY.level) || 0));
+}
+
+// Each level adds one gather slot. There is no hard level cap: MultiTileMacro
+// gates the unlock, and every further level only costs the flat 2,000,000
+// research points, so the slot count can keep growing with the research spent.
+const ROB_ROBIN_TECHNOLOGY = new Technology(
+    "Rob Robin",
+    "Send a robin to collect the resources you choose. Each level adds one Rob Robin slot in Habits.<br>Requires: MultiTileMacro level 3. Costs 2,000,000 research points per level.",
+    function () {
+        return 2000000;
+    },
+    "habitrobrobin",
+    function () {
+        return MULTI_TILE_MACRO_TECHNOLOGY.level >= 3;
+    },
+    null,
+    Infinity,
+    function () {
+        return "Unlocks 1 Rob Robin slot. Sets the target resource and amount for a slot in Habits. Cost: 2,000,000 research points at every level.";
+    },
+    function () {
+        if (typeof renderHabitCategories === "function") renderHabitCategories();
+        if (typeof updateHabitVisibility === "function") updateHabitVisibility();
+        if (typeof updateHabitSettings === "function") updateHabitSettings();
+        if (typeof updateBehaviorSummary === "function") updateBehaviorSummary();
+        if (typeof refreshActionButtons === "function") refreshActionButtons();
+        if (typeof updateTechnologyButtons === "function") updateTechnologyButtons();
+    }
+);
+
 const SALEM_CHIZO_TECHNOLOGY = new Technology(
     "SalemChizo",
     "Automatically start construction of assigned buildings on every tile. Each level unlocks one Auto building slot.<br>Requires: MultiTileMacro level 1, Autism level 50 (x2 per level)",
@@ -384,7 +553,7 @@ const SALEM_CHIZO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology
@@ -1145,6 +1314,11 @@ var HABIT_CATEGORIES = [
             },
         ],
     },
+    {
+        id: "robRobin",
+        name: "Rob Robin",
+        habits: [],
+    },
 ];
 
 var habitToggles = {};
@@ -1163,20 +1337,30 @@ var TILE_HABIT_MODELS = [
     {
         id: "explore",
         name: "Explore",
+        requiredTechnology: "multiTileMacro",
         requiredLevel: 1,
         description: "Fully explore and search the current tile, then travel to the nearest unfinished tile.",
     },
     {
         id: "foodbringer",
         name: "FoodBringer",
+        requiredTechnology: "multiTileMacro",
         requiredLevel: 2,
         description: "Harvest ripe trees on the current tile, or travel to the nearest scouted tile with ripe trees.",
     },
     {
         id: "deforester",
         name: "Deforester",
+        requiredTechnology: "multiTileMacro",
         requiredLevel: 3,
         description: "Cut trees on the current tile, or travel to the nearest tile with trees. Requires at least 1 Chopping power.",
+    },
+    {
+        id: "robRobin",
+        name: "Rob Robin",
+        requiredTechnology: "robRobin",
+        requiredLevel: 1,
+        description: "Gather the resources configured in the Rob Robin slots up to their targets, travelling to the nearest discovered tile that can provide them.",
     },
 ];
 
@@ -1189,6 +1373,21 @@ function getTileHabitModel(modelId) {
     }) || null;
 }
 
+function getTileHabitModelTechnology(model) {
+    if (!model) return null;
+    if (model.requiredTechnology === "robRobin") {
+        return typeof ROB_ROBIN_TECHNOLOGY === "undefined" ? null : ROB_ROBIN_TECHNOLOGY;
+    }
+    return typeof MULTI_TILE_MACRO_TECHNOLOGY === "undefined"
+        ? null
+        : MULTI_TILE_MACRO_TECHNOLOGY;
+}
+
+function getTileHabitModelLevel(model) {
+    const technology = getTileHabitModelTechnology(model);
+    return technology ? Math.max(0, Number(technology.level) || 0) : 0;
+}
+
 function getMultiTileMacroLevel() {
     if (typeof MULTI_TILE_MACRO_TECHNOLOGY === "undefined"
         || !MULTI_TILE_MACRO_TECHNOLOGY) {
@@ -1198,9 +1397,8 @@ function getMultiTileMacroLevel() {
 }
 
 function getAvailableTileHabitModels() {
-    const level = getMultiTileMacroLevel();
     return TILE_HABIT_MODELS.filter(function (model) {
-        return level >= model.requiredLevel;
+        return getTileHabitModelLevel(model) >= model.requiredLevel;
     });
 }
 
@@ -1212,7 +1410,7 @@ function getSelectedTileHabitModel() {
     if (!tileHabitModel) return null;
     const model = getTileHabitModel(tileHabitModel);
     if (!model) return null;
-    return getMultiTileMacroLevel() >= model.requiredLevel ? model : null;
+    return getTileHabitModelLevel(model) >= model.requiredLevel ? model : null;
 }
 
 function setTileHabitModel(modelId) {
@@ -1221,7 +1419,7 @@ function setTileHabitModel(modelId) {
         return true;
     }
     const model = getTileHabitModel(modelId);
-    if (!model || getMultiTileMacroLevel() < model.requiredLevel) {
+    if (!model || getTileHabitModelLevel(model) < model.requiredLevel) {
         return false;
     }
     tileHabitModel = model.id;
@@ -1281,6 +1479,84 @@ function getAutoBuildingSlotDefinition(slotIndex) {
     const def = getBuildingDefinition(defId);
     if (!def || !isBuildingUnlocked(def)) return null;
     return def;
+}
+
+// One row per Rob Robin level. The UI pairs the resource select with a target
+// amount, so the row still uses the select control while carrying its index.
+function getRobRobinHabits() {
+    const habits = [];
+    const level = getRobRobinLevel();
+    for (let slotIndex = 0; slotIndex < level; slotIndex++) {
+        habits.push({
+            id: "robRobinSlot" + (slotIndex + 1),
+            name: "Slot " + (slotIndex + 1) + ":",
+            description: "Rob Robin: gather the selected resource up to the target amount, travelling to the nearest discovered tile that can provide it. Slot "
+                + (slotIndex + 1) + " of " + level + ".",
+            requiredTechnology: "robRobin",
+            requiredLevel: slotIndex + 1,
+            control: "select",
+            slotIndex: slotIndex,
+        });
+    }
+    return habits;
+}
+
+function getRobRobinSlot(slotIndex) {
+    const index = Math.max(0, Math.floor(Number(slotIndex) || 0));
+    if (typeof player === "undefined" || !player) {
+        return { optionId: "", target: 0 };
+    }
+    if (!Array.isArray(player.robRobinSlots)) player.robRobinSlots = [];
+    let slot = player.robRobinSlots[index];
+    if (!slot || typeof slot !== "object") {
+        slot = { optionId: "", target: 0 };
+        player.robRobinSlots[index] = slot;
+    }
+    if (typeof slot.optionId !== "string") slot.optionId = "";
+    if (typeof slot.target !== "number" || !Number.isFinite(slot.target)) {
+        slot.target = 0;
+    }
+    return slot;
+}
+
+function getRobRobinSlotOptionId(slotIndex) {
+    const slot = getRobRobinSlot(slotIndex);
+    return getRobRobinOption(slot.optionId) ? slot.optionId : "";
+}
+
+function getRobRobinSlotOption(slotIndex) {
+    return getRobRobinOption(getRobRobinSlotOptionId(slotIndex));
+}
+
+function getRobRobinSlotTarget(slotIndex) {
+    return Math.max(0, Math.floor(Number(getRobRobinSlot(slotIndex).target) || 0));
+}
+
+function setRobRobinSlotOption(slotIndex, optionId) {
+    const index = Math.max(0, Math.floor(Number(slotIndex) || 0));
+    if (typeof player === "undefined" || !player) return false;
+    const slot = getRobRobinSlot(index);
+    slot.optionId = getRobRobinOption(optionId) ? optionId : "";
+    return true;
+}
+
+function setRobRobinSlotTarget(slotIndex, value) {
+    const index = Math.max(0, Math.floor(Number(slotIndex) || 0));
+    if (typeof player === "undefined" || !player) return false;
+    const slot = getRobRobinSlot(index);
+    slot.target = Math.max(0, Math.floor(Number(value) || 0));
+    return true;
+}
+
+function getRobRobinOptionAmount(option) {
+    if (!option) return 0;
+    if (typeof getResourceAmount === "function") {
+        return Number(getResourceAmount(option.resourceId)) || 0;
+    }
+    const stack = typeof resources !== "undefined"
+        ? resources[option.resourceId]
+        : null;
+    return stack ? Number(stack.amount) || 0 : 0;
 }
 
 function getQuartermisterHabits() {

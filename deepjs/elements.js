@@ -1947,6 +1947,9 @@ function renderStatusIcons() {
     createChildElement('li', 'habit-node open', '', 'habitsalemchizonode', 'habitsalemchizochildren', '');
     createChildElement('button', 'habit-skill', SALEM_CHIZO_TECHNOLOGY.name, 'habitsalemchizo', 'habitsalemchizonode', SALEM_CHIZO_TECHNOLOGY.getDescription());
     decorateResearchNode('habitsalemchizo', 'fa-industry', SALEM_CHIZO_TECHNOLOGY);
+    createChildElement('li', 'habit-node open', '', 'habitrobrobinnode', 'habitsalemchizochildren', '');
+    createChildElement('button', 'habit-skill', ROB_ROBIN_TECHNOLOGY.name, 'habitrobrobin', 'habitrobrobinnode', ROB_ROBIN_TECHNOLOGY.getDescription());
+    decorateResearchNode('habitrobrobin', 'fa-feather', ROB_ROBIN_TECHNOLOGY);
     createChildElement('li', 'habit-node open', '', 'habitfaunabullynode', 'habitdietbasicschildren', '');
     createChildElement('button', 'habit-skill', FAUNA_BULLY_TECHNOLOGY.name, 'habitfaunabully', 'habitfaunabullynode', FAUNA_BULLY_TECHNOLOGY.getDescription());
     decorateResearchNode('habitfaunabully', 'fa-hand-rock-o', FAUNA_BULLY_TECHNOLOGY);
@@ -2007,6 +2010,9 @@ function renderStatusIcons() {
         if (habit.requiredTechnology === "salemChizo") {
             return typeof SALEM_CHIZO_TECHNOLOGY === "undefined" ? null : SALEM_CHIZO_TECHNOLOGY;
         }
+        if (habit.requiredTechnology === "robRobin") {
+            return typeof ROB_ROBIN_TECHNOLOGY === "undefined" ? null : ROB_ROBIN_TECHNOLOGY;
+        }
         return typeof LAZY_BASICS_TECHNOLOGY === "undefined" ? null : LAZY_BASICS_TECHNOLOGY;
     }
 
@@ -2064,6 +2070,14 @@ function renderStatusIcons() {
             });
             tileModelSelect.value = selectedModel ? selectedModel.id : '';
         }
+
+        getRobRobinHabits().forEach(function (habit) {
+            const select = document.getElementById('habitsetting-' + habit.id + 'Option');
+            if (select) select.value = getRobRobinSlotOptionId(habit.slotIndex);
+            const input = document.getElementById('habitsetting-' + habit.id + 'Target');
+            if (input) input.value = String(getRobRobinSlotTarget(habit.slotIndex));
+            updateRobRobinSlotStatus(habit.slotIndex);
+        });
 
         getQuartermisterHabits().forEach(function (habit) {
             const input = document.getElementById('habitsetting-' + habit.id);
@@ -2228,19 +2242,141 @@ function renderStatusIcons() {
         return item;
     }
 
+    function updateRobRobinSlotStatus(slotIndex) {
+        const status = document.getElementById(
+            'habitsettingvalue-robRobinSlot' + (slotIndex + 1)
+        );
+        if (!status) return;
+
+        const option = getRobRobinSlotOption(slotIndex);
+        const target = getRobRobinSlotTarget(slotIndex);
+        if (!option) {
+            status.innerText = 'Pick a resource';
+            return;
+        }
+        if (target <= 0) {
+            status.innerText = 'Target off';
+            return;
+        }
+        const amount = getRobRobinOptionAmount(option);
+        const display = typeof round2 === 'function' ? round2(amount) : amount;
+        status.innerText = display + ' / ' + target;
+    }
+
+    function createRobRobinSlotSetting(slotIndex) {
+        const slotNumber = slotIndex + 1;
+        const item = document.createElement('li');
+        item.className = 'habititem habititem-setting';
+        item.id = 'habititem-robRobinSlot' + slotNumber;
+
+        const setting = document.createElement('label');
+        setting.className = 'habitsetting';
+        setting.setAttribute('data-tooltip',
+            'Rob Robin slot ' + slotNumber
+            + ': choose a resource and the target amount. The robin gathers it '
+            + 'on matching tiles, or travels to the nearest discovered tile '
+            + 'that can provide it.');
+
+        const name = document.createElement('span');
+        name.className = 'habitname';
+        name.innerText = 'Slot ' + slotNumber + ':';
+
+        const select = document.createElement('select');
+        select.className = 'habitselect';
+        select.id = 'habitsetting-robRobinSlot' + slotNumber + 'Option';
+
+        const noneOption = document.createElement('option');
+        noneOption.value = '';
+        noneOption.innerText = 'None';
+        select.appendChild(noneOption);
+        ROB_ROBIN_SLOT_OPTIONS.forEach(function (option) {
+            const optionElement = document.createElement('option');
+            optionElement.value = option.id;
+            optionElement.innerText = option.name;
+            optionElement.title = option.description;
+            select.appendChild(optionElement);
+        });
+        select.value = getRobRobinSlotOptionId(slotIndex);
+
+        const targetInput = document.createElement('input');
+        targetInput.type = 'number';
+        targetInput.className = 'habitrange habitnumber';
+        targetInput.id = 'habitsetting-robRobinSlot' + slotNumber + 'Target';
+        targetInput.min = '0';
+        targetInput.step = '1';
+        targetInput.value = String(getRobRobinSlotTarget(slotIndex));
+        targetInput.setAttribute('aria-label',
+            'Rob Robin slot ' + slotNumber + ' target amount');
+
+        const status = document.createElement('span');
+        status.className = 'habitrangevalue';
+        status.id = 'habitsettingvalue-robRobinSlot' + slotNumber;
+        status.title = 'Current amount / target amount';
+
+        select.addEventListener('change', function () {
+            setRobRobinSlotOption(slotIndex, select.value);
+            select.value = getRobRobinSlotOptionId(slotIndex);
+            updateRobRobinSlotStatus(slotIndex);
+            const option = getRobRobinSlotOption(slotIndex);
+            if (typeof logMessage === 'function') {
+                logMessage('Rob Robin slot ' + slotNumber + ': '
+                    + (option ? option.name : 'none'));
+            }
+            if (typeof updateBehaviorSummary === 'function') {
+                updateBehaviorSummary();
+            }
+            if (typeof runPlayerBehavior === 'function') {
+                runPlayerBehavior('rob-robin');
+            }
+        });
+
+        targetInput.addEventListener('change', function () {
+            const next = Math.max(0, Math.floor(Number(targetInput.value) || 0));
+            setRobRobinSlotTarget(slotIndex, next);
+            targetInput.value = String(next);
+            updateRobRobinSlotStatus(slotIndex);
+            if (typeof updateBehaviorSummary === 'function') {
+                updateBehaviorSummary();
+            }
+            if (typeof runPlayerBehavior === 'function') {
+                runPlayerBehavior('rob-robin');
+            }
+        });
+
+        setting.appendChild(name);
+        setting.appendChild(select);
+        setting.appendChild(targetInput);
+        setting.appendChild(status);
+        item.appendChild(setting);
+        return item;
+    }
+
     function updateHabitVisibility(){
         HABIT_CATEGORIES.forEach(function (category) {
             const categoryElement = document.getElementById('habitcategory-' + category.id);
             if (!categoryElement) return;
 
             let hasVisibleHabit = false;
+            const isRobRobinCategory = category.id === "robRobin";
+            const selectedModel = typeof getSelectedTileHabitModel === "function"
+                ? getSelectedTileHabitModel()
+                : null;
+            const robRobinSelected = !!selectedModel
+                && selectedModel.id === "robRobin";
             const habits = category.id === "autoBuilding"
                 && typeof getAutoBuildingHabits === "function"
                 ? getAutoBuildingHabits()
-                : category.habits;
+                : (isRobRobinCategory && typeof getRobRobinHabits === "function"
+                    ? getRobRobinHabits()
+                    : category.habits);
             habits.forEach(function (habit) {
                 const item = document.getElementById('habititem-' + habit.id);
                 if (!item) return;
+
+                if (isRobRobinCategory && !robRobinSelected) {
+                    item.hidden = true;
+                    return;
+                }
 
                 const technology = getHabitTechnology(habit);
                 const technologyLevel = technology ? technology.level : 0;
@@ -2351,6 +2487,15 @@ function renderStatusIcons() {
 
             const list = document.createElement('ul');
             list.className = 'habitlist';
+
+            if (category.id === 'robRobin') {
+                getRobRobinHabits().forEach(function (habit) {
+                    list.appendChild(createRobRobinSlotSetting(habit.slotIndex));
+                });
+                categoryElement.appendChild(list);
+                container.appendChild(categoryElement);
+                return;
+            }
 
             const habits = category.id === 'autoBuilding'
                 && typeof getAutoBuildingHabits === 'function'
@@ -2599,6 +2744,7 @@ function renderStatusIcons() {
                                     + (model ? model.name : 'none'));
                             }
                             updateHabitSettings();
+                            updateHabitVisibility();
                             if (typeof updateBehaviorSummary === 'function') {
                                 updateBehaviorSummary();
                             }

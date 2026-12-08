@@ -658,6 +658,20 @@
             && Array.isArray(savedPlayer.autoBuildingSlots)
             ? savedPlayer.autoBuildingSlots.slice()
             : [];
+        // Rob Robin gather slots were added with the technology. Old saves
+        // start with no configured slots.
+        restoredPlayer.robRobinSlots = savedPlayer
+            && Array.isArray(savedPlayer.robRobinSlots)
+            ? savedPlayer.robRobinSlots.map(function (slot) {
+                const optionId = slot && typeof slot.optionId === "string"
+                    ? slot.optionId
+                    : "";
+                const target = slot && Number.isFinite(Number(slot.target))
+                    ? Math.max(0, Math.floor(Number(slot.target)))
+                    : 0;
+                return { optionId: optionId, target: target };
+            })
+            : [];
         // Talk action charges were added with Social conversation limits.
         const savedTalkHour = savedPlayer
             && savedPlayer.lastTalkGameHour != null

@@ -118,6 +118,12 @@
             tryStartResearch(SALEM_CHIZO_TECHNOLOGY);
         };
     }
+    const habitrobrobin = document.getElementById('habitrobrobin');
+    if (habitrobrobin) {
+        habitrobrobin.onclick = function(){
+            tryStartResearch(ROB_ROBIN_TECHNOLOGY);
+        };
+    }
     habitfaunabully.onclick = function(){
         tryStartResearch(FAUNA_BULLY_TECHNOLOGY);
     };

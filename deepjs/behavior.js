@@ -80,6 +80,28 @@ function getQuartermisterHabitForAction(actionId) {
     }) || null;
 }
 
+function isRobRobinManagedAction(actionId) {
+    if (!actionId) return false;
+    const model = typeof getSelectedTileHabitModel === "function"
+        ? getSelectedTileHabitModel()
+        : null;
+    if (!model || model.id !== "robRobin") return false;
+    if (typeof getRobRobinLevel !== "function" || getRobRobinLevel() < 1) {
+        return false;
+    }
+    if (typeof getRobRobinHabits !== "function"
+        || typeof getRobRobinSlotOption !== "function"
+        || typeof getRobRobinSlotTarget !== "function") {
+        return false;
+    }
+    return getRobRobinHabits().some(function (habit) {
+        const option = getRobRobinSlotOption(habit.slotIndex);
+        return !!option
+            && option.actionId === actionId
+            && getRobRobinSlotTarget(habit.slotIndex) > 0;
+    });
+}
+
 // True when an action is already owned by a habit and must not be resumed as
 // an ordinary saved action.
 function isActionManagedByEnabledHabit(actionId) {
@@ -117,6 +139,10 @@ function isActionManagedByEnabledHabit(actionId) {
         if (tileHabit.id === "deforester" && actionId === "cuttree") {
             return true;
         }
+        if (tileHabit.id === "robRobin"
+            && isRobRobinManagedAction(actionId)) {
+            return true;
+        }
     }
     return getQuartermisterHabitForAction(actionId) !== null;
 }
@@ -149,6 +175,7 @@ function getBehaviorRank(actionId) {
             return TILE_HABIT_BEHAVIOR_RANK;
         }
     }
+    if (isRobRobinManagedAction(actionId)) return TILE_HABIT_BEHAVIOR_RANK;
     if (getQuartermisterHabitForAction(actionId)) return 4;
     if (actionId === "research") return 5;
     if (actionId === "daydream") return 7;
@@ -561,6 +588,103 @@ function tryTileHabitDeforester() {
     return travelToNearestTileHabitCandidate(candidates);
 }
 
+function robRobinTileProvides(tile, option) {
+    if (!tile || !option) return false;
+    if (option.tree) {
+        return typeof hasCuttableTrees === "function"
+            && hasCuttableTrees(tile);
+    }
+    if (!tile.space || typeof tile.space !== "object") return false;
+
+    if (typeof getTileSpaceAmount === "function") {
+        return option.space.some(function (elementName) {
+            return getTileSpaceAmount(tile.space, elementName) > 0;
+        });
+    }
+
+    return Object.keys(tile.space).some(function (key) {
+        if (!(Number(tile.space[key]) > 0)) return false;
+        const normalizedKey = String(key).toLowerCase();
+        return option.space.some(function (elementName) {
+            return String(elementName).toLowerCase() === normalizedKey;
+        });
+    });
+}
+
+function robRobinOptionToolAvailable(option) {
+    if (!option || typeof getCharacterToolPower !== "function") return false;
+    if (option.actionId === "cuttree") {
+        return getCharacterToolPower("chopping") >= 1;
+    }
+    if (option.actionId === "dig") {
+        return getCharacterToolPower("digging") >= 1;
+    }
+    if (option.actionId === "mining") {
+        return getCharacterToolPower("mining") >= 1;
+    }
+    return true;
+}
+
+function stopRobRobinGatherAction(actionId) {
+    if (!actionId || typeof isActionActive !== "function"
+        || !isActionActive(actionId)) {
+        return;
+    }
+    if (getBehaviorRank(actionId) !== TILE_HABIT_BEHAVIOR_RANK) return;
+    const action = typeof getAction === "function" ? getAction(actionId) : null;
+    if (action && typeof stopTimedAction === "function") {
+        stopTimedAction(action);
+    }
+}
+
+function tryTileHabitRobRobin() {
+    if (typeof getRobRobinLevel !== "function"
+        || getRobRobinLevel() < 1) {
+        return false;
+    }
+    if (typeof getRobRobinHabits !== "function"
+        || typeof getRobRobinSlotOption !== "function"
+        || typeof getRobRobinSlotTarget !== "function"
+        || typeof getRobRobinOptionAmount !== "function") {
+        return false;
+    }
+
+    const tile = typeof currentTile !== "undefined" ? currentTile : null;
+    if (!tile) return false;
+
+    const level = getRobRobinLevel();
+    for (let slotIndex = 0; slotIndex < level; slotIndex++) {
+        const option = getRobRobinSlotOption(slotIndex);
+        const target = getRobRobinSlotTarget(slotIndex);
+        if (!option || target <= 0) continue;
+
+        if (getRobRobinOptionAmount(option) >= target) {
+            // Stop the previous gather action once this slot is satisfied, so
+            // the next slot can take over without over-collecting.
+            stopRobRobinGatherAction(option.actionId);
+            continue;
+        }
+
+        if (!robRobinOptionToolAvailable(option)) continue;
+
+        if (robRobinTileProvides(tile, option)) {
+            if (typeof isActionActive === "function"
+                && isActionActive(option.actionId)) {
+                return true;
+            }
+            if (startTileHabitTimedAction(option.actionId)) return true;
+            continue;
+        }
+
+        const candidates = collectTileHabitCandidates(function (candidate) {
+            return robRobinTileProvides(candidate, option);
+        }, 12);
+        if (travelToNearestTileHabitCandidate(candidates)) return true;
+    }
+
+    return false;
+}
+
 function tryBehaviorTileHabits() {
     if (hasActiveRestorationActionForBehavior()) return false;
     const model = typeof getSelectedTileHabitModel === "function"
@@ -571,6 +695,7 @@ function tryBehaviorTileHabits() {
     if (model.id === "explore") return tryTileHabitExplore();
     if (model.id === "foodbringer") return tryTileHabitFoodBringer();
     if (model.id === "deforester") return tryTileHabitDeforester();
+    if (model.id === "robRobin") return tryTileHabitRobRobin();
     return false;
 }
 
