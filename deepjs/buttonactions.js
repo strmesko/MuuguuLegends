@@ -112,6 +112,12 @@
             tryStartResearch(MULTI_TILE_MACRO_TECHNOLOGY);
         };
     }
+    const habitsalemchizo = document.getElementById('habitsalemchizo');
+    if (habitsalemchizo) {
+        habitsalemchizo.onclick = function(){
+            tryStartResearch(SALEM_CHIZO_TECHNOLOGY);
+        };
+    }
     habitfaunabully.onclick = function(){
         tryStartResearch(FAUNA_BULLY_TECHNOLOGY);
     };

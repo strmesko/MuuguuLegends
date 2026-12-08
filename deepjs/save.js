@@ -653,6 +653,11 @@
             && typeof savedPlayer.quartermisterTargets === "object"
             ? Object.assign({}, savedPlayer.quartermisterTargets)
             : {};
+        // SalemChizo Auto building slots were added with the technology.
+        restoredPlayer.autoBuildingSlots = savedPlayer
+            && Array.isArray(savedPlayer.autoBuildingSlots)
+            ? savedPlayer.autoBuildingSlots.slice()
+            : [];
         // Talk action charges were added with Social conversation limits.
         const savedTalkHour = savedPlayer
             && savedPlayer.lastTalkGameHour != null

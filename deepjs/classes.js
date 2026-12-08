@@ -2591,6 +2591,7 @@ class Character {
         this.sleepyness = 0;
         this.lastGreetGameHour = null;
         this.quartermisterTargets = {};
+        this.autoBuildingSlots = [];
         this.lastTalkGameHour = null;
         this.talkActionsUsed = 0;
         this.spiritSpeakUses = 0;

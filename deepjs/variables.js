@@ -362,7 +362,29 @@ const MULTI_TILE_MACRO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
+const SALEM_CHIZO_TECHNOLOGY = new Technology(
+    "SalemChizo",
+    "Automatically start construction of assigned buildings on every tile. Each level unlocks one Auto building slot.<br>Requires: MultiTileMacro level 1, Autism level 50 (x2 per level)",
+    function (level) { return 1000000 * Math.pow(2, level); },
+    "habitsalemchizo",
+    function (technology) {
+        return MULTI_TILE_MACRO_TECHNOLOGY.level >= 1
+            && player.autism.lvl >= 50 * Math.pow(2, technology.level);
+    },
+    null,
+    Infinity,
+    function () { return "Unlocks 1 Auto building slot."; },
+    function () {
+        if (typeof renderHabitCategories === "function") renderHabitCategories();
+        if (typeof updateHabitVisibility === "function") updateHabitVisibility();
+        if (typeof updateHabitSettings === "function") updateHabitSettings();
+        if (typeof updateBehaviorSummary === "function") updateBehaviorSummary();
+        if (typeof refreshActionButtons === "function") refreshActionButtons();
+        if (typeof updateTechnologyButtons === "function") updateTechnologyButtons();
+    }
+);
+
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology
@@ -1105,6 +1127,11 @@ var HABIT_CATEGORIES = [
         ],
     },
     {
+        id: "autoBuilding",
+        name: "Auto building",
+        habits: [],
+    },
+    {
         id: "tileHabits",
         name: "TileHabits",
         habits: [
@@ -1199,6 +1226,61 @@ function setTileHabitModel(modelId) {
     }
     tileHabitModel = model.id;
     return true;
+}
+
+function getAutoBuildingLevel() {
+    if (typeof SALEM_CHIZO_TECHNOLOGY === "undefined" || !SALEM_CHIZO_TECHNOLOGY) {
+        return 0;
+    }
+    return Math.max(0, Math.floor(Number(SALEM_CHIZO_TECHNOLOGY.level) || 0));
+}
+
+// One habit row per unlocked Auto building slot. The category itself has no
+// static habits; it is rebuilt from the current SalemChizo level.
+function getAutoBuildingHabits() {
+    const habits = [];
+    const level = getAutoBuildingLevel();
+    for (let slotIndex = 0; slotIndex < level; slotIndex++) {
+        habits.push({
+            id: "autoBuildingSlot" + (slotIndex + 1),
+            name: "Slot " + (slotIndex + 1) + ":",
+            description: "SalemChizo: automatically start construction of the selected building on every tile where it is missing. Slot "
+                + (slotIndex + 1) + " of " + level + ".",
+            requiredTechnology: "salemChizo",
+            requiredLevel: slotIndex + 1,
+            control: "select",
+            slotIndex: slotIndex,
+        });
+    }
+    return habits;
+}
+
+function getAutoBuildingSlotSelection(slotIndex) {
+    const index = Math.max(0, Math.floor(Number(slotIndex) || 0));
+    if (typeof player === "undefined" || !player) return "";
+    if (!Array.isArray(player.autoBuildingSlots)) return "";
+    const defId = player.autoBuildingSlots[index];
+    return typeof defId === "string" ? defId : "";
+}
+
+function setAutoBuildingSlotSelection(slotIndex, defId) {
+    const index = Math.max(0, Math.floor(Number(slotIndex) || 0));
+    if (typeof player === "undefined" || !player) return false;
+    if (!Array.isArray(player.autoBuildingSlots)) player.autoBuildingSlots = [];
+    player.autoBuildingSlots[index] = typeof defId === "string" ? defId : "";
+    return true;
+}
+
+function getAutoBuildingSlotDefinition(slotIndex) {
+    const defId = getAutoBuildingSlotSelection(slotIndex);
+    if (!defId) return null;
+    if (typeof getBuildingDefinition !== "function"
+        || typeof isBuildingUnlocked !== "function") {
+        return null;
+    }
+    const def = getBuildingDefinition(defId);
+    if (!def || !isBuildingUnlocked(def)) return null;
+    return def;
 }
 
 function getQuartermisterHabits() {

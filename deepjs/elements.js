@@ -1943,6 +1943,10 @@ function renderStatusIcons() {
     createChildElement('li', 'habit-node', '', 'habitmultitilemacronode', 'habitmultitilemacrochildren', '');
     createChildElement('button', 'habit-skill', MULTI_TILE_MACRO_TECHNOLOGY.name, 'habitmultitilemacro', 'habitmultitilemacronode', MULTI_TILE_MACRO_TECHNOLOGY.getDescription());
     decorateResearchNode('habitmultitilemacro', 'fa-map-signs', MULTI_TILE_MACRO_TECHNOLOGY);
+    createChildElement('ul', 'habit-children', '', 'habitsalemchizochildren', 'habitmultitilemacronode', '');
+    createChildElement('li', 'habit-node open', '', 'habitsalemchizonode', 'habitsalemchizochildren', '');
+    createChildElement('button', 'habit-skill', SALEM_CHIZO_TECHNOLOGY.name, 'habitsalemchizo', 'habitsalemchizonode', SALEM_CHIZO_TECHNOLOGY.getDescription());
+    decorateResearchNode('habitsalemchizo', 'fa-industry', SALEM_CHIZO_TECHNOLOGY);
     createChildElement('li', 'habit-node open', '', 'habitfaunabullynode', 'habitdietbasicschildren', '');
     createChildElement('button', 'habit-skill', FAUNA_BULLY_TECHNOLOGY.name, 'habitfaunabully', 'habitfaunabullynode', FAUNA_BULLY_TECHNOLOGY.getDescription());
     decorateResearchNode('habitfaunabully', 'fa-hand-rock-o', FAUNA_BULLY_TECHNOLOGY);
@@ -1999,6 +2003,9 @@ function renderStatusIcons() {
         }
         if (habit.requiredTechnology === "multiTileMacro") {
             return typeof MULTI_TILE_MACRO_TECHNOLOGY === "undefined" ? null : MULTI_TILE_MACRO_TECHNOLOGY;
+        }
+        if (habit.requiredTechnology === "salemChizo") {
+            return typeof SALEM_CHIZO_TECHNOLOGY === "undefined" ? null : SALEM_CHIZO_TECHNOLOGY;
         }
         return typeof LAZY_BASICS_TECHNOLOGY === "undefined" ? null : LAZY_BASICS_TECHNOLOGY;
     }
@@ -2227,7 +2234,11 @@ function renderStatusIcons() {
             if (!categoryElement) return;
 
             let hasVisibleHabit = false;
-            category.habits.forEach(function (habit) {
+            const habits = category.id === "autoBuilding"
+                && typeof getAutoBuildingHabits === "function"
+                ? getAutoBuildingHabits()
+                : category.habits;
+            habits.forEach(function (habit) {
                 const item = document.getElementById('habititem-' + habit.id);
                 if (!item) return;
 
@@ -2341,7 +2352,12 @@ function renderStatusIcons() {
             const list = document.createElement('ul');
             list.className = 'habitlist';
 
-            category.habits.forEach(function (habit) {
+            const habits = category.id === 'autoBuilding'
+                && typeof getAutoBuildingHabits === 'function'
+                ? getAutoBuildingHabits()
+                : category.habits;
+
+            habits.forEach(function (habit) {
                 const item = document.createElement('li');
                 item.className = 'habititem' + (habit.control ? ' habititem-setting' : '');
                 item.id = 'habititem-' + habit.id;
@@ -2493,6 +2509,65 @@ function renderStatusIcons() {
                     const select = document.createElement('select');
                     select.className = 'habitselect';
                     select.id = 'habitsetting-' + habit.id;
+
+                    if (typeof habit.slotIndex === 'number') {
+                        const noneOption = document.createElement('option');
+                        noneOption.value = '';
+                        noneOption.innerText = 'None';
+                        select.appendChild(noneOption);
+
+                        const buildingDefs = typeof BUILDING_DEFS === 'object' && BUILDING_DEFS
+                            && typeof getBuildingDefinition === 'function'
+                            ? Object.keys(BUILDING_DEFS).map(function (defId) {
+                                return getBuildingDefinition(defId);
+                            }).filter(function (def) {
+                                return !!def
+                                    && (typeof isBuildingUnlocked !== 'function'
+                                        || isBuildingUnlocked(def));
+                            }).sort(function (a, b) {
+                                return a.name.localeCompare(b.name);
+                            })
+                            : [];
+
+                        buildingDefs.forEach(function (def) {
+                            const option = document.createElement('option');
+                            option.value = def.id;
+                            option.innerText = def.name;
+                            select.appendChild(option);
+                        });
+
+                        const slotIndex = habit.slotIndex;
+                        const selectedDef = typeof getAutoBuildingSlotDefinition === 'function'
+                            ? getAutoBuildingSlotDefinition(slotIndex)
+                            : null;
+                        select.value = selectedDef ? selectedDef.id : '';
+
+                        select.addEventListener('change', function () {
+                            if (typeof setAutoBuildingSlotSelection === 'function') {
+                                setAutoBuildingSlotSelection(slotIndex, select.value);
+                            }
+                            const nextDef = typeof getAutoBuildingSlotDefinition === 'function'
+                                ? getAutoBuildingSlotDefinition(slotIndex)
+                                : null;
+                            select.value = nextDef ? nextDef.id : '';
+                            if (typeof logMessage === 'function') {
+                                logMessage('Auto building slot ' + (slotIndex + 1) + ': '
+                                    + (nextDef ? nextDef.name : 'none'));
+                            }
+                            if (typeof updateBehaviorSummary === 'function') {
+                                updateBehaviorSummary();
+                            }
+                            if (typeof runPlayerBehavior === 'function') {
+                                runPlayerBehavior('auto-building');
+                            }
+                        });
+
+                        setting.appendChild(name);
+                        setting.appendChild(select);
+                        item.appendChild(setting);
+                        list.appendChild(item);
+                        return;
+                    }
 
                     if (habit.id === 'tileHabitModel') {
                         const noneOption = document.createElement('option');

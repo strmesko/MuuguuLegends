@@ -5,6 +5,7 @@
 //
 //   1. Sleep
 //   2. Rest
+//   2.5. Auto building (SalemChizo)
 //   3. Harvest trees
 //   4. Quartermaster resource actions
 //   5. TileHabits model
@@ -18,6 +19,7 @@
 const PLAYER_BEHAVIOR_PRIORITIES = Object.freeze([
     { id: "sleep", name: "Sleep", rank: 1 },
     { id: "rest", name: "Rest", rank: 2 },
+    { id: "autobuilding", name: "Auto building", rank: 2.5 },
     { id: "treesharvest", name: "Harvest trees", rank: 3 },
     { id: "quartermaster", name: "Manage resources", rank: 4 },
     { id: "tilehabits", name: "Tile habits", rank: 4.5 },
@@ -122,6 +124,7 @@ function isActionManagedByEnabledHabit(actionId) {
 function getBehaviorRank(actionId) {
     if (actionId === "sleep") return 1;
     if (actionId === "rest") return 2;
+    if (typeof actionId === "string" && actionId.indexOf("build:") === 0) return 2.5;
     const tileHabit = typeof getSelectedTileHabitModel === "function"
         ? getSelectedTileHabitModel()
         : null;
@@ -210,6 +213,109 @@ function tryBehaviorRest() {
     if (typeof tryActivateAutoRest === "function") {
         return tryActivateAutoRest();
     }
+    return false;
+}
+
+const AUTO_BUILDING_BEHAVIOR_RANK = 2.5;
+
+function getActiveBuildBehaviorActionId() {
+    return getActiveTimedActionIdsForBehavior().find(function (actionId) {
+        return typeof actionId === "string"
+            && actionId.indexOf("build:") === 0;
+    }) || null;
+}
+
+// Auto building outranks harvesting, research and idle actions, so anything
+// above it must be stopped before construction can take the action slot.
+// Sleep and Rest are recovery and are never preempted here.
+function stopBehaviorActionsAboveRank(desiredRank) {
+    getActiveTimedActionIdsForBehavior().forEach(function (actionId) {
+        if (actionId === "sleep" || actionId === "rest") return;
+        if (getBehaviorRank(actionId) <= desiredRank) return;
+        const action = typeof getAction === "function"
+            ? getAction(actionId)
+            : null;
+        if (action && typeof stopTimedAction === "function") {
+            stopTimedAction(action);
+        }
+    });
+}
+
+function findAutoBuildingOnCurrentTile(defId) {
+    if (typeof currentTile === "undefined" || !currentTile
+        || !Array.isArray(currentTile.buildings)) {
+        return null;
+    }
+    let unfinished = null;
+    let completed = null;
+    currentTile.buildings.forEach(function (building) {
+        if (!building || building.removed || building.defId !== defId) return;
+        const uid = Number(building.uid) || 0;
+        if (building.completed) {
+            if (!completed || uid > (Number(completed.uid) || 0)) {
+                completed = building;
+            }
+            return;
+        }
+        if (!unfinished || uid > (Number(unfinished.uid) || 0)) {
+            unfinished = building;
+        }
+    });
+    return unfinished || completed;
+}
+
+function tryBehaviorAutoBuilding() {
+    if (typeof SALEM_CHIZO_TECHNOLOGY === "undefined"
+        || SALEM_CHIZO_TECHNOLOGY.level < 1) {
+        return false;
+    }
+    if (hasActiveRestorationActionForBehavior()) return false;
+    if (getActiveBuildBehaviorActionId()) return true;
+    if (typeof currentTile === "undefined" || !currentTile) return false;
+
+    const level = Math.max(0, Math.floor(Number(SALEM_CHIZO_TECHNOLOGY.level) || 0));
+    for (let slotIndex = 0; slotIndex < level; slotIndex++) {
+        const def = typeof getAutoBuildingSlotDefinition === "function"
+            ? getAutoBuildingSlotDefinition(slotIndex)
+            : null;
+        if (!def) continue;
+
+        let building = findAutoBuildingOnCurrentTile(def.id);
+        if (building && building.completed) continue;
+
+        const needsBuild = !building;
+        if (needsBuild && (typeof canBuildBuilding !== "function"
+            || !canBuildBuilding(def))) {
+            continue;
+        }
+
+        // Building comes first: clear lower-priority work before construction
+        // takes the slot, then make sure a slot is actually available.
+        stopBehaviorActionsAboveRank(AUTO_BUILDING_BEHAVIOR_RANK);
+        if (!ensureBehaviorSlot(AUTO_BUILDING_BEHAVIOR_RANK)) continue;
+
+        if (needsBuild) {
+            if (typeof performBuild !== "function" || !performBuild(def)) continue;
+            building = findAutoBuildingOnCurrentTile(def.id);
+            if (!building || building.completed) continue;
+        }
+
+        const actionId = typeof getBuildingActionId === "function"
+            ? getBuildingActionId(building)
+            : "build:" + building.uid;
+        let action = typeof getAction === "function" ? getAction(actionId) : null;
+        if (!action && typeof registerBuildingAction === "function") {
+            registerBuildingAction(building);
+            action = typeof getAction === "function" ? getAction(actionId) : null;
+        }
+        if (!action) continue;
+        if (typeof isActionActive === "function" && isActionActive(action.id)) {
+            return true;
+        }
+        if (typeof startTimedAction !== "function") continue;
+        if (startTimedAction(action, { remember: false })) return true;
+    }
+
     return false;
 }
 
@@ -592,6 +698,13 @@ function runPlayerBehavior(reason, options) {
     // Recovery is exclusive: lower tiers wait until rest or sleep ends.
     if ((typeof autoRestActive !== "undefined" && autoRestActive)
         || hasActiveRestorationActionForBehavior()) {
+        updateBehaviorSummary();
+        return true;
+    }
+
+    // Build first: when a SalemChizo slot has something to construct on this
+    // tile, construction runs before harvesting, research and idle behavior.
+    if (tryBehaviorAutoBuilding()) {
         updateBehaviorSummary();
         return true;
     }
