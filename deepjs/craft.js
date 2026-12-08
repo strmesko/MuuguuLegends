@@ -58,6 +58,7 @@ const CRAFT_GROUP_NAMES = Object.freeze({
     spears: "Spears",
     "leaf-clothing": "Leaf clothing",
     "linen-clothing": "Linen clothing",
+    "gilded-clothing": "Gilded clothing",
     containers: "Containers",
     cutlery: "Cutlery",
     pots: "Pots",
@@ -752,6 +753,46 @@ const LINEN_CLOTHING_RECIPES = Object.freeze([
     createLinenClothingRecipe("leggings", ITEM_IDS.LINEN_LEGGINGS, 5),
     createLinenClothingRecipe("boots", ITEM_IDS.LINEN_BOOTS, 5),
     createLinenClothingRecipe("anklet-i", ITEM_IDS.LINEN_ANKLET_I, 2),
+]);
+
+function createGildedClothingRecipe(id, itemId, clothAmount) {
+    const amount = Number.isFinite(clothAmount) && clothAmount > 0
+        ? clothAmount
+        : 3;
+    const group = (id === "pouch" || id === "basket-backpack")
+        ? "containers"
+        : "gilded-clothing";
+
+    return Object.freeze({
+        id: "gilded-" + id,
+        category: "common",
+        itemId: itemId,
+        skill: "tailoring",
+        group: group,
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.GILDED_CLOTH, amount: amount }),
+            Object.freeze({ resourceId: RESOURCE_IDS.FIBERS, amount: 1 }),
+        ]),
+    });
+}
+
+const GILDED_CLOTHING_RECIPES = Object.freeze([
+    createGildedClothingRecipe("pants", ITEM_IDS.GILDED_PANTS, 6),
+    createGildedClothingRecipe("hood", ITEM_IDS.GILDED_HOOD, 4),
+    createGildedClothingRecipe("mask", ITEM_IDS.GILDED_MASK, 3),
+    createGildedClothingRecipe("necklace", ITEM_IDS.GILDED_NECKLACE, 2),
+    createGildedClothingRecipe("shirt", ITEM_IDS.GILDED_SHIRT, 6),
+    createGildedClothingRecipe("shoulderpads", ITEM_IDS.GILDED_SHOULDERPADS, 4),
+    createGildedClothingRecipe("cloak", ITEM_IDS.GILDED_CLOAK, 7),
+    createGildedClothingRecipe("belt", ITEM_IDS.GILDED_BELT, 3),
+    createGildedClothingRecipe("pouch", ITEM_IDS.GILDED_POUCH, 5),
+    createGildedClothingRecipe("basket-backpack", ITEM_IDS.GILDED_BASKET_BACKPACK, 8),
+    createGildedClothingRecipe("glove-i", ITEM_IDS.GILDED_GLOVE_I, 2),
+    createGildedClothingRecipe("wristband-i", ITEM_IDS.GILDED_WRISTBAND_I, 2),
+    createGildedClothingRecipe("trousers", ITEM_IDS.GILDED_TROUSERS, 5),
+    createGildedClothingRecipe("leggings", ITEM_IDS.GILDED_LEGGINGS, 5),
+    createGildedClothingRecipe("boots", ITEM_IDS.GILDED_BOOTS, 5),
+    createGildedClothingRecipe("anklet-i", ITEM_IDS.GILDED_ANKLET_I, 2),
 ]);
 
 const KEBOB_INGREDIENT_IDS = Object.freeze(
@@ -2733,6 +2774,7 @@ const BASE_CRAFT_RECIPES = Object.freeze([
     createLeafClothingRecipe("boots", ITEM_IDS.LEAF_BOOTS),
     createLeafClothingRecipe("anklet-i", ITEM_IDS.LEAF_ANKLET_I),
     ...LINEN_CLOTHING_RECIPES,
+    ...GILDED_CLOTHING_RECIPES,
     ...SAUCE_RECIPES,
     ...ASIAN_SAUCE_RECIPES,
     ...ARABIC_SAUCE_RECIPES,

@@ -297,6 +297,11 @@ const QUARTERMISTER_SMITHING_TARGETS = (function () {
         });
     });
 
+    addTarget("QuickLime", "Quick Lime", RESOURCE_IDS.QUICK_LIME,
+        "makequicklime", "Make quick lime");
+    addTarget("GildedCloth", "Gilded Cloth", RESOURCE_IDS.GILDED_CLOTH,
+        "makegildedcloth", "Make gilded cloth");
+
     return targets;
 })();
 

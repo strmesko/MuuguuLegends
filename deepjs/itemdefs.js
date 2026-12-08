@@ -348,6 +348,22 @@ const ITEM_IDS = Object.freeze({
     FISH_PIZZA: ITEM_ID_BASE + 463,
     CARVED_GEMSTONE: ITEM_ID_BASE + 464,
     RING: ITEM_ID_BASE + 465,
+    GILDED_PANTS: ITEM_ID_BASE + 600,
+    GILDED_HOOD: ITEM_ID_BASE + 601,
+    GILDED_MASK: ITEM_ID_BASE + 602,
+    GILDED_NECKLACE: ITEM_ID_BASE + 603,
+    GILDED_SHIRT: ITEM_ID_BASE + 604,
+    GILDED_SHOULDERPADS: ITEM_ID_BASE + 605,
+    GILDED_CLOAK: ITEM_ID_BASE + 606,
+    GILDED_BELT: ITEM_ID_BASE + 607,
+    GILDED_POUCH: ITEM_ID_BASE + 608,
+    GILDED_BASKET_BACKPACK: ITEM_ID_BASE + 609,
+    GILDED_GLOVE_I: ITEM_ID_BASE + 610,
+    GILDED_WRISTBAND_I: ITEM_ID_BASE + 611,
+    GILDED_TROUSERS: ITEM_ID_BASE + 612,
+    GILDED_LEGGINGS: ITEM_ID_BASE + 613,
+    GILDED_BOOTS: ITEM_ID_BASE + 614,
+    GILDED_ANKLET_I: ITEM_ID_BASE + 615,
 });
 
 const ITEM_KINDS = Object.freeze({
@@ -1029,6 +1045,34 @@ function createLinenClothingDefinition(id, name, slot, icon, equipSlots, descrip
         statMultiplier: 3,
         propertyMultiplier: 3,
         description: description || "Woven linen clothing. Three times sturdier than leaves.",
+    });
+}
+
+// Gilded clothing mirrors the linen set but is four times sturdier and carries
+// the flat luck bonus of gold without multiplying it with the other stats.
+function createGildedClothingDefinition(id, name, slot, icon, equipSlots, description) {
+    const allowedSlots = Array.isArray(equipSlots) && equipSlots.length
+        ? equipSlots.slice()
+        : [slot];
+
+    return Object.freeze({
+        id: id,
+        name: name,
+        kind: ITEM_KINDS.Equipment,
+        slot: slot,
+        equipSlots: Object.freeze(allowedSlots),
+        stackable: false,
+        weight: 0.05,
+        rarity: ITEM_RARITIES.Common,
+        quality: 1,
+        durability: 10,
+        icon: icon,
+        stats: Object.freeze({ defence: 1 }),
+        bonusStats: Object.freeze({ luck: GOLD_LUCK_BONUS }),
+        statMultiplier: 12,
+        propertyMultiplier: 12,
+        description: description
+            || "Gilded cloth clothing. Four times sturdier than linen, and gold thread brings luck.",
     });
 }
 
@@ -2620,6 +2664,59 @@ const ITEM_DEFS = Object.freeze({
         ITEM_IDS.LINEN_ANKLET_I, "Linen Anklet I", "ankle1", "linenankleti",
         ["ankle1", "ankle2"]
     ),
+    [ITEM_IDS.GILDED_PANTS]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_PANTS, "Gilded Pants", "pants", "gildedpants"
+    ),
+    [ITEM_IDS.GILDED_HOOD]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_HOOD, "Gilded Hood", "head", "gildedhood"
+    ),
+    [ITEM_IDS.GILDED_MASK]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_MASK, "Gilded Mask", "face", "gildedmask"
+    ),
+    [ITEM_IDS.GILDED_NECKLACE]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_NECKLACE, "Gilded Necklace", "neck", "gildednecklace"
+    ),
+    [ITEM_IDS.GILDED_SHIRT]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_SHIRT, "Gilded Shirt", "torso", "gildedshirt"
+    ),
+    [ITEM_IDS.GILDED_SHOULDERPADS]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_SHOULDERPADS, "Gilded Shoulderpads", "shoulders", "gildedshoulderpads"
+    ),
+    [ITEM_IDS.GILDED_CLOAK]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_CLOAK, "Gilded Cloak", "back", "gildedcloak"
+    ),
+    [ITEM_IDS.GILDED_BELT]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_BELT, "Gilded Belt", "belt", "gildedbelt"
+    ),
+    [ITEM_IDS.GILDED_POUCH]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_POUCH, "Gilded Pouch", "pounch", "gildedpouch"
+    ),
+    [ITEM_IDS.GILDED_BASKET_BACKPACK]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_BASKET_BACKPACK, "Gilded Basket Backpack", "backpack",
+        "gildedbasketbackpack", null,
+        "A sturdy gilded bag for carrying equipment."
+    ),
+    [ITEM_IDS.GILDED_GLOVE_I]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_GLOVE_I, "Gilded Glove I", "glove1", "gildedglovei",
+        ["glove1", "glove2"]
+    ),
+    [ITEM_IDS.GILDED_WRISTBAND_I]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_WRISTBAND_I, "Gilded Wristband I", "wrist1", "gildedwristbandi",
+        ["wrist1", "wrist2"]
+    ),
+    [ITEM_IDS.GILDED_TROUSERS]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_TROUSERS, "Gilded Trousers", "pants", "gildedtrousers"
+    ),
+    [ITEM_IDS.GILDED_LEGGINGS]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_LEGGINGS, "Gilded Leggings", "legs", "gildedleggings"
+    ),
+    [ITEM_IDS.GILDED_BOOTS]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_BOOTS, "Gilded Boots", "feet", "gildedboots"
+    ),
+    [ITEM_IDS.GILDED_ANKLET_I]: createGildedClothingDefinition(
+        ITEM_IDS.GILDED_ANKLET_I, "Gilded Anklet I", "ankle1", "gildedankleti",
+        ["ankle1", "ankle2"]
+    ),
     ...METAL_VARIANT_ITEM_DEFS,
     ...METAL_POT_ITEM_DEFS,
     ...METAL_PAN_ITEM_DEFS,
@@ -3748,6 +3845,16 @@ class ItemInstance {
             stats[statName] = roundItemNumber(
                 baseStats[statName] * multiplier * statMultiplier
             );
+        });
+
+        // Flat bonuses (for example gold luck) are added after scaling so the
+        // metal bonus stays constant regardless of item power or multipliers.
+        const bonusStats = this.definition.bonusStats || {};
+        Object.keys(bonusStats).forEach(function (statName) {
+            const value = Number(bonusStats[statName]);
+            if (Number.isFinite(value)) {
+                stats[statName] = roundItemNumber((stats[statName] || 0) + value);
+            }
         });
 
         return stats;
