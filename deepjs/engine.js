@@ -1893,8 +1893,11 @@ function runSearchProduction(diff) {
     if (actionStates.search !== Activity.Active) return;
     if (currentTile.revealed <= 0) return;
 
+    const seconds = capGatheringSeconds(diff);
+    if (seconds <= 0) return;
+
     const distanceDivisor = 1 + Math.abs(currentTile.x + currentTile.y) / 10;
-    const searchPower = (Math.sqrt(getEffectiveLevel("per") * getEffectiveLevel("exploration"))) * diff / distanceDivisor * getActionEffectivenessMultiplier("search");
+    const searchPower = (Math.sqrt(getEffectiveLevel("per") * getEffectiveLevel("exploration"))) * seconds / distanceDivisor * getActionEffectivenessMultiplier("search");
     const searchGain = SEARCH_UNITS_RATE * searchPower;
     const previousMax = Math.max(
         Number(currentTile.maxSearchUnits) || 0,
@@ -1904,8 +1907,8 @@ function runSearchProduction(diff) {
     currentTile.maxSearchUnits = round2(previousMax + searchGain);
     currentTile.investigated = Math.min(currentTile.revealed, currentTile.investigated + SEARCH_INVESTIGATION_RATE * searchPower);
     addLandRolls(currentTile, round2(searchPower));
-    player.per.addexp(0.5 * diff);
-    player.exploration.addexp(1 * diff);
+    player.per.addexp(0.5 * seconds);
+    player.exploration.addexp(1 * seconds);
 }
 
 function getRestManaRegenPerSecond() {
@@ -2085,7 +2088,7 @@ function convertCallOfNatureTerrain(tile, level) {
 function runCommuneWithNatureProduction(diff) {
     if (actionStates.communewithnature !== Activity.Active) return;
 
-    const seconds = Math.max(0, Number(diff) || 0);
+    const seconds = capGatheringSeconds(diff);
     if (seconds <= 0) return;
 
     const power = getCallOfNatureActionPower();
@@ -3025,7 +3028,7 @@ function runFishingProduction(diff) {
     const power = getFishingActionPower(currentTile);
     if (!(power > 0)) return;
 
-    const seconds = Math.max(0, Number(diff) || 0);
+    const seconds = capGatheringSeconds(diff);
     if (seconds <= 0) return;
 
     fishingState.progress += seconds;
@@ -3591,6 +3594,63 @@ function resolveIntervalResourceRolls(seconds, entries) {
     });
 }
 
+// Independent per-second rolls over a whole span, without iterating every
+// second. Whole seconds use the same hybrid binomial sampler as Forage, so a
+// long background tick costs one roll per resource instead of one per second.
+// The fractional tail keeps the old single-interval behaviour.
+function resolvePerSecondResourceRolls(seconds, entries) {
+    const duration = Math.max(0, Number(seconds) || 0);
+    if (!(duration > 0) || !Array.isArray(entries) || !entries.length) return;
+
+    const wholeSeconds = Math.floor(duration);
+    if (wholeSeconds > 0) {
+        resolveHybridResourceRolls(wholeSeconds, entries.map(function (entry) {
+            return {
+                chance: Math.max(0, Math.min(
+                    1,
+                    Number(entry.chancePerSecond) || 0
+                )),
+                amount: Math.max(0, Number(entry.amountPerSecond) || 0),
+                quality: entry.quality,
+                add: entry.add,
+            };
+        }));
+    }
+
+    const fractionalSecond = duration - wholeSeconds;
+    if (fractionalSecond <= 0.0001) return;
+
+    entries.forEach(function (entry) {
+        const chancePerSecond = Math.max(0, Math.min(
+            1,
+            Number(entry.chancePerSecond) || 0
+        ));
+        if (!(chancePerSecond > 0)) return;
+
+        const chance = 1 - Math.pow(1 - chancePerSecond, fractionalSecond);
+        if (Math.random() >= chance) return;
+
+        const amount = (Number(entry.amountPerSecond) || 0) * fractionalSecond;
+        if (amount > 0) entry.add(amount, entry.quality);
+    });
+}
+
+// Hard safety cap for one gathering production call. simulateTimePassage
+// already slices running actions at SIMULATION_ACTIVE_SLICE_SECONDS; surplus
+// time beyond this cap is dropped just like Forage drops surplus ticks, so a
+// single oversized diff can never start an unbounded per-second loop.
+const GATHERING_MAX_SECONDS_PER_LOOP = 300;
+const GATHERING_MAX_LOG_ENTRIES = 12;
+
+function capGatheringSeconds(diff, maxSeconds) {
+    const total = Math.max(0, Number(diff) || 0);
+    const cap = Math.max(
+        0,
+        Number(maxSeconds) || GATHERING_MAX_SECONDS_PER_LOOP
+    );
+    return Math.min(total, cap);
+}
+
 function getForageRollData(difficulty, resourceId, profitAmount, quality, findMultiplier) {
     const multiplier = getResourceMultiplier(currentTile, resourceId);
     const spaceMultiplier = getForageSpaceMultiplier(resourceId);
@@ -3897,7 +3957,7 @@ function selectTreeHarvestTarget(tile) {
     return options[options.length - 1].name;
 }
 
-function ensureTreeHarvestTarget(tile) {
+function ensureTreeHarvestTarget(tile, quiet) {
     if (!tile) return null;
 
     if (treeHarvestState.tileX !== tile.x || treeHarvestState.tileY !== tile.y) {
@@ -3914,7 +3974,7 @@ function ensureTreeHarvestTarget(tile) {
     const species = selectTreeHarvestTarget(tile);
     treeHarvestState.species = species;
     treeHarvestState.progress = 0;
-    if (species) logMessage("You start harvesting " + species);
+    if (species && !quiet) logMessage("You start harvesting " + species);
     return species;
 }
 
@@ -3951,7 +4011,7 @@ function runTreesHarvestProduction(diff) {
     const tile = getTreeHarvestTile();
     if (!tile || !hasHarvestableTrees(tile)) return;
 
-    let remaining = Math.max(0, Number(diff) || 0);
+    let remaining = capGatheringSeconds(diff);
     if (!Number.isFinite(remaining) || remaining <= 0) return;
 
     const timeMultiplier = getTreeHarvestTimeMultiplier();
@@ -3960,10 +4020,22 @@ function runTreesHarvestProduction(diff) {
     const quality = getTreeHarvestQuality();
     if (!Number.isFinite(amountPerSecond) || amountPerSecond <= 0) return;
 
+    // Batched ticks harvest several trees at once. Suppress the per-tree log
+    // and report one summary line instead of flooding the log.
+    const batching = remaining > 1.001;
+    const harvested = [];
+    const logHarvested = function (species) {
+        if (batching) {
+            harvested.push(species);
+        } else {
+            logMessage(species + " is now Harvested");
+        }
+    };
+
     let harvestGuard = 0;
     while (remaining > 0 && harvestGuard < 1000) {
         harvestGuard += 1;
-        const species = ensureTreeHarvestTarget(tile);
+        const species = ensureTreeHarvestTarget(tile, batching);
         if (!species) break;
 
         const resourceId = TREE_HARVEST_RESOURCES[species];
@@ -3976,7 +4048,7 @@ function runTreesHarvestProduction(diff) {
 
         if (secondsLeft <= 0) {
             markTreeHarvested(tile, species);
-            logMessage(species + " is now Harvested");
+            logHarvested(species);
             treeHarvestState.species = null;
             treeHarvestState.progress = 0;
             continue;
@@ -3998,10 +4070,21 @@ function runTreesHarvestProduction(diff) {
 
         if (treeHarvestState.progress >= harvestDuration) {
             markTreeHarvested(tile, species);
-            logMessage(species + " is now Harvested");
+            logHarvested(species);
             treeHarvestState.species = null;
             treeHarvestState.progress = 0;
         }
+    }
+
+    if (harvested.length === 1) {
+        logMessage(harvested[0] + " is now Harvested");
+    } else if (harvested.length > 1) {
+        const preview = harvested.slice(0, GATHERING_MAX_LOG_ENTRIES);
+        const suffix = harvested.length > preview.length
+            ? " and " + (harvested.length - preview.length) + " more"
+            : "";
+        logMessage("Harvested " + harvested.length + " trees: "
+            + preview.join(", ") + suffix + ".");
     }
 }
 
@@ -4069,7 +4152,7 @@ function runFarmHarvestProduction(diff) {
         farmHarvestState.progress = 0;
     }
 
-    const seconds = Math.max(0, Number(diff) || 0);
+    const seconds = capGatheringSeconds(diff);
     if (seconds <= 0) return;
 
     farmHarvestState.progress += seconds;
@@ -4231,7 +4314,7 @@ function runPlantImproveProduction(kind, state, skillKey, diff) {
     if (!candidates.length) return;
     if (getFertileSoilAmount() < PLANT_IMPROVE_SOIL_AMOUNT) return;
 
-    const seconds = Math.max(0, Number(diff) || 0);
+    const seconds = capGatheringSeconds(diff);
     if (seconds <= 0) return;
 
     state.progress += seconds;
@@ -4504,7 +4587,7 @@ function runTreeBenderProduction(diff) {
         return;
     }
 
-    const seconds = Math.max(0, Number(diff) || 0);
+    const seconds = capGatheringSeconds(diff);
     if (seconds <= 0) return;
 
     const power = getTreeBenderPower();
@@ -4564,7 +4647,7 @@ function runCutTreeProduction(diff) {
         return;
     }
 
-    const seconds = Math.max(0, Number(diff) || 0);
+    const seconds = capGatheringSeconds(diff);
     if (seconds <= 0) return;
 
     setCutTreeTile(tile);
@@ -4645,7 +4728,6 @@ function runCutTreeProduction(diff) {
 // rolls every soil resource independently. Digging power is the best digging
 // tool carried in the inventory or equipped.
 const DIG_STAMINA_PER_SECOND = 1.75;
-const DIG_MAX_SECONDS_PER_LOOP = 60;
 // The base chance is per second; harder soils are proportionally rarer.
 const DIG_BASE_CHANCE_PER_SECOND = 0.2;
 const DIG_RESOURCE_ROLLS = Object.freeze([
@@ -4773,7 +4855,7 @@ function rollDigResources(power, seconds, quality, foundTotals) {
         });
     });
 
-    resolveIntervalResourceRolls(seconds, entries);
+    resolvePerSecondResourceRolls(seconds, entries);
 }
 
 function runExtractionSlice(seconds, config) {
@@ -4827,15 +4909,9 @@ function runExtractionSlice(seconds, config) {
 
     const foundTotals = Object.create(null);
 
-    const wholeSeconds = Math.floor(actualSeconds);
-    for (let second = 0; second < wholeSeconds; second++) {
-        config.rollResources(power, 1, quality, foundTotals);
-    }
-
-    const partialSecond = actualSeconds - wholeSeconds;
-    if (partialSecond > 0.0001) {
-        config.rollResources(power, partialSecond, quality, foundTotals);
-    }
+    // One batched roll for the whole span: per-second chances are sampled with
+    // the hybrid binomial helper instead of looping once per second.
+    config.rollResources(power, actualSeconds, quality, foundTotals);
 
     (config.experience || []).forEach(function (reward) {
         const entry = player[reward.key];
@@ -4855,28 +4931,22 @@ function runExtractionSlice(seconds, config) {
     }
 }
 
-// Long ticks (offline simulation, Focus time skips) are processed in slices of
-// config.maxSeconds so the whole period produces resources instead of only the
-// first minute.
+// One bounded batch per production call. Anything beyond the cap is dropped
+// (simulateTimePassage already feeds at most SIMULATION_ACTIVE_SLICE_SECONDS).
 function runExtractionProduction(diff, config) {
     if (!config) return;
 
     const actionId = config.actionId;
-    const total = Math.max(0, Number(diff) || 0);
+    if (actionStates[actionId] !== Activity.Active) return;
+
+    const total = capGatheringSeconds(diff);
     if (total <= 0) return;
 
-    let remaining = total;
-    while (remaining > 0.0001) {
-        if (actionStates[actionId] !== Activity.Active) return;
-        const slice = Math.min(remaining, config.maxSeconds);
-        runExtractionSlice(slice, config);
-        remaining -= slice;
-    }
+    runExtractionSlice(total, config);
 }
 
 const DIG_EXTRACTION = Object.freeze({
     actionId: "dig",
-    maxSeconds: DIG_MAX_SECONDS_PER_LOOP,
     baseStaminaPerSecond: DIG_STAMINA_PER_SECOND,
     toolPowerType: "digging",
     toolPowerMessage: "You need at least 1 Digging power to dig",
@@ -4901,7 +4971,6 @@ function runDigProduction(diff) {
 // or equipped mining tool) and rolls ore, stone, ice and coral resources tied
 // to the tile's space composition.
 const MINING_STAMINA_PER_SECOND = 6.25;
-const MINING_MAX_SECONDS_PER_LOOP = 60;
 const MINING_BASE_CHANCE_PER_SECOND = 0.2;
 // Every mined Rock has a 1-in-10 chance to be replaced by a special stone.
 const MINING_SPECIAL_REPLACE_CHANCE = 0.1;
@@ -5059,18 +5128,28 @@ function rollMiningGem(seconds, quality, foundTotals) {
     const chancePerSecond = Math.min(1, getMiningGemChancePerSecond());
     if (!(chancePerSecond > 0)) return null;
 
-    // Every unlocked type is rolled independently for this time span.
-    const chance = 1 - Math.pow(1 - chancePerSecond, duration);
+    // Every unlocked type rolls independently each second. Batch the whole
+    // span with the hybrid binomial sampler instead of looping per second.
     const progression = getMiningGemProgression();
     const found = [];
+    const wholeSeconds = Math.floor(duration);
+    const fractionalSecond = duration - wholeSeconds;
+    const fractionalChance = fractionalSecond > 0.0001
+        ? 1 - Math.pow(1 - chancePerSecond, fractionalSecond)
+        : 0;
 
     for (let index = 0; index < unlocked; index++) {
-        if (Math.random() >= chance) continue;
+        let hits = sampleBinomialCount(wholeSeconds, chancePerSecond);
+        if (fractionalSecond > 0.0001 && Math.random() < fractionalChance) {
+            hits += 1;
+        }
+        if (hits <= 0) continue;
+
         const resourceId = progression[index];
         if (resourceId == null) continue;
-        addResource(resourceId, 1, quality);
+        addResource(resourceId, hits, quality);
         if (foundTotals) {
-            foundTotals[resourceId] = (foundTotals[resourceId] || 0) + 1;
+            foundTotals[resourceId] = (foundTotals[resourceId] || 0) + hits;
         }
         found.push(resourceId);
     }
@@ -5090,21 +5169,25 @@ function getAvailableMiningSpecialStones() {
 
 function addMiningRockOrSpecial(amount, quality, foundTotals) {
     const specialStones = getAvailableMiningSpecialStones();
-    const wholeUnits = Math.floor(amount);
+    const wholeUnits = Math.max(0, Math.floor(amount));
     let rocks = amount - wholeUnits;
 
-    for (let unit = 0; unit < wholeUnits; unit++) {
-        if (specialStones.length > 0
-            && Math.random() < MINING_SPECIAL_REPLACE_CHANCE) {
-            const special = specialStones[
-                Math.floor(Math.random() * specialStones.length)
-            ];
-            addResource(special.resourceId, 1, quality);
-            foundTotals[special.resourceId] =
-                (foundTotals[special.resourceId] || 0) + 1;
-        } else {
-            rocks += 1;
-        }
+    // Batch the 1-in-10 special replacement instead of checking every rock.
+    const specialChance = specialStones.length > 0
+        ? MINING_SPECIAL_REPLACE_CHANCE
+        : 0;
+    const specialCount = specialChance > 0
+        ? Math.min(wholeUnits, sampleBinomialCount(wholeUnits, specialChance))
+        : 0;
+    rocks += wholeUnits - specialCount;
+
+    for (let unit = 0; unit < specialCount; unit++) {
+        const special = specialStones[
+            Math.floor(Math.random() * specialStones.length)
+        ];
+        addResource(special.resourceId, 1, quality);
+        foundTotals[special.resourceId] =
+            (foundTotals[special.resourceId] || 0) + 1;
     }
 
     const roundedRocks = round2(rocks);
@@ -5147,13 +5230,12 @@ function rollMiningResources(power, seconds, quality, foundTotals, yieldMultipli
         });
     });
 
-    resolveIntervalResourceRolls(seconds, entries);
+    resolvePerSecondResourceRolls(seconds, entries);
     rollMiningGem(seconds, quality, foundTotals);
 }
 
 const MINING_EXTRACTION = Object.freeze({
     actionId: "mining",
-    maxSeconds: MINING_MAX_SECONDS_PER_LOOP,
     baseStaminaPerSecond: MINING_STAMINA_PER_SECOND,
     toolPowerType: "mining",
     toolPowerMessage: "You need at least 1 Mining power to mine",
