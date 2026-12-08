@@ -312,7 +312,14 @@ function createNpc(typeId, x, y, options) {
         ? Math.floor(forcedLevel)
         : getNpcLevelForTile(x, y);
 
-    return new Npc(preset, level, x, y);
+    const npc = new Npc(preset, level, x, y);
+    if (options && typeof options.name === "string" && options.name.trim()) {
+        npc.name = options.name.trim();
+    } else if (typeId === NPC_TYPE_IDS.FAIRY
+        && typeof window.getRandomFairyName === "function") {
+        npc.name = window.getRandomFairyName();
+    }
+    return npc;
 }
 
 function spawnNpc(typeId, x, y, options) {
@@ -870,6 +877,7 @@ function serializeNpcs() {
         return {
             uid: npc.uid,
             type: npc.type,
+            name: npc.name,
             level: npc.lvl,
             x: npc.x,
             y: npc.y,
@@ -919,6 +927,12 @@ function restoreNpcs(savedNpcs) {
         if (Number.isInteger(savedUid) && savedUid > 0) {
             npc.uid = savedUid;
             nextNpcUid = Math.max(nextNpcUid, savedUid + 1);
+        }
+        if (typeof saved.name === "string" && saved.name.trim()) {
+            npc.name = saved.name.trim();
+        } else if (npc.type === NPC_TYPE_IDS.FAIRY
+            && typeof window.getRandomFairyName === "function") {
+            npc.name = window.getRandomFairyName();
         }
 
         if (saved.mood != null) npc.mood = clampNpcMood(saved.mood);
