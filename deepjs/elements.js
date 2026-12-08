@@ -2062,6 +2062,10 @@ function renderStatusIcons() {
             if (input) input.value = String(getQuartermisterTarget(habit.id));
         });
         updateQuartermisterStatusLabels();
+
+        const bulkInput = document.getElementById('habitsetting-bulkTarget');
+        if (bulkInput) updateQuartermisterBulkFocusLabel(bulkInput.value);
+
         if (typeof updateBehaviorSummary === "function") updateBehaviorSummary();
     }
 
@@ -2073,6 +2077,147 @@ function renderStatusIcons() {
                 ? "1 FP"
                 : "Action is not available";
         });
+    }
+
+    function getVisibleQuartermisterHabits() {
+        return getQuartermisterHabits().filter(function (habit) {
+            const technology = typeof getHabitTechnology === "function"
+                ? getHabitTechnology(habit)
+                : null;
+            return !!technology && technology.level >= habit.requiredLevel;
+        });
+    }
+
+    // Positive values refund FP, negative values spend FP. Only the 0 <-> >0
+    // transition costs or refunds; changing an enabled target is free.
+    function getQuartermisterBulkFocusChange(value) {
+        const target = Math.max(0, Math.floor(Number(value) || 0));
+        let change = 0;
+
+        getVisibleQuartermisterHabits().forEach(function (habit) {
+            const cost = Math.max(0, Number(habit.focusCost) || 0);
+            if (cost <= 0) return;
+
+            const current = getQuartermisterTarget(habit.id);
+            if (target > 0 && current <= 0) {
+                change -= cost;
+            } else if (target === 0 && current > 0) {
+                change += cost;
+            }
+        });
+
+        return change;
+    }
+
+    function updateQuartermisterBulkFocusLabel(value) {
+        const label = document.getElementById('habitsettingvalue-bulkTarget');
+        if (!label) return;
+
+        const change = getQuartermisterBulkFocusChange(value);
+        label.innerText = change === 0
+            ? "0 FP"
+            : (change > 0 ? "+" + change + " FP" : change + " FP");
+    }
+
+    function applyQuartermisterBulkTarget(value) {
+        const target = Math.max(0, Math.floor(Number(value) || 0));
+        const habits = getVisibleQuartermisterHabits();
+        if (!habits.length) return false;
+
+        const focusChange = getQuartermisterBulkFocusChange(target);
+        if (focusChange < 0 && focusPoints < -focusChange) {
+            if (typeof logMessage === "function") {
+                logMessage("Not enough focus points to set all targets (need "
+                    + (-focusChange) + " FP, have " + focusPoints + " FP).");
+            }
+            return false;
+        }
+
+        focusPoints += focusChange;
+        habits.forEach(function (habit) {
+            setQuartermisterTarget(habit.id, target);
+        });
+
+        if (typeof updateFocusPointsDisplay === "function") {
+            updateFocusPointsDisplay();
+        }
+        if (typeof updateHabitSettings === "function") {
+            updateHabitSettings();
+        } else {
+            updateQuartermisterBulkFocusLabel(target);
+            updateQuartermisterStatusLabels();
+        }
+
+        if (typeof logMessage === "function") {
+            let fpText = "";
+            if (focusChange < 0) {
+                fpText = " (-" + (-focusChange) + " FP)";
+            } else if (focusChange > 0) {
+                fpText = " (+" + focusChange + " FP refunded)";
+            }
+            logMessage("Set all Manage Resources targets to "
+                + target + fpText + ".");
+        }
+        return true;
+    }
+
+    function createQuartermisterBulkSetting() {
+        const item = document.createElement('div');
+        item.className = 'habititem habititem-setting habitbulk-setting';
+        item.id = 'habitbulk-manageResources';
+
+        const setting = document.createElement('div');
+        setting.className = 'habitsetting';
+        setting.setAttribute('data-tooltip',
+            'Set every visible Manage Resources target to the same value. '
+            + 'Enabling a target costs 1 FP; setting it to 0 refunds 1 FP.');
+
+        const name = document.createElement('span');
+        name.className = 'habitname';
+        name.innerText = 'Set all of them to:';
+
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.className = 'habitrange habitnumber';
+        input.id = 'habitsetting-bulkTarget';
+        input.min = '0';
+        input.step = '1';
+        input.value = '0';
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'habitbulk-button';
+        button.id = 'habitsetting-bulkApply';
+        button.innerText = 'Set';
+
+        const valueLabel = document.createElement('span');
+        valueLabel.className = 'habitrangevalue quartermisterstatus';
+        valueLabel.id = 'habitsettingvalue-bulkTarget';
+        valueLabel.innerText = '0 FP';
+
+        const apply = function () {
+            const value = Math.max(0, Math.floor(Number(input.value) || 0));
+            input.value = String(value);
+            applyQuartermisterBulkTarget(value);
+        };
+
+        input.addEventListener('input', function () {
+            updateQuartermisterBulkFocusLabel(input.value);
+        });
+        input.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                apply();
+            }
+        });
+        button.addEventListener('click', apply);
+
+        setting.appendChild(name);
+        setting.appendChild(input);
+        setting.appendChild(button);
+        setting.appendChild(valueLabel);
+        item.appendChild(setting);
+        return item;
     }
 
     function updateHabitVisibility(){
@@ -2139,6 +2284,10 @@ function renderStatusIcons() {
             categoryTitle.className = 'habitcategorytitle';
             categoryTitle.innerText = category.name;
             categoryElement.appendChild(categoryTitle);
+
+            if (category.id === 'manageResources') {
+                categoryElement.appendChild(createQuartermisterBulkSetting());
+            }
 
             const list = document.createElement('ul');
             list.className = 'habitlist';
@@ -2234,6 +2383,9 @@ function renderStatusIcons() {
                         valueLabel.innerText = isQuartermisterActionAvailable(habit)
                             ? '1 FP'
                             : 'Action is not available';
+
+                        const bulkInput = document.getElementById('habitsetting-bulkTarget');
+                        if (bulkInput) updateQuartermisterBulkFocusLabel(bulkInput.value);
                     });
 
                     setting.appendChild(name);

@@ -592,6 +592,20 @@ body{font-size:max(6px,1em);}
   .habititem.habititem-setting {
     height: 22px;
   }
+  .habitbulk-button {
+    flex: 0 0 auto;
+    height: 16px;
+    padding: 0 6px;
+    font: max(6px, 0.65em) "SimSun";
+    color: #1f5f2a;
+    background: #e9ffd6;
+    border: 1px solid #8bc34a;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .habitbulk-button:hover {
+    background: #d6f7b0;
+  }
   .habitsetting {
     display: flex;
     align-items: center;
