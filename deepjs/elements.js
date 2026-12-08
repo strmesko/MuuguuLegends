@@ -1940,7 +1940,7 @@ function renderStatusIcons() {
     createChildElement('button', 'habit-skill', QUARTERMISTER_TECHNOLOGY.name, 'habitquartermister', 'habitquartermisternode', QUARTERMISTER_TECHNOLOGY.getDescription());
     decorateResearchNode('habitquartermister', 'fa-clipboard', QUARTERMISTER_TECHNOLOGY);
     createChildElement('ul', 'habit-children', '', 'habitmultitilemacrochildren', 'habitquartermisternode', '');
-    createChildElement('li', 'habit-node', '', 'habitmultitilemacronode', 'habitmultitilemacrochildren', '');
+    createChildElement('li', 'habit-node open', '', 'habitmultitilemacronode', 'habitmultitilemacrochildren', '');
     createChildElement('button', 'habit-skill', MULTI_TILE_MACRO_TECHNOLOGY.name, 'habitmultitilemacro', 'habitmultitilemacronode', MULTI_TILE_MACRO_TECHNOLOGY.getDescription());
     decorateResearchNode('habitmultitilemacro', 'fa-map-signs', MULTI_TILE_MACRO_TECHNOLOGY);
     createChildElement('ul', 'habit-children', '', 'habitsalemchizochildren', 'habitmultitilemacronode', '');
