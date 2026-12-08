@@ -60,6 +60,22 @@ function updateCharacterHeader() {
 }
 
 function refreshNumberFormatDisplay() {
+    if (typeof logScroll !== "undefined" && logScroll) {
+        Array.prototype.forEach.call(logScroll.children, function (entry) {
+            const textSpan = entry.querySelector(".log-text");
+            if (!textSpan) return;
+            const rawHtml = entry.dataset.logHtml;
+            if (typeof rawHtml === "string") {
+                textSpan.innerHTML = rawHtml;
+            } else if (entry.dataset.logText) {
+                textSpan.innerHTML = highlightLogText(entry.dataset.logText);
+            }
+        });
+    }
+    if (typeof activeCombat !== "undefined" && activeCombat
+        && typeof renderCombatOverlay === "function") {
+        renderCombatOverlay();
+    }
     if (typeof updateGUI === "function") updateGUI();
     if (typeof renderCraftPanels === "function") renderCraftPanels();
     if (typeof renderBuildPanels === "function") renderBuildPanels();
@@ -5838,6 +5854,7 @@ function logMessage(logText, options){
         ? options.html
         : highlightLogText(text);
 
+    entry.dataset.logHtml = html;
     entry.innerHTML = '<span class="log-text">' + html + '</span><span class="log-count"></span>';
 
     logMessageCount++;
