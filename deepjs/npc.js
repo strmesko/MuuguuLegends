@@ -414,7 +414,7 @@ function createNpcPlayAction(npc) {
 
     return {
         id: actionId,
-        label: "Play with " + npc.name,
+        label: 'Play with "' + npc.name + '"',
         tags: ["social", "childish"],
         noRepetitionBoredom: true,
         description: function () {
