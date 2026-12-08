@@ -1184,6 +1184,41 @@ const ACTIONS = [
         run: runCutTreeProduction,
     },
     {
+        id: "treebender",
+        label: "Tree bender",
+        tags: ["harvest"],
+        description: function () {
+            const power = typeof getTreeBenderPower === "function"
+                ? getTreeBenderPower()
+                : 0;
+            const mana = typeof getTreeBenderManaPerSecond === "function"
+                ? getTreeBenderManaPerSecond()
+                : 0;
+            return "Draw timber from living trees without felling them."
+                + "<br>Each second grants 1/60 of a tree's logs and byproducts."
+                + "<br>Action power: 1 + sqrt(Soul * Call of nature)."
+                + "<br>Mana cost: " + round2(mana) + " per second."
+                + "<br>Requires trees, Call of Nature 30 and Lumberjack 20.";
+        },
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You begin bending the trees to your will",
+        stopMessage: "You stop bending the trees",
+        completeMessage: "There are no trees here to bend",
+        isVisible: function () {
+            return typeof hasCuttableTrees === "function"
+                && hasCuttableTrees()
+                && typeof getEffectiveLevel === "function"
+                && getEffectiveLevel("callofnature") >= 30
+                && getEffectiveLevel("lumberjack") >= 20;
+        },
+        isComplete: function () {
+            return typeof hasCuttableTrees === "function"
+                && !hasCuttableTrees();
+        },
+        run: runTreeBenderProduction,
+    },
+    {
         id: "dig",
         label: "Dig",
         tags: ["harvest"],

@@ -4463,6 +4463,78 @@ function getCutTreeQuality(power) {
     return applyWellFedActionQuality(1 + power);
 }
 
+function getTreeBenderPower() {
+    const sou = Math.max(1, Number(getEffectiveLevel("sou")) || 0);
+    const callOfNature = Math.max(
+        1,
+        Number(getEffectiveLevel("callofnature")) || 0
+    );
+    return 1 + Math.sqrt(sou * callOfNature);
+}
+
+function getTreeBenderManaPerSecond() {
+    return round2(
+        getTreeBenderPower() * CUT_TREE_STAMINA_PER_POWER_PER_SECOND
+    );
+}
+
+function runTreeBenderProduction(diff) {
+    if (typeof player === "undefined" || !player
+        || actionStates.treebender !== Activity.Active) return;
+
+    const tile = getCutTreeTile();
+    if (!tile || !hasCuttableTrees(tile)) {
+        stopTimedAction(getAction("treebender"));
+        return;
+    }
+
+    const seconds = Math.max(0, Number(diff) || 0);
+    if (seconds <= 0) return;
+
+    const power = getTreeBenderPower();
+    const manaCost = round2(getTreeBenderManaPerSecond() * seconds);
+    if (Number(player.mana) < manaCost) {
+        logMessage("Not enough mana to keep bending the trees.");
+        stopTimedAction(getAction("treebender"));
+        return;
+    }
+
+    if (typeof spendPlayerMana === "function") {
+        spendPlayerMana(manaCost, { deferDamage: true });
+    } else {
+        player.mana = round2(Math.max(0, Number(player.mana) - manaCost));
+    }
+
+    const quality = applyWellFedActionQuality(1 + power);
+    const yieldMultiplier = typeof getActionResourceAmountMultiplier === "function"
+        ? getActionResourceAmountMultiplier("treebender")
+        : 1;
+    const logs = round2(
+        power * CUT_TREE_LOGS_PER_POWER * yieldMultiplier / 60 * seconds
+    );
+    const byproducts = round2(
+        power * CUT_TREE_BYPRODUCTS_PER_POWER * yieldMultiplier / 60 * seconds
+    );
+
+    if (logs > 0) {
+        addResource(RESOURCE_IDS.WOODEN_LOGS, logs, quality);
+    }
+    if (byproducts > 0) {
+        addResource(RESOURCE_IDS.BRANCHES, byproducts, quality);
+        addResource(RESOURCE_IDS.STICKS, byproducts, quality);
+        addResource(RESOURCE_IDS.LEAVES, byproducts, quality);
+    }
+
+    if (player.sou && typeof player.sou.addexp === "function") {
+        player.sou.addexp(seconds * CUT_TREE_STR_EXP_PER_SECOND);
+    }
+    if (player.callofnature && typeof player.callofnature.addexp === "function") {
+        player.callofnature.addexp(
+            seconds * CUT_TREE_LUMBERJACK_EXP_PER_SECOND
+        );
+    }
+}
+
 function runCutTreeProduction(diff) {
     if (actionStates.cuttree !== Activity.Active) return;
 
