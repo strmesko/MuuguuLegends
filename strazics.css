@@ -2687,7 +2687,8 @@ ul.resource-tree li a:before {
   border-bottom-color: var(--action-category-border);
   border-radius: 0;
   font-family: "MS Gothic";
-  font-size: max(6px, 0.95em);
+  font-size: 8px;
+  font-weight: normal;
 }
 .actioncategory.actioncategory-production {
   --action-category-header: #b7e3a1;
