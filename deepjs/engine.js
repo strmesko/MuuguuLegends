@@ -1790,6 +1790,497 @@ function simulateTimePassage(seconds, options) {
     }
 }
 
+// --- offline catch-up ------------------------------------------------------
+// A save can be days, months or years behind. Replaying every tick of such an
+// absence is slow and repetitive, so long skips are handled hierarchically:
+//
+//   1. one full game day is simulated normally (the "reference day");
+//   2. the measured deltas of that day are replayed for the remaining whole
+//      days, scaled by the skill growth of the reference day;
+//   3. the replay walks the tail in year, then month, then day steps, and the
+//      leftover seconds are simulated normally.
+//
+// Replicated steps never run production loops with a huge diff, so the recent
+// gathering safeguards (capGatheringSeconds / GATHERING_MAX_SECONDS_PER_LOOP /
+// resolvePerSecondResourceRolls) keep applying to everything that is actually
+// simulated.
+const OFFLINE_DAY_SECONDS = GAME_MINUTES_PER_DAY / GAME_MINUTES_PER_REAL_SECOND;
+const OFFLINE_MONTH_DAYS = 30;
+const OFFLINE_YEAR_DAYS = 365;
+// Replicated gains grow with the levels gained on the reference day, but the
+// square root and this cap keep a multi-year catch-up from snowballing.
+const OFFLINE_GROWTH_EXPONENT = 0.5;
+const OFFLINE_GROWTH_MIN = 0.5;
+const OFFLINE_GROWTH_MAX = 3;
+
+// True while a copied chunk is advancing the clock. Daily NPC work that would
+// otherwise repeat for every copied day (and double the replicated results)
+// checks this flag.
+var offlineBulkReplicationRunning = false;
+
+function isOfflineBulkReplicationRunning() {
+    return offlineBulkReplicationRunning === true;
+}
+
+function isOfflineBulkSimulationApplicable(totalSeconds) {
+    const total = Number(totalSeconds);
+    return Number.isFinite(total) && total > OFFLINE_DAY_SECONDS;
+}
+
+function getOfflineProgressEntryKeys() {
+    const keys = [];
+    if (typeof CORE_STAT_NAMES !== "undefined") {
+        CORE_STAT_NAMES.forEach(function (key) { keys.push(key); });
+    }
+    if (typeof LEARNABLE_SKILL_KEYS !== "undefined") {
+        LEARNABLE_SKILL_KEYS.forEach(function (key) {
+            if (keys.indexOf(key) === -1) keys.push(key);
+        });
+    }
+    return keys;
+}
+
+// Experience entries store the remaining progress of the current level, and a
+// level-up refills it. Converting to lifetime experience makes the delta of a
+// simulated day meaningful and repeatable through addexp().
+function getOfflineEntryTotalExperience(entry) {
+    if (!entry || typeof getExperienceRequiredForLevel !== "function") return 0;
+    const level = Math.max(1, Math.floor(Number(entry.lvl) || 1));
+    let total = 0;
+    for (let value = 1; value < level; value += 1) {
+        total += getExperienceRequiredForLevel(value);
+    }
+    const remaining = Number(entry.exp);
+    if (Number.isFinite(remaining)) {
+        total += Math.max(0, getExperienceRequiredForLevel(level) - remaining);
+    }
+    return total;
+}
+
+function getOfflineCharacterTotalExperience(character) {
+    if (!character || typeof getCharacterExperienceRequiredForLevel !== "function") {
+        return 0;
+    }
+    const level = Math.max(1, Math.floor(Number(character.lvl) || 1));
+    let total = 0;
+    for (let value = 1; value < level; value += 1) {
+        total += getCharacterExperienceRequiredForLevel(value);
+    }
+    total += Math.max(0, Number(character.exp) || 0);
+    return total;
+}
+
+function captureOfflineProgressEntries(owner) {
+    const entries = {};
+    getOfflineProgressEntryKeys().forEach(function (key) {
+        const entry = owner ? owner[key] : null;
+        if (!entry) return;
+        entries[key] = {
+            exp: getOfflineEntryTotalExperience(entry),
+            level: Math.max(1, Math.floor(Number(entry.lvl) || 1)),
+            potential: Number(entry.potential),
+        };
+    });
+    return entries;
+}
+
+// addexp() scales incoming experience by potential / maxPotential. The stored
+// exp values are already in those scaled units, so the measured delta is
+// converted back to raw input before it is fed through the pipeline again.
+function getOfflineSnapshotPotentialRate(entrySnapshot) {
+    const potential = Number(entrySnapshot && entrySnapshot.potential);
+    const maximum = typeof getMaxPotential === "function"
+        ? Number(getMaxPotential())
+        : 0;
+    if (!(potential > 0) || !(maximum > 0)) return 1;
+    return Math.min(1, potential / maximum);
+}
+
+function captureOfflineProgressSnapshot() {
+    const snapshot = {
+        entries: captureOfflineProgressEntries(player),
+        resources: {},
+        npcs: [],
+        player: {
+            exp: getOfflineCharacterTotalExperience(player),
+            hunger: Number(player && player.hunger) || 0,
+            stamina: Number(player && player.stamina) || 0,
+        },
+        research: null,
+    };
+
+    Object.keys(resources).forEach(function (resourceId) {
+        const stack = resources[resourceId];
+        if (!stack) return;
+        snapshot.resources[resourceId] = {
+            amount: Number(stack.amount) || 0,
+            quality: Number(stack.quality) || RESOURCE_DEFAULT_QUALITY,
+        };
+    });
+
+    if (typeof npcs !== "undefined" && Array.isArray(npcs)) {
+        snapshot.npcs = npcs.map(function (npc) {
+            return {
+                uid: npc.uid,
+                entries: captureOfflineProgressEntries(npc),
+                mood: Number(npc.mood) || 0,
+                favor: Number(npc.favor) || 0,
+                boredom: Number(npc.boredom) || 0,
+                happy: Number(npc.happy) || 0,
+                angryOmeter: Number(npc.angryOmeter) || 0,
+            };
+        });
+    }
+
+    if (typeof activeResearchTechnology !== "undefined"
+        && activeResearchTechnology) {
+        snapshot.research = {
+            name: activeResearchTechnology.name,
+            points: Number(activeResearchTechnology.researchPoints) || 0,
+        };
+    }
+
+    return snapshot;
+}
+
+function getOfflineProgressDelta(before, after) {
+    const delta = {
+        entries: {},
+        resources: {},
+        npcs: [],
+        player: {
+            exp: 0,
+            hunger: 0,
+            stamina: 0,
+        },
+        research: 0,
+        growthKeys: [],
+    };
+
+    Object.keys(after.entries).forEach(function (key) {
+        const previous = before.entries[key];
+        const gained = after.entries[key].exp - (previous ? previous.exp : 0);
+        if (!(gained > 0)) return;
+        const rate = getOfflineSnapshotPotentialRate(after.entries[key]);
+        delta.entries[key] = rate > 0 ? gained / rate : gained;
+        delta.growthKeys.push(key);
+    });
+
+    // Only gains are replayed. Consumption is not repeated because the items,
+    // buildings or research it paid for are not replayed either; draining a
+    // whole year of inputs into nothing would be worse than a slightly
+    // generous resource balance.
+    Object.keys(after.resources).forEach(function (resourceId) {
+        const previous = before.resources[resourceId];
+        const gained = after.resources[resourceId].amount
+            - (previous ? previous.amount : 0);
+        if (!(gained > 0)) return;
+        delta.resources[resourceId] = {
+            amount: gained,
+            quality: after.resources[resourceId].quality,
+        };
+    });
+
+    delta.player.exp = Math.max(0, after.player.exp - before.player.exp);
+    delta.player.hunger = after.player.hunger - before.player.hunger;
+    delta.player.stamina = after.player.stamina - before.player.stamina;
+
+    const previousNpcs = {};
+    before.npcs.forEach(function (npc) {
+        previousNpcs[String(npc.uid)] = npc;
+    });
+    after.npcs.forEach(function (npc) {
+        const previous = previousNpcs[String(npc.uid)];
+        if (!previous) return;
+        const npcDelta = {
+            uid: npc.uid,
+            entries: {},
+            mood: npc.mood - previous.mood,
+            favor: npc.favor - previous.favor,
+            boredom: npc.boredom - previous.boredom,
+            happy: npc.happy - previous.happy,
+            angryOmeter: npc.angryOmeter - previous.angryOmeter,
+        };
+        Object.keys(npc.entries).forEach(function (key) {
+            const previousEntry = previous.entries[key];
+            const gained = npc.entries[key].exp
+                - (previousEntry ? previousEntry.exp : 0);
+            if (!(gained > 0)) return;
+            const rate = getOfflineSnapshotPotentialRate(npc.entries[key]);
+            npcDelta.entries[key] = rate > 0 ? gained / rate : gained;
+        });
+        delta.npcs.push(npcDelta);
+    });
+
+    if (before.research && after.research
+        && before.research.name === after.research.name) {
+        delta.research = Math.max(
+            0,
+            before.research.points - after.research.points
+        );
+    }
+
+    // Research progress awards its spent points as Science experience, and the
+    // replication awards it again. Remove that part from the copied Science
+    // gain so the replayed research does not train Science twice.
+    if (delta.research > 0 && delta.entries.science > 0) {
+        delta.entries.science = Math.max(
+            0,
+            delta.entries.science - delta.research
+        );
+        if (delta.entries.science <= 0) {
+            delete delta.entries.science;
+            delta.growthKeys = delta.growthKeys.filter(function (key) {
+                return key !== "science";
+            });
+        }
+    }
+
+    return delta;
+}
+
+// Mirrors the multipliers that addexp() applies, so a measured gain is not
+// multiplied a second time when it is fed back through the same pipeline.
+function getOfflineExperienceGainDivisor(key) {
+    let divisor = 1;
+    const isStat = typeof CORE_STAT_NAMES !== "undefined"
+        && CORE_STAT_NAMES.indexOf(key) !== -1;
+    const propertyType = isStat ? "stat" : "skill";
+    if (typeof getAscensionMultiplier === "function") {
+        const ascension = Number(getAscensionMultiplier(propertyType));
+        if (Number.isFinite(ascension) && ascension > 0) divisor *= ascension;
+    }
+    if (typeof getEquippedPropertyMultiplier === "function") {
+        const multiplier = Number(
+            getEquippedPropertyMultiplier(propertyType, key)
+        );
+        if (Number.isFinite(multiplier) && multiplier > 0) divisor *= multiplier;
+    }
+    return divisor > 0 ? divisor : 1;
+}
+
+function getOfflineSkillGrowthFactor(delta) {
+    const keys = delta && Array.isArray(delta.growthKeys)
+        ? delta.growthKeys
+        : [];
+    let baseline = 0;
+    keys.forEach(function (key) {
+        const entry = delta.entryBaseline ? delta.entryBaseline[key] : null;
+        if (entry) baseline += entry;
+    });
+    if (!(baseline > 0)) return 1;
+
+    let current = 0;
+    keys.forEach(function (key) {
+        const entry = player ? player[key] : null;
+        if (!entry) return;
+        current += Math.max(1, Math.floor(Number(entry.lvl) || 1));
+    });
+
+    const ratio = Math.max(0, current / baseline);
+    const factor = Math.pow(ratio, OFFLINE_GROWTH_EXPONENT);
+    return Math.min(OFFLINE_GROWTH_MAX, Math.max(OFFLINE_GROWTH_MIN, factor));
+}
+
+function applyOfflineReplicatedResearch(power) {
+    let remaining = Math.max(0, Number(power) || 0);
+    if (!(remaining > 0)) return;
+    if (typeof activeResearchTechnology === "undefined") return;
+
+    // A year of research can finish several levels; the loop is capped so a
+    // pathological queue can never hang the load.
+    for (let step = 0; step < 500 && remaining > 0; step += 1) {
+        const technology = activeResearchTechnology;
+        if (!technology) return;
+        const before = Math.max(0, Number(technology.researchPoints) || 0);
+        const levelCompleted = technology.applyResearchProgress(
+            remaining,
+            player
+        );
+        const spent = Math.max(
+            0,
+            before - Math.max(0, Number(technology.researchPoints) || 0)
+        );
+        remaining -= levelCompleted ? Math.max(spent, 1) : spent;
+        if (!levelCompleted) return;
+        handleCompletedResearchLevel(technology);
+    }
+}
+
+function applyOfflineReplicatedChunk(delta, days) {
+    const scale = Math.max(0, Number(days) || 0);
+    if (!(scale > 0) || !delta) return 0;
+
+    const growth = getOfflineSkillGrowthFactor(delta);
+    const factor = scale * growth;
+
+    Object.keys(delta.resources).forEach(function (resourceId) {
+        const gain = delta.resources[resourceId].amount * factor;
+        if (!(gain > 0) || typeof addResource !== "function") return;
+        addResource(
+            Number(resourceId),
+            gain,
+            delta.resources[resourceId].quality
+        );
+    });
+
+    Object.keys(delta.entries).forEach(function (key) {
+        const entry = player ? player[key] : null;
+        const gain = delta.entries[key] * factor;
+        if (!(gain > 0) || !entry || typeof entry.addexp !== "function") return;
+        entry.addexp(gain / getOfflineExperienceGainDivisor(key));
+    });
+
+    if (delta.player.exp > 0 && typeof addPlayerExp === "function") {
+        const multiplier = typeof getGlobalPropertyMultiplier === "function"
+            ? Number(getGlobalPropertyMultiplier("characterExp")) || 1
+            : 1;
+        addPlayerExp(delta.player.exp * factor / multiplier);
+    }
+
+    if (player) {
+        const maxHunger = Math.max(0, Number(player.maxHunger) || 0);
+        if (delta.player.hunger !== 0 && maxHunger > 0) {
+            player.hunger = round2(Math.max(
+                0,
+                Math.min(
+                    maxHunger,
+                    (Number(player.hunger) || 0) + delta.player.hunger * scale
+                )
+            ));
+        }
+        const maxStamina = Math.max(0, Number(player.maxstamina) || 0);
+        if (delta.player.stamina !== 0 && maxStamina > 0) {
+            player.stamina = round2(Math.max(
+                0,
+                Math.min(
+                    maxStamina,
+                    (Number(player.stamina) || 0) + delta.player.stamina * scale
+                )
+            ));
+        }
+    }
+
+    delta.npcs.forEach(function (npcDelta) {
+        const npc = typeof getNpcByUid === "function"
+            ? getNpcByUid(npcDelta.uid)
+            : null;
+        if (!npc) return;
+
+        Object.keys(npcDelta.entries).forEach(function (key) {
+            const entry = npc[key];
+            const gain = npcDelta.entries[key] * factor;
+            if (!(gain > 0) || !entry || typeof entry.addexp !== "function") {
+                return;
+            }
+            const adjusted = gain / getOfflineExperienceGainDivisor(key);
+            if (typeof addNpcSkillExperience === "function") {
+                addNpcSkillExperience(npc, entry, adjusted);
+            } else {
+                entry.addexp(adjusted);
+            }
+        });
+
+        if (npcDelta.mood && typeof clampNpcMood === "function") {
+            npc.mood = clampNpcMood(npc.mood + npcDelta.mood * scale);
+        }
+        if (npcDelta.favor && typeof adjustNpcFavor === "function") {
+            adjustNpcFavor(npc, npcDelta.favor * scale);
+        }
+        if (npcDelta.boredom && typeof adjustNpcBoredom === "function") {
+            adjustNpcBoredom(npc, npcDelta.boredom * scale);
+        }
+        if (npcDelta.happy && typeof adjustNpcHappy === "function") {
+            adjustNpcHappy(npc, npcDelta.happy * scale);
+        }
+        if (npcDelta.angryOmeter && typeof clampNpcAngryOmeter === "function") {
+            npc.angryOmeter = clampNpcAngryOmeter(
+                npc.angryOmeter + npcDelta.angryOmeter * scale
+            );
+        }
+        if (typeof refreshNpcMoodDescription === "function") {
+            refreshNpcMoodDescription(npc);
+        }
+    });
+
+    if (delta.research > 0) {
+        applyOfflineReplicatedResearch(delta.research * factor);
+    }
+
+    return growth;
+}
+
+// Entry point for load-time catch-up. Skips of at most one game day are
+// simulated tick by tick as before; longer absences use the hierarchy above.
+function simulateOfflineTimePassage(totalSeconds, options) {
+    const total = Math.max(0, Number(totalSeconds) || 0);
+    if (!Number.isFinite(total) || total <= 0) return;
+
+    if (!isOfflineBulkSimulationApplicable(total)) {
+        simulateTimePassage(total, options);
+        return;
+    }
+
+    const before = captureOfflineProgressSnapshot();
+    simulateTimePassage(OFFLINE_DAY_SECONDS, options);
+    if (typeof playerDeathInProgress !== "undefined"
+        && playerDeathInProgress) {
+        return;
+    }
+
+    const after = captureOfflineProgressSnapshot();
+    const delta = getOfflineProgressDelta(before, after);
+
+    // Levels reached on the reference day become the growth baseline for the
+    // replay, so a day spent training Mining makes every copied day worth more.
+    delta.entryBaseline = {};
+    delta.growthKeys.forEach(function (key) {
+        const entry = after.entries[key];
+        if (entry) delta.entryBaseline[key] = entry.level;
+    });
+
+    const remainingSeconds = Math.max(0, total - OFFLINE_DAY_SECONDS);
+    const wholeDays = Math.floor(remainingSeconds / OFFLINE_DAY_SECONDS);
+    const leftoverSeconds = remainingSeconds - wholeDays * OFFLINE_DAY_SECONDS;
+
+    const chunks = [];
+    let daysLeft = wholeDays;
+    while (daysLeft >= OFFLINE_YEAR_DAYS) {
+        chunks.push(OFFLINE_YEAR_DAYS);
+        daysLeft -= OFFLINE_YEAR_DAYS;
+    }
+    while (daysLeft >= OFFLINE_MONTH_DAYS) {
+        chunks.push(OFFLINE_MONTH_DAYS);
+        daysLeft -= OFFLINE_MONTH_DAYS;
+    }
+    for (let index = 0; index < daysLeft; index += 1) chunks.push(1);
+
+    chunks.forEach(function (days) {
+        applyOfflineReplicatedChunk(delta, days);
+        offlineBulkReplicationRunning = true;
+        try {
+            if (typeof advanceGameClock === "function") {
+                advanceGameClock(days * OFFLINE_DAY_SECONDS, {
+                    skipBanner: true,
+                });
+            }
+        } finally {
+            offlineBulkReplicationRunning = false;
+        }
+    });
+
+    if (leftoverSeconds > 0.5) {
+        simulateTimePassage(leftoverSeconds, options);
+    }
+
+    if (!options || options.skipGUI !== true) {
+        updateGUI();
+        if (typeof refreshActionButtons === "function") {
+            refreshActionButtons(true);
+        }
+    }
+}
+
 function runExploreProduction(diff) {
     if (actionStates.explore !== Activity.Active) return;
     if (currentTile.revealed >= EXPLORATION_COMPLETE) return;
@@ -1943,6 +2434,36 @@ function runRestProduction(diff) {
     player.vit.addexp(restAmount / 10);
 }
 
+// Picks the next technology after one research level finishes. Shared by the
+// live research tick and the offline replication so both follow the same queue.
+function handleCompletedResearchLevel(technology) {
+    if (!technology) return;
+
+    logMessage(technology.status === TechnologyStatus.Completed
+        ? technology.name + " has been fully researched"
+        : technology.name + " has been researched to level " + technology.level);
+
+    const nextTechnology = getNextQueuedResearch();
+    if (nextTechnology) {
+        beginResearch(nextTechnology);
+        logMessage("Now researching " + nextTechnology.name);
+        return;
+    }
+
+    const autoTechnology = COZY_SCIENCE_TECHNOLOGY.level >= 2 && isHabitEnabled("cozyScienceAutoNext")
+        ? getCheapestAvailableResearch()
+        : null;
+    if (autoTechnology) {
+        beginResearch(autoTechnology);
+        logMessage("Cozy science starts researching " + autoTechnology.name);
+        return;
+    }
+
+    researchUnlocked = false;
+    activeResearchTechnology = null;
+    updateTechnologyButtons();
+}
+
 function runResearchProduction(diff) {
     if (actionStates.research !== Activity.Active) return;
 
@@ -1957,29 +2478,7 @@ function runResearchProduction(diff) {
         * bookCaseMultiplier;
     const levelCompleted = technology.applyResearchProgress(researchPower, player);
 
-    if (levelCompleted) {
-        logMessage(technology.status === TechnologyStatus.Completed
-            ? technology.name + " has been fully researched"
-            : technology.name + " has been researched to level " + technology.level);
-
-        const nextTechnology = getNextQueuedResearch();
-        if (nextTechnology) {
-            beginResearch(nextTechnology);
-            logMessage("Now researching " + nextTechnology.name);
-        } else {
-            const autoTechnology = COZY_SCIENCE_TECHNOLOGY.level >= 2 && isHabitEnabled("cozyScienceAutoNext")
-                ? getCheapestAvailableResearch()
-                : null;
-            if (autoTechnology) {
-                beginResearch(autoTechnology);
-                logMessage("Cozy science starts researching " + autoTechnology.name);
-            } else {
-                researchUnlocked = false;
-                activeResearchTechnology = null;
-                updateTechnologyButtons();
-            }
-        }
-    }
+    if (levelCompleted) handleCompletedResearchLevel(technology);
 }
 
 // --- Call Of Nature ------------------------------------------------------

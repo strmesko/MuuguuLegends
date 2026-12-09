@@ -1217,6 +1217,15 @@
         updateOfflineOverlay(overlay, 0, total);
         let simulated = 0;
         let lastPaint = 0;
+        // Long absences are replayed hierarchically: one detailed day, then the
+        // rest of the time copied from that day (see simulateOfflineTimePassage
+        // in engine.js). Very short skips keep the fine-grained loop.
+        const bulkReplication = typeof simulateOfflineTimePassage === "function"
+            && typeof isOfflineBulkSimulationApplicable === "function"
+            && isOfflineBulkSimulationApplicable(total);
+        // The hierarchical pass is synchronous, so give the freshly created
+        // overlay one frame to paint before the heavy work starts.
+        let bulkDeferred = false;
 
         function finish() {
             offlineSimulationActive = false;
@@ -1242,24 +1251,39 @@
             const batchStarted = Date.now();
 
             try {
-                // Process as much as possible in a small time slice, then yield
-                // to the browser so the overlay can repaint and Firefox stays
-                // responsive during very long catch-up runs.
-                while (simulated < total
-                    && Date.now() - batchStarted < 12) {
-                    // The Limbo screen waits for the player's choice; the game
-                    // clock does not advance either, so catch-up can end here.
-                    if (typeof playerDeathInProgress !== "undefined"
-                        && playerDeathInProgress) {
-                        simulated = total;
-                        break;
+                // A long absence is one hierarchical pass; the detailed day
+                // plus a handful of month/year steps finishes quickly, so there
+                // is no point in slicing it into overlapping mini-batches.
+                if (bulkReplication) {
+                    if (!bulkDeferred) {
+                        bulkDeferred = true;
+                        // A timeout (unlike requestAnimationFrame) still runs
+                        // in a background tab.
+                        setTimeout(step, 16);
+                        return;
                     }
-                    const remaining = total - simulated;
-                    const chunk = getOfflineChunkSeconds(total);
-                    const seconds = Math.min(chunk, remaining);
+                    simulateOfflineTimePassage(total, { skipGUI: true });
+                    simulated = total;
+                } else {
+                    // Process as much as possible in a small time slice, then yield
+                    // to the browser so the overlay can repaint and Firefox stays
+                    // responsive during very long catch-up runs.
+                    while (simulated < total
+                        && Date.now() - batchStarted < 12) {
+                        // The Limbo screen waits for the player's choice; the game
+                        // clock does not advance either, so catch-up can end here.
+                        if (typeof playerDeathInProgress !== "undefined"
+                            && playerDeathInProgress) {
+                            simulated = total;
+                            break;
+                        }
+                        const remaining = total - simulated;
+                        const chunk = getOfflineChunkSeconds(total);
+                        const seconds = Math.min(chunk, remaining);
 
-                    simulateTimePassage(seconds, { skipGUI: true });
-                    simulated += seconds;
+                        simulateTimePassage(seconds, { skipGUI: true });
+                        simulated += seconds;
+                    }
                 }
             } catch (error) {
                 console.error("Offline simulation failed", error);

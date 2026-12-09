@@ -828,14 +828,18 @@ function performNpcFairyForage(npc) {
         }
     }
 
-    if (typeof refreshMapCoordinates === "function") {
+    // Daily offline catch-up can run this hundreds of times; the map and the
+    // GUI are refreshed once when the catch-up ends.
+    const offlineSimulation = typeof isOfflineSimulationRunning === "function"
+        && isOfflineSimulationRunning();
+    if (!offlineSimulation && typeof refreshMapCoordinates === "function") {
         refreshMapCoordinates(true);
     }
     if (typeof logMessage === "function") {
         logMessage(npc.name + " forages for you. Batches: " + batchesTotal
             + ", search units spent: " + round2(searchUsed) + ".");
     }
-    if (typeof updateGUI === "function") updateGUI();
+    if (!offlineSimulation && typeof updateGUI === "function") updateGUI();
     return batchesTotal > 0;
 }
 
@@ -859,7 +863,13 @@ function processNpcDailyNoon(days) {
             }
 
             if (isNpcFriend(npc) && npc.type === NPC_TYPE_IDS.FAIRY) {
-                performNpcFairyForage(npc);
+                // A copied offline day already carries the reference day's
+                // fairy forage gain, so replaying the daily forage for every
+                // copied day would double the results and dominate catch-up
+                // time.
+                const bulkReplication = typeof isOfflineBulkReplicationRunning === "function"
+                    && isOfflineBulkReplicationRunning();
+                if (!bulkReplication) performNpcFairyForage(npc);
             }
         });
     }
