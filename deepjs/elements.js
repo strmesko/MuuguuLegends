@@ -570,6 +570,34 @@
     showActionIconsRow.appendChild(showActionIconsToggle);
     optionsContent.appendChild(showActionIconsRow);
 
+    const clickTooltipsRow = document.createElement('label');
+    clickTooltipsRow.className = 'habitsetting clicktooltipsrow';
+    clickTooltipsRow.setAttribute(
+        'data-tooltip',
+        'Show an object tooltip on double-click. Inventory items use triple-click because double-click pins or eats them. Disabled by default.'
+    );
+
+    const clickTooltipsLabel = document.createElement('span');
+    clickTooltipsLabel.className = 'habitname';
+    clickTooltipsLabel.innerText = 'Double/triple click for tooltip';
+    clickTooltipsRow.appendChild(clickTooltipsLabel);
+
+    const clickTooltipsToggle = document.createElement('input');
+    clickTooltipsToggle.type = 'checkbox';
+    clickTooltipsToggle.id = 'clicktooltips';
+    clickTooltipsToggle.checked = clickTooltipsEnabled === true;
+    clickTooltipsToggle.addEventListener('change', function () {
+        if (typeof setClickTooltipsEnabled === 'function') {
+            setClickTooltipsEnabled(clickTooltipsToggle.checked);
+        } else {
+            clickTooltipsEnabled = clickTooltipsToggle.checked === true;
+        }
+        logMessage('Click tooltips '
+            + (clickTooltipsEnabled === true ? 'enabled' : 'disabled') + '.');
+    });
+    clickTooltipsRow.appendChild(clickTooltipsToggle);
+    optionsContent.appendChild(clickTooltipsRow);
+
     const focusMaxWarpRow = document.createElement('label');
     focusMaxWarpRow.className = 'habitsetting focusmaxwarprow';
     focusMaxWarpRow.setAttribute(
@@ -1606,10 +1634,10 @@ function getTooltipTarget(node) {
     : null;
 }
 
-function showTooltip(target) {
-  const tooltipHtml = target && target.dataset
-    ? target.dataset.tooltip
-    : "";
+function showTooltip(target, htmlOverride) {
+  const tooltipHtml = typeof htmlOverride === "string"
+    ? htmlOverride
+    : (target && target.dataset ? target.dataset.tooltip : "");
   if (!tooltipHtml) {
     removeTooltip();
     return;
@@ -1707,6 +1735,109 @@ function showTooltip(target) {
     tooltipElem.classList.add('tooltip-scrollable');
   }
 }
+
+// --- optional click-triggered tooltips ------------------------------------
+// Hover tooltips above stay untouched. When the option is enabled a
+// double-click shows the same tooltip; inventory slots need a triple-click
+// because their double-click equips/eats or pins the item. The Focus action
+// is excluded on purpose.
+let clickTooltipState = null;
+let clickTooltipInventorySnapshot = null;
+const CLICK_TOOLTIP_MULTI_CLICK_MS = 600;
+
+function setClickTooltipsEnabled(value) {
+    clickTooltipsEnabled = value === true;
+    const toggle = document.getElementById("clicktooltips");
+    if (toggle) toggle.checked = clickTooltipsEnabled;
+    if (!clickTooltipsEnabled) {
+        clickTooltipState = null;
+        clickTooltipInventorySnapshot = null;
+        if (tooltipElem) removeTooltip();
+    }
+}
+
+function getClickTooltipTargetKey(target) {
+    if (!target) return "";
+    const inventorySlot = target.closest ? target.closest(".invslot") : null;
+    if (inventorySlot) return "invslot:" + String(inventorySlot.id || "");
+    const actionButton = target.closest ? target.closest(".actionbutton") : null;
+    if (actionButton) {
+        return "action:" + String(actionButton.dataset.action || "");
+    }
+    if (target.id) return "id:" + String(target.id);
+    return "tag:" + String(target.tagName || "")
+        + ":" + String(target.className || "");
+}
+
+// event.detail is the authoritative click count in real browsers; the local
+// counter keeps synthetic events (and DOM re-renders between clicks) working.
+function getClickTooltipCount(event, target) {
+    const now = Number(event.timeStamp) || Date.now();
+    const key = getClickTooltipTargetKey(target);
+    const detail = Math.max(0, Math.floor(Number(event.detail) || 0));
+    let count = 1;
+    if (clickTooltipState && clickTooltipState.key === key
+        && now - clickTooltipState.at <= CLICK_TOOLTIP_MULTI_CLICK_MS) {
+        count = clickTooltipState.count + 1;
+    }
+    if (detail > count) count = detail;
+    clickTooltipState = { key: key, count: count, at: now };
+    return count;
+}
+
+function getInventoryTooltipSlot(target) {
+    const slot = target && target.closest ? target.closest(".invslot") : null;
+    return slot && String(slot.id || "").indexOf("invslot") === 0 ? slot : null;
+}
+
+function isFocusActionTooltipTarget(target) {
+    const button = target && target.closest
+        ? target.closest(".actionbutton")
+        : null;
+    return !!button && button.dataset.action === "focus";
+}
+
+document.addEventListener("click", function (event) {
+    if (clickTooltipsEnabled !== true) return;
+    const target = getTooltipTarget(event.target);
+    if (!target) return;
+
+    const count = getClickTooltipCount(event, target);
+    if (isFocusActionTooltipTarget(target)) return;
+
+    const inventorySlot = getInventoryTooltipSlot(target);
+    if (inventorySlot) {
+        const slotKey = "invslot:" + String(inventorySlot.id || "");
+        if (count === 2) {
+            // Capture the item tooltip before the double-click handler moves,
+            // eats or pins the item and before the slot is re-rendered.
+            clickTooltipInventorySnapshot = inventorySlot.classList.contains("has-item")
+                ? { key: slotKey, html: inventorySlot.dataset.tooltip || "" }
+                : null;
+            return;
+        }
+        if (count >= 3 && clickTooltipInventorySnapshot
+            && clickTooltipInventorySnapshot.key === slotKey
+            && clickTooltipInventorySnapshot.html) {
+            showTooltip(inventorySlot, clickTooltipInventorySnapshot.html);
+        }
+        return;
+    }
+
+    if (count >= 2) showTooltip(target);
+});
+
+// Real browsers fire click events before dblclick. Listening to dblclick as
+// well keeps the option working for synthetic or unusual double-click events;
+// inventory slots stay excluded because their double-click pins/eats.
+document.addEventListener("dblclick", function (event) {
+    if (clickTooltipsEnabled !== true) return;
+    const target = getTooltipTarget(event.target);
+    if (!target) return;
+    if (isFocusActionTooltipTarget(target)) return;
+    if (getInventoryTooltipSlot(target)) return;
+    showTooltip(target);
+});
 
 document.addEventListener("mouseover", function (event) {
   // Keep a scrollable tooltip open while the pointer is over it.

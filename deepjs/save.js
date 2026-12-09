@@ -203,6 +203,7 @@
             numberFormat: numberFormat,
             sortActionsByGroups: sortActionsByGroups !== false,
             showActionIcons: showActionIcons !== false,
+            clickTooltipsEnabled: clickTooltipsEnabled === true,
             focusMaxSummaryTimeWarpHours: focusMaxSummaryTimeWarpHours,
             actionStates: Object.assign({}, actionStates),
             actionVisibility: Object.assign({}, actionVisibility),
@@ -548,6 +549,7 @@
             numberFormat: saveData.numberFormat ?? "standard",
             sortActionsByGroups: saveData.sortActionsByGroups !== false,
             showActionIcons: saveData.showActionIcons !== false,
+            clickTooltipsEnabled: saveData.clickTooltipsEnabled === true,
             focusMaxSummaryTimeWarpHours:
                 saveData.focusMaxSummaryTimeWarpHours
                 ?? FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS,
@@ -838,6 +840,8 @@
         sortActionsByGroups = saved.sortActionsByGroups !== false;
         // Old saves also predate the icon option and keep icons on.
         showActionIcons = saved.showActionIcons !== false;
+        // Click-triggered tooltips are new and stay off for old saves.
+        clickTooltipsEnabled = saved.clickTooltipsEnabled === true;
         dayDreamUnlocked = saved.dayDreamUnlocked === true;
         researchUnlocked = saved.researchUnlocked === true;
         previousTimedActionIds = normalizePreviousTimedActionIds(
@@ -1394,6 +1398,10 @@
             const showActionIconsToggle = document.getElementById('showiconsinactions');
             if (showActionIconsToggle) {
                 showActionIconsToggle.checked = showActionIcons !== false;
+            }
+            const clickTooltipsToggle = document.getElementById('clicktooltips');
+            if (clickTooltipsToggle) {
+                clickTooltipsToggle.checked = clickTooltipsEnabled === true;
             }
             if (typeof refreshNumberFormatDisplay === "function") {
                 refreshNumberFormatDisplay();

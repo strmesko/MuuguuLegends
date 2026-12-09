@@ -694,6 +694,10 @@ var sortActionsByGroups = true;
 // Action button preference: show pixel-art icons and allow the responsive
 // icon-only layout. When disabled, buttons always show their text only.
 var showActionIcons = true;
+// Optional click-triggered tooltips. Off by default: hovering still shows
+// tooltips. When enabled, a double-click shows an object's tooltip, while
+// inventory items need a triple-click because double-click pins/eats them.
+var clickTooltipsEnabled = false;
 // Cheat-menu display toggle: reveal tabs, technologies and locked recipes,
 // but never the action buttons.
 var showSpoilers = false;
