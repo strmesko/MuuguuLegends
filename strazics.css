@@ -2642,6 +2642,19 @@ ul.resource-tree li a:before {
   cursor: not-allowed;
 }
 
+/* Collapsible action categories in the Action panel. The shared
+   `.habitcategory` / `.habitcategorytitle.habitcollapsible` rules provide the
+   box, arrow and collapsed state; buttons keep their normal flow. */
+.actioncategories {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 4px;
+  overflow-y: auto;
+}
+.actioncategorycontent {
+  padding: 2px;
+}
+
 /* Collapsible craft groups. */
 .habitcategorytitle.craftcollapsible {
   display: flex;

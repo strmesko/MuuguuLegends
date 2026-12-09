@@ -3251,13 +3251,212 @@ function clickAction(actionId) {
     logMessage("derpp" + action.label);
 }
 
-function getNextVisibleActionButton(action) {
-    const actionIndex = ACTIONS.indexOf(action);
-    for (let index = actionIndex + 1; index < ACTIONS.length; index++) {
-        const nextButton = getActionButton(ACTIONS[index].id);
-        if (nextButton) return nextButton;
+// Action buttons are grouped into collapsible sections by their primary tag.
+// The first tag is the author-assigned category; the remaining tags (Instant,
+// Toggleable, harvesting, farming, ...) stay metadata for the tooltip so the
+// same action never appears in two sections.
+const ACTION_CATEGORY_ORDER = Object.freeze([
+    "production",
+    "magic",
+    "harvest",
+    "improve",
+    "restoration",
+    "combat",
+    "social",
+    "moverment",
+    "instant",
+    "toggleable",
+]);
+
+// Author tag variants that mean the same category.
+const ACTION_CATEGORY_ALIASES = Object.freeze({
+    harvesting: "harvest",
+    farming: "improve",
+    gardening: "improve",
+    movement: "moverment",
+});
+
+const ACTION_CATEGORY_LABELS = Object.freeze({
+    production: "Production",
+    magic: "Magic",
+    harvest: "Harvest",
+    improve: "Improvement",
+    restoration: "Restoration",
+    combat: "Combat",
+    social: "Social",
+    moverment: "Movement",
+    instant: "Instant",
+    toggleable: "Toggleable",
+});
+
+const ACTION_OTHER_CATEGORY = "other";
+// Collapsed state lasts for the session and survives every re-render.
+const collapsedActionCategories = Object.create(null);
+
+function getActionCategoryInfo(action) {
+    const tags = getActionTags(action);
+    const rawTag = tags.length ? tags[0] : "";
+    let key = rawTag.toLowerCase();
+    if (key) key = ACTION_CATEGORY_ALIASES[key] || key;
+    if (!key) key = ACTION_OTHER_CATEGORY;
+
+    const orderIndex = ACTION_CATEGORY_ORDER.indexOf(key);
+    const label = ACTION_CATEGORY_LABELS[key]
+        || (rawTag
+            ? rawTag.charAt(0).toUpperCase() + rawTag.slice(1)
+            : "Other");
+
+    return {
+        key: key,
+        label: label,
+        order: key === ACTION_OTHER_CATEGORY
+            ? ACTION_CATEGORY_ORDER.length + 1
+            : (orderIndex === -1
+                ? ACTION_CATEGORY_ORDER.length
+                : orderIndex),
+    };
+}
+
+function getActionCategoriesContainer() {
+    const actionPlace = document.getElementById("actionplace");
+    if (!actionPlace) return null;
+
+    let container = document.getElementById("actioncategories");
+    if (!container) {
+        container = document.createElement("div");
+        container.id = "actioncategories";
+        container.className = "actioncategories";
+        actionPlace.appendChild(container);
     }
-    return null;
+    return container;
+}
+
+function applyActionCategoryCollapsed(categoryElement, titleElement, key, name, collapsed) {
+    collapsedActionCategories[key] = !!collapsed;
+    categoryElement.classList.toggle("collapsed", !!collapsed);
+    titleElement.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    titleElement.setAttribute("data-tooltip",
+        "Click to hide/show " + name + " section.");
+}
+
+function getOrCreateActionCategory(categoryInfo) {
+    const container = getActionCategoriesContainer();
+    if (!container) return null;
+
+    for (let index = 0; index < container.children.length; index++) {
+        const child = container.children[index];
+        if (child.dataset.actionCategory === categoryInfo.key) return child;
+    }
+
+    const category = document.createElement("div");
+    category.className = "actioncategory habitcategory";
+    category.dataset.actionCategory = categoryInfo.key;
+    category.dataset.actionCategoryOrder = String(categoryInfo.order);
+    category.dataset.actionCategoryLabel = categoryInfo.label;
+    category.hidden = true;
+
+    const title = document.createElement("div");
+    title.className = "habitcategorytitle habitcollapsible actioncategorytitle";
+    title.innerText = categoryInfo.label;
+    title.setAttribute("role", "button");
+    title.setAttribute("tabindex", "0");
+
+    const toggle = function () {
+        applyActionCategoryCollapsed(
+            category,
+            title,
+            categoryInfo.key,
+            categoryInfo.label,
+            !category.classList.contains("collapsed")
+        );
+    };
+    title.addEventListener("click", toggle);
+    title.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        toggle();
+    });
+    category.appendChild(title);
+
+    const content = document.createElement("div");
+    content.className = "actioncategorycontent";
+    category.appendChild(content);
+
+    applyActionCategoryCollapsed(
+        category,
+        title,
+        categoryInfo.key,
+        categoryInfo.label,
+        collapsedActionCategories[categoryInfo.key] === true
+    );
+
+    container.appendChild(category);
+    return category;
+}
+
+function placeActionButtonInCategory(category, button, actionIndex, actionIndexById) {
+    if (!category) return;
+    const content = category.querySelector(".actioncategorycontent");
+    if (!content) return;
+
+    const children = Array.from(content.children);
+    let nextButton = null;
+    for (let index = 0; index < children.length; index++) {
+        const child = children[index];
+        if (child === button) continue;
+        const childIndex = actionIndexById.get(child.dataset.action);
+        if (typeof childIndex === "number" && childIndex > actionIndex) {
+            nextButton = child;
+            break;
+        }
+    }
+
+    if (button.parentElement !== content
+        || button.nextElementSibling !== nextButton) {
+        content.insertBefore(button, nextButton);
+    }
+}
+
+function updateActionCategoryVisibility() {
+    const container = document.getElementById("actioncategories");
+    if (!container) return;
+
+    for (let index = 0; index < container.children.length; index++) {
+        const category = container.children[index];
+        if (!category.classList.contains("actioncategory")) continue;
+        category.hidden = category.querySelector(".actionbutton") === null;
+    }
+}
+
+function sortActionCategories() {
+    const container = document.getElementById("actioncategories");
+    if (!container) return;
+
+    const categories = [];
+    for (let index = 0; index < container.children.length; index++) {
+        const child = container.children[index];
+        if (child.classList.contains("actioncategory")) categories.push(child);
+    }
+    categories.sort(function (left, right) {
+        const leftOrder = Number(left.dataset.actionCategoryOrder) || 0;
+        const rightOrder = Number(right.dataset.actionCategoryOrder) || 0;
+        if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+        return String(left.dataset.actionCategoryLabel || "")
+            .localeCompare(String(right.dataset.actionCategoryLabel || ""));
+    });
+
+    let needsReorder = false;
+    for (let index = 0; index < categories.length; index++) {
+        if (container.children[index] !== categories[index]) {
+            needsReorder = true;
+            break;
+        }
+    }
+    if (!needsReorder) return;
+
+    categories.forEach(function (category) {
+        container.appendChild(category);
+    });
 }
 
 function refreshActionButtons(silent) {
@@ -3267,6 +3466,11 @@ function refreshActionButtons(silent) {
     }
     const actionPlace = document.getElementById("actionplace");
     if (!actionPlace) return;
+
+    const actionIndexById = new Map();
+    ACTIONS.forEach(function (action, index) {
+        actionIndexById.set(action.id, index);
+    });
 
     ACTIONS.forEach(function (action) {
         // Some actions are triggered from the world (MoveToXY) and must never
@@ -3297,17 +3501,22 @@ function refreshActionButtons(silent) {
             return;
         }
 
+        const category = getOrCreateActionCategory(getActionCategoryInfo(action));
+
         if (!button) {
             button = createActionButton(action);
-            const nextButton = getNextVisibleActionButton(action);
-            if (nextButton) {
-                actionPlace.insertBefore(button, nextButton);
-            } else {
-                actionPlace.appendChild(button);
-            }
         }
+        placeActionButtonInCategory(
+            category,
+            button,
+            actionIndexById.get(action.id),
+            actionIndexById
+        );
         updateActionButton(action.id);
     });
+
+    updateActionCategoryVisibility();
+    sortActionCategories();
 
     updateTravelOverlay();
     if (typeof updateBehaviorSummary === "function") updateBehaviorSummary();
