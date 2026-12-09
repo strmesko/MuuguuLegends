@@ -1181,6 +1181,357 @@ function getBuildingImproveCost(buildingOrDef) {
     });
 }
 
+// --- building upgrades ------------------------------------------------------
+// The Improve screen keeps quality improvement as its default action and adds
+// optional house/mine upgrades. Upgrade levels and per-building choices are
+// stored on the building instance so they persist with the normal save data.
+const BUILDING_UPGRADE_IDS = Object.freeze({
+    IMPROVE_QUALITY: "improve-quality",
+    ESTABLISH_BASEMENT: "establish-basement",
+    EXPAND_BASEMENT: "expand-basement",
+    ADD_FLOOR: "add-floor",
+});
+
+const BUILDING_UPGRADE_DEFAULT_ID = BUILDING_UPGRADE_IDS.IMPROVE_QUALITY;
+const BUILDING_UPGRADE_NAMES = Object.freeze({
+    [BUILDING_UPGRADE_IDS.IMPROVE_QUALITY]: "Improve quality",
+    [BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT]: "Establish basement",
+    [BUILDING_UPGRADE_IDS.EXPAND_BASEMENT]: "Expand basement",
+    [BUILDING_UPGRADE_IDS.ADD_FLOOR]: "Add one more Floor",
+});
+const EXPAND_BASEMENT_BASE_DIGGING = 20;
+const EXPAND_BASEMENT_COST_FACTOR = 1.2;
+const ADD_FLOOR_BASE_ARCHITECTURE = 10;
+const ADD_FLOOR_COST_FACTOR = 2;
+
+function isEstablishBasementApplicable(def) {
+    return !!def
+        && def.category === HOUSES_CATEGORY.id
+        && def.id !== BUILDING_IDS.DUGOUT_HOUSE;
+}
+
+function isExpandBasementApplicable(def) {
+    return !!def
+        && (def.category === HOUSES_CATEGORY.id
+            || def.id === BUILDING_IDS.MINE_ENTRANCE);
+}
+
+function isAddFloorApplicable(def) {
+    return !!def
+        && def.category === HOUSES_CATEGORY.id
+        && def.id !== BUILDING_IDS.DUGOUT_HOUSE;
+}
+
+function isBuildingUpgradeApplicableToDef(def, upgradeId) {
+    if (!def) return false;
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) return true;
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
+        return isEstablishBasementApplicable(def);
+    }
+    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) {
+        return isExpandBasementApplicable(def);
+    }
+    if (upgradeId === BUILDING_UPGRADE_IDS.ADD_FLOOR) {
+        return isAddFloorApplicable(def);
+    }
+    return false;
+}
+
+function getBuildingUpgradeOptions(def) {
+    const optionIds = [BUILDING_UPGRADE_IDS.IMPROVE_QUALITY];
+    if (isEstablishBasementApplicable(def)) {
+        optionIds.push(BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT);
+    }
+    if (isExpandBasementApplicable(def)) {
+        optionIds.push(BUILDING_UPGRADE_IDS.EXPAND_BASEMENT);
+    }
+    if (isAddFloorApplicable(def)) {
+        optionIds.push(BUILDING_UPGRADE_IDS.ADD_FLOOR);
+    }
+    return optionIds.map(function (upgradeId) {
+        return { id: upgradeId, name: BUILDING_UPGRADE_NAMES[upgradeId] };
+    });
+}
+
+function getBuildingUpgradeName(upgradeId) {
+    return BUILDING_UPGRADE_NAMES[upgradeId] || BUILDING_UPGRADE_NAMES[BUILDING_UPGRADE_DEFAULT_ID];
+}
+
+function getBuildingUpgradeLevel(building, upgradeId) {
+    if (!building || !building.upgradeLevels) return 0;
+    const value = Number(building.upgradeLevels[upgradeId]);
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return Math.floor(value);
+}
+
+function setBuildingUpgradeLevel(building, upgradeId, level) {
+    if (!building || !upgradeId) return;
+    if (!building.upgradeLevels) building.upgradeLevels = {};
+    building.upgradeLevels[upgradeId] = Math.max(0, Math.floor(Number(level) || 0));
+}
+
+function normalizeBuildingUpgradeLevels(raw, def) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const levels = {};
+    [
+        BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT,
+        BUILDING_UPGRADE_IDS.EXPAND_BASEMENT,
+        BUILDING_UPGRADE_IDS.ADD_FLOOR,
+    ].forEach(function (upgradeId) {
+        if (!isBuildingUpgradeApplicableToDef(def, upgradeId)) {
+            levels[upgradeId] = 0;
+            return;
+        }
+        let level = Math.max(0, Math.floor(Number(source[upgradeId]) || 0));
+        if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
+            level = Math.min(1, level);
+        }
+        levels[upgradeId] = level;
+    });
+    return levels;
+}
+
+function normalizeSelectedBuildingUpgrade(raw, def) {
+    const upgradeId = typeof raw === "string" ? raw : "";
+    return isBuildingUpgradeApplicableToDef(def, upgradeId)
+        ? upgradeId
+        : BUILDING_UPGRADE_DEFAULT_ID;
+}
+
+function getBuildingSelectedUpgradeId(building) {
+    if (!building) return BUILDING_UPGRADE_DEFAULT_ID;
+    const def = getBuildingDefinition(building.defId);
+    return normalizeSelectedBuildingUpgrade(building.selectedUpgrade, def);
+}
+
+function setBuildingSelectedUpgradeId(building, upgradeId) {
+    if (!building) return false;
+    const def = getBuildingDefinition(building.defId);
+    if (!isBuildingUpgradeApplicableToDef(def, upgradeId)) return false;
+    building.selectedUpgrade = upgradeId;
+    return true;
+}
+
+function normalizeBuildingUpgradeMetalSheetId(raw) {
+    const resourceId = Number(raw);
+    return MAPLE_METAL_SHEET_CHOICES.indexOf(resourceId) !== -1
+        ? resourceId
+        : MAPLE_METAL_SHEET_CHOICES[0];
+}
+
+function getBuildingUpgradeMetalSheetId(building) {
+    if (!building) return MAPLE_METAL_SHEET_CHOICES[0];
+    return normalizeBuildingUpgradeMetalSheetId(building.selectedUpgradeMetalSheetId);
+}
+
+function setBuildingUpgradeMetalSheetId(building, resourceId) {
+    if (!building) return false;
+    if (MAPLE_METAL_SHEET_CHOICES.indexOf(Number(resourceId)) === -1) {
+        return false;
+    }
+    building.selectedUpgradeMetalSheetId = normalizeBuildingUpgradeMetalSheetId(resourceId);
+    return true;
+}
+
+// The base RoomSpace a house type contributes. Dugout's quality bonus is not
+// part of this value. Stone shed has no RoomSpace reward, so its completion
+// EmptySpace is used as the equivalent base floor area.
+function getBuildingBaseFloorRoomSpace(def) {
+    if (!def) return 0;
+    const reward = Number(def.roomSpaceReward);
+    if (Number.isFinite(reward) && reward > 0) return reward;
+    const completion = Number(def.completionEmptySpace);
+    if (Number.isFinite(completion) && completion > 0) return completion;
+    const roomSpace = Number(def.roomSpace);
+    if (Number.isFinite(roomSpace) && roomSpace > 0) return roomSpace;
+    return 0;
+}
+
+function getBuildingUpgradeCost(building, upgradeId) {
+    const def = building && building.defId
+        ? getBuildingDefinition(building.defId)
+        : getBuildingDefinition(building);
+    if (!def || !isBuildingUpgradeApplicableToDef(def, upgradeId)) return null;
+
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) {
+        return getBuildingImproveCost(def);
+    }
+
+    const level = getBuildingUpgradeLevel(building, upgradeId);
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
+        return {
+            workPoints: 0,
+            resources: [
+                { resourceId: RESOURCE_IDS.ROCKS, amount: 50 },
+                { resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 20 },
+            ],
+        };
+    }
+
+    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) {
+        const scale = Math.pow(EXPAND_BASEMENT_COST_FACTOR, level);
+        return {
+            workPoints: 0,
+            resources: [
+                {
+                    resourceId: getBuildingUpgradeMetalSheetId(building),
+                    amount: round2(10 * scale),
+                },
+                {
+                    resourceId: RESOURCE_IDS.WOODEN_BEAMS,
+                    amount: round2(50 * scale),
+                },
+                {
+                    resourceId: RESOURCE_IDS.ROCKS,
+                    amount: round2(100 * scale),
+                },
+                {
+                    resourceId: RESOURCE_IDS.WOODEN_PLANK,
+                    amount: round2(10 * scale),
+                },
+            ],
+        };
+    }
+
+    // Add one more Floor: every construction material plus 20 beams and 10
+    // metal sheets is multiplied by the building's base RoomSpace and by 2
+    // for each floor already added.
+    const baseRoomSpace = Math.max(1, getBuildingBaseFloorRoomSpace(def));
+    const scale = baseRoomSpace * Math.pow(ADD_FLOOR_COST_FACTOR, level);
+    const resources = getBuildingBuildRequirements(def).map(function (requirement) {
+        return {
+            resourceId: requirement.resourceId,
+            amount: round2(requirement.amount * scale),
+        };
+    });
+    resources.push({
+        resourceId: RESOURCE_IDS.WOODEN_BEAMS,
+        amount: round2(20 * scale),
+    });
+    resources.push({
+        resourceId: getBuildingUpgradeMetalSheetId(building),
+        amount: round2(10 * scale),
+    });
+
+    const mergedResources = [];
+    const resourceIndex = {};
+    resources.forEach(function (requirement) {
+        if (requirement.resourceId == null || requirement.amount <= 0) return;
+        const key = String(requirement.resourceId);
+        if (resourceIndex[key] != null) {
+            mergedResources[resourceIndex[key]].amount = round2(
+                mergedResources[resourceIndex[key]].amount + requirement.amount
+            );
+            return;
+        }
+        resourceIndex[key] = mergedResources.length;
+        mergedResources.push(requirement);
+    });
+
+    return { workPoints: 0, resources: mergedResources };
+}
+
+function getBuildingUpgradeRoomSpaceGain(building, upgradeId) {
+    const def = building && building.defId
+        ? getBuildingDefinition(building.defId)
+        : getBuildingDefinition(building);
+    if (!def) return 0;
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) return 1;
+    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) return 2;
+    if (upgradeId === BUILDING_UPGRADE_IDS.ADD_FLOOR) {
+        return Math.max(1, getBuildingBaseFloorRoomSpace(def));
+    }
+    return 0;
+}
+
+function getBuildingUpgradeSkillRequirement(building, upgradeId) {
+    const level = getBuildingUpgradeLevel(building, upgradeId);
+    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) {
+        return {
+            skill: "digging",
+            label: "Digging",
+            level: round2(EXPAND_BASEMENT_BASE_DIGGING
+                * Math.pow(EXPAND_BASEMENT_COST_FACTOR, level)),
+        };
+    }
+    if (upgradeId === BUILDING_UPGRADE_IDS.ADD_FLOOR) {
+        return {
+            skill: "architecture",
+            label: "Architecture",
+            level: round2(ADD_FLOOR_BASE_ARCHITECTURE
+                * Math.pow(ADD_FLOOR_COST_FACTOR, level)),
+        };
+    }
+    return null;
+}
+
+function isBuildingUpgradeMaxed(building, upgradeId) {
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
+        return getBuildingUpgradeLevel(building, upgradeId) >= 1;
+    }
+    return false;
+}
+
+function hasBuildingUpgradePrerequisite(building, upgradeId) {
+    if (upgradeId !== BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) return true;
+    if (!building) return false;
+    if (building.defId === BUILDING_IDS.MINE_ENTRANCE
+        || building.defId === BUILDING_IDS.DUGOUT_HOUSE) {
+        return true;
+    }
+    return getBuildingUpgradeLevel(
+        building,
+        BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT
+    ) >= 1;
+}
+
+function meetsBuildingUpgradeSkillRequirement(building, upgradeId) {
+    const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+    if (!requirement) return true;
+    return getEffectiveLevel(requirement.skill) >= requirement.level;
+}
+
+function canPerformBuildingUpgrade(building, upgradeId) {
+    if (!building || !building.completed || !isBuildingOnCurrentTile(building)) {
+        return false;
+    }
+    if (isHarvestBuilding(building)) return false;
+
+    const def = getBuildingDefinition(building.defId);
+    if (!def || !isBuildingUpgradeApplicableToDef(def, upgradeId)) return false;
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) {
+        return canImproveBuilding(building);
+    }
+    if (isBuildingUpgradeMaxed(building, upgradeId)) return false;
+    if (!hasBuildingUpgradePrerequisite(building, upgradeId)) return false;
+    if (!meetsBuildingUpgradeSkillRequirement(building, upgradeId)) return false;
+
+    const cost = getBuildingUpgradeCost(building, upgradeId);
+    if (!cost || !Array.isArray(cost.resources)) return false;
+    return cost.resources.every(function (requirement) {
+        return getBuildingResourceAmount(requirement.resourceId) >= requirement.amount;
+    });
+}
+
+function canPerformAnyBuildingUpgrade(building) {
+    if (!building) return false;
+    const def = getBuildingDefinition(building.defId);
+    return getBuildingUpgradeOptions(def).some(function (option) {
+        return canPerformBuildingUpgrade(building, option.id);
+    });
+}
+
+function addCurrentTileRoomSpace(amount) {
+    const value = Math.max(0, Number(amount) || 0);
+    if (!currentTile || value <= 0) return;
+    if (!currentTile.space) {
+        currentTile.space = { EmptySpace: 1000, RoomSpace: 0 };
+    }
+    currentTile.space.RoomSpace = round2(
+        (Number(currentTile.space.RoomSpace) || 0) + value
+    );
+}
+
 function getSelectedBuildingDefinition() {
     return getBuildingDefinition(selectedBuildingId);
 }
@@ -1749,6 +2100,10 @@ function getImprovementCandidates(tile) {
 
         const def = getBuildingDefinition(building.defId);
         if (!def || !getBuildingImproveCost(def)) return false;
+
+        // Houses and mine entrances stay listed even when quality is maxed so
+        // their basement/floor upgrades remain reachable.
+        if (getBuildingUpgradeOptions(def).length > 1) return true;
 
         return getImprovementResourceQuality(building) > getBuildingQualityValue(building);
     });
@@ -2470,6 +2825,16 @@ function serializeBuildings() {
             completed: building.completed === true,
             quality: round2(building.quality),
             roomSpaceApplied: building.roomSpaceApplied === true,
+            upgradeLevels: {
+                [BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT]:
+                    getBuildingUpgradeLevel(building, BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT),
+                [BUILDING_UPGRADE_IDS.EXPAND_BASEMENT]:
+                    getBuildingUpgradeLevel(building, BUILDING_UPGRADE_IDS.EXPAND_BASEMENT),
+                [BUILDING_UPGRADE_IDS.ADD_FLOOR]:
+                    getBuildingUpgradeLevel(building, BUILDING_UPGRADE_IDS.ADD_FLOOR),
+            },
+            selectedUpgrade: getBuildingSelectedUpgradeId(building),
+            selectedUpgradeMetalSheetId: getBuildingUpgradeMetalSheetId(building),
             lastMapleDay: Number.isFinite(Number(building.lastMapleDay))
                 ? Number(building.lastMapleDay)
                 : null,
@@ -2520,6 +2885,11 @@ function restoreBuildings(savedBuildings) {
             completed: completed,
             quality: quality,
             roomSpaceApplied: saved.roomSpaceApplied === true || completed,
+            upgradeLevels: normalizeBuildingUpgradeLevels(saved.upgradeLevels, def),
+            selectedUpgrade: normalizeSelectedBuildingUpgrade(saved.selectedUpgrade, def),
+            selectedUpgradeMetalSheetId: normalizeBuildingUpgradeMetalSheetId(
+                saved.selectedUpgradeMetalSheetId
+            ),
             lastMapleDay: Number.isFinite(Number(saved.lastMapleDay))
                 ? Number(saved.lastMapleDay)
                 : null,
@@ -4697,7 +5067,7 @@ function renderImproveList() {
         item.id = "buildingimprove-" + building.uid;
         item.dataset.buildingUid = String(building.uid);
         item.classList.toggle("selected", building.uid === selectedImprovementUid);
-        item.classList.toggle("unavailable", !canImproveBuilding(building));
+        item.classList.toggle("unavailable", !canPerformAnyBuildingUpgrade(building));
 
         const currentQuality = getBuildingQualityValue(building);
         const targetQuality = getImprovementResourceQuality(building);
@@ -4736,23 +5106,85 @@ function renderImproveList() {
     list.appendChild(group);
 }
 
-function renderImproveResources() {
-    const panel = document.getElementById("improvedescription");
-    if (!panel) return;
+function createImproveUpdateSelector(building, def) {
+    const box = document.createElement("div");
+    box.className = "craftchoice";
 
-    panel.innerHTML = "";
-    panel.appendChild(createBuildPanelTitle("Improvement cost"));
+    const label = document.createElement("label");
+    label.className = "craftchoice-label";
+    label.innerText = "Select update";
+    label.htmlFor = "improve-update-select";
+    box.appendChild(label);
 
-    const building = getSelectedImprovementBuilding();
-    if (!building) {
-        const empty = document.createElement("div");
-        empty.className = "craftempty";
-        empty.innerText = "Select a completed building from the list.";
-        panel.appendChild(empty);
-        return;
+    const select = document.createElement("select");
+    select.id = "improve-update-select";
+    select.className = "craftchoice-select";
+
+    getBuildingUpgradeOptions(def).forEach(function (option) {
+        const element = document.createElement("option");
+        element.value = option.id;
+        element.innerText = option.name;
+        select.appendChild(element);
+    });
+
+    select.value = getBuildingSelectedUpgradeId(building);
+    select.addEventListener("change", function () {
+        if (!setBuildingSelectedUpgradeId(building, select.value)) return;
+        markBuildingsChanged();
+        renderImprovePanels();
+    });
+
+    box.appendChild(select);
+    return box;
+}
+
+function createImproveMetalChoice(building) {
+    const box = document.createElement("div");
+    box.className = "craftchoice";
+
+    const label = document.createElement("label");
+    label.className = "craftchoice-label";
+    label.innerText = "Choose metal sheet:";
+    label.htmlFor = "improve-metal-choice";
+    box.appendChild(label);
+
+    if (typeof createCraftIngredientSelect === "function") {
+        box.appendChild(createCraftIngredientSelect({
+            id: "improve-metal-choice",
+            resourceIds: MAPLE_METAL_SHEET_CHOICES,
+            selectedResourceId: getBuildingUpgradeMetalSheetId(building),
+            includeNone: false,
+            onSelect: function (resourceId) {
+                if (!setBuildingUpgradeMetalSheetId(building, resourceId)) return;
+                markBuildingsChanged();
+                renderImprovePanels();
+            },
+        }));
+        return box;
     }
 
-    const def = getBuildingDefinition(building.defId);
+    const select = document.createElement("select");
+    select.id = "improve-metal-choice";
+    select.className = "craftchoice-select";
+    MAPLE_METAL_SHEET_CHOICES.forEach(function (resourceId) {
+        const option = document.createElement("option");
+        option.value = String(resourceId);
+        option.innerText = RESOURCE_DEFS[resourceId]
+            ? RESOURCE_DEFS[resourceId].name
+            : String(resourceId);
+        select.appendChild(option);
+    });
+    select.value = String(getBuildingUpgradeMetalSheetId(building));
+    select.addEventListener("change", function () {
+        if (!setBuildingUpgradeMetalSheetId(building, Number(select.value))) return;
+        markBuildingsChanged();
+        renderImprovePanels();
+    });
+    box.appendChild(select);
+    return box;
+}
+
+function appendQualityImprovementCost(panel, building, def) {
     const cost = getBuildingImproveCost(def);
     if (!def || !cost) {
         const empty = document.createElement("div");
@@ -4817,6 +5249,137 @@ function renderImproveResources() {
     panel.appendChild(note);
 }
 
+function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
+    const cost = getBuildingUpgradeCost(building, upgradeId);
+    if (!cost) {
+        const empty = document.createElement("div");
+        empty.className = "craftempty";
+        empty.innerText = "This update is not available for this building.";
+        panel.appendChild(empty);
+        return;
+    }
+
+    const level = getBuildingUpgradeLevel(building, upgradeId);
+    const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
+
+    const container = document.createElement("div");
+    container.className = "craftresources";
+
+    cost.resources.forEach(function (requirement) {
+        const row = createBuildResourceRow(def, requirement);
+        if (row) container.appendChild(row);
+    });
+
+    container.appendChild(createBuildValueRow(
+        "Current level",
+        String(level),
+        "upgradeLevel"
+    ));
+
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
+        container.appendChild(createBuildValueRow(
+            "Maximum level",
+            "1",
+            "upgradeMaxLevel"
+        ));
+    }
+
+    container.appendChild(createBuildValueRow(
+        "RoomSpace gained",
+        "+" + round2(roomSpaceGain),
+        "upgradeRoomSpace"
+    ));
+
+    const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+    if (requirement) {
+        container.appendChild(createBuildValueRow(
+            "Required " + requirement.label,
+            round2(requirement.level),
+            "upgradeSkillRequirement"
+        ));
+    }
+
+    panel.appendChild(container);
+
+    const requirementRow = document.createElement("div");
+    requirementRow.className = "craftskillrow";
+    requirementRow.dataset.improveUpgradeSkill = "1";
+    if (requirement) {
+        const currentLevel = getEffectiveLevel(requirement.skill);
+        const met = currentLevel >= requirement.level;
+        requirementRow.classList.toggle("missing", !met);
+        requirementRow.innerText = requirement.label + " Lv "
+            + round2(currentLevel) + " / " + round2(requirement.level)
+            + (met ? "" : " (requirement not met)");
+        panel.appendChild(requirementRow);
+    }
+
+    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT
+        && !hasBuildingUpgradePrerequisite(building, upgradeId)) {
+        const prerequisiteRow = document.createElement("div");
+        prerequisiteRow.className = "craftskillrow missing";
+        prerequisiteRow.innerText = "Requires Establish basement first.";
+        panel.appendChild(prerequisiteRow);
+    }
+
+    const note = document.createElement("div");
+    note.className = "craftskillrow";
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
+        note.innerText = "Can be established only once.";
+    } else if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) {
+        note.innerText = "Each next level costs 20% more and raises the Digging requirement by 20%.";
+    } else {
+        note.innerText = "Each next floor doubles the cost and the Architecture requirement.";
+    }
+    panel.appendChild(note);
+}
+
+function renderImproveResources() {
+    const panel = document.getElementById("improvedescription");
+    if (!panel) return;
+
+    panel.innerHTML = "";
+
+    const building = getSelectedImprovementBuilding();
+    if (!building) {
+        panel.appendChild(createBuildPanelTitle("Select update"));
+        panel.appendChild(createBuildPanelTitle("Current update and cost"));
+        const empty = document.createElement("div");
+        empty.className = "craftempty";
+        empty.innerText = "Select a completed building from the list.";
+        panel.appendChild(empty);
+        return;
+    }
+
+    const def = getBuildingDefinition(building.defId);
+    if (!def) {
+        panel.appendChild(createBuildPanelTitle("Select update"));
+        panel.appendChild(createBuildPanelTitle("Current update and cost"));
+        const empty = document.createElement("div");
+        empty.className = "craftempty";
+        empty.innerText = "This building cannot be improved.";
+        panel.appendChild(empty);
+        return;
+    }
+
+    const upgradeId = getBuildingSelectedUpgradeId(building);
+
+    panel.appendChild(createImproveUpdateSelector(building, def));
+    panel.appendChild(createBuildPanelTitle("Current update and cost"));
+
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) {
+        appendQualityImprovementCost(panel, building, def);
+        return;
+    }
+
+    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT
+        || upgradeId === BUILDING_UPGRADE_IDS.ADD_FLOOR) {
+        panel.appendChild(createImproveMetalChoice(building));
+    }
+
+    appendBuildingUpgradeCost(panel, building, def, upgradeId);
+}
+
 function renderImproveDetails() {
     const panel = document.getElementById("improvedetails");
     if (!panel) return;
@@ -4837,6 +5400,9 @@ function renderImproveDetails() {
     const cost = getBuildingImproveCost(def);
     if (!def || !cost) return;
 
+    const upgradeId = getBuildingSelectedUpgradeId(building);
+    const isQuality = upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY;
+
     const info = document.createElement("div");
     info.className = "craftdetailsitem";
 
@@ -4850,19 +5416,47 @@ function renderImproveDetails() {
     heading.innerText = def.name + " #" + building.uid;
     info.appendChild(heading);
 
-    const work = document.createElement("div");
-    work.className = "craftnote";
-    work.innerText = "Current quality: Q" + round2(getBuildingQualityValue(building))
-        + " | Resource quality: Q" + round2(getImprovementResourceQuality(building))
-        + " | After improvement: Q" + round2(getImprovedBuildingQuality(building));
-    info.appendChild(work);
+    if (isQuality) {
+        const work = document.createElement("div");
+        work.className = "craftnote";
+        work.innerText = "Current quality: Q" + round2(getBuildingQualityValue(building))
+            + " | Resource quality: Q" + round2(getImprovementResourceQuality(building))
+            + " | After improvement: Q" + round2(getImprovedBuildingQuality(building));
+        info.appendChild(work);
 
-    const workCost = document.createElement("div");
-    workCost.className = "craftnote";
-    workCost.innerText = "Improvement work: " + cost.workPoints + " WorkPoints"
-        + " | Skill: " + def.skill
-        + " | Skill exp: +" + round2(getBuildingImproveSkillExp(def));
-    info.appendChild(workCost);
+        const workCost = document.createElement("div");
+        workCost.className = "craftnote";
+        workCost.innerText = "Improvement work: " + cost.workPoints + " WorkPoints"
+            + " | Skill: " + def.skill
+            + " | Skill exp: +" + round2(getBuildingImproveSkillExp(def));
+        info.appendChild(workCost);
+    } else {
+        const level = getBuildingUpgradeLevel(building, upgradeId);
+        const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
+        const state = document.createElement("div");
+        state.className = "craftnote";
+        state.innerText = "Level: " + level
+            + " | RoomSpace per level: +" + round2(roomSpaceGain)
+            + (isBuildingUpgradeMaxed(building, upgradeId)
+                ? " | Maximum level reached."
+                : "");
+        info.appendChild(state);
+
+        const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+        if (requirement) {
+            const skillState = document.createElement("div");
+            skillState.className = "craftnote";
+            skillState.innerText = "Required " + requirement.label + ": "
+                + round2(requirement.level)
+                + " | Current: " + round2(getEffectiveLevel(requirement.skill));
+            info.appendChild(skillState);
+        }
+
+        const choice = document.createElement("div");
+        choice.className = "craftnote";
+        choice.innerText = getBuildingUpgradeName(upgradeId);
+        info.appendChild(choice);
+    }
 
     if (def.effectText) {
         const effect = document.createElement("div");
@@ -4882,10 +5476,10 @@ function renderImproveDetails() {
     button.type = "button";
     button.id = "improvebutton";
     button.className = "craftbutton";
-    button.innerText = "Improve";
-    button.disabled = !canImproveBuilding(building);
+    button.innerText = isQuality ? "Improve" : getBuildingUpgradeName(upgradeId);
+    button.disabled = !canPerformBuildingUpgrade(building, upgradeId);
     button.addEventListener("click", function () {
-        performImprovement(building);
+        performSelectedBuildingUpgrade(building);
     });
     panel.appendChild(button);
 }
@@ -4930,7 +5524,11 @@ function refreshImproveAvailability() {
     }
 
     const def = getBuildingDefinition(building.defId);
-    const cost = getBuildingImproveCost(def);
+    const upgradeId = getBuildingSelectedUpgradeId(building);
+    const isQuality = upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY;
+    const cost = isQuality
+        ? getBuildingImproveCost(def)
+        : getBuildingUpgradeCost(building, upgradeId);
     if (!def || !cost) return;
 
     cost.resources.forEach(function (requirement) {
@@ -4955,29 +5553,54 @@ function refreshImproveAvailability() {
         if (amount) amount.innerText = text;
     };
 
-    updateValueRow(
-        "currentQuality",
-        "Q" + round2(getBuildingQualityValue(building))
-    );
-    updateValueRow(
-        "resourceQuality",
-        "Q" + round2(getImprovementResourceQuality(building))
-    );
-    updateValueRow(
-        "resultQuality",
-        "Q" + round2(getImprovedBuildingQuality(building))
-    );
+    if (isQuality) {
+        updateValueRow(
+            "currentQuality",
+            "Q" + round2(getBuildingQualityValue(building))
+        );
+        updateValueRow(
+            "resourceQuality",
+            "Q" + round2(getImprovementResourceQuality(building))
+        );
+        updateValueRow(
+            "resultQuality",
+            "Q" + round2(getImprovedBuildingQuality(building))
+        );
 
-    const skillRow = panel.querySelector("[data-improve-skill]");
-    if (skillRow) {
-        skillRow.innerText = "Skill: " + def.skill.charAt(0).toUpperCase()
-            + def.skill.slice(1) + " Lv " + round2(getEffectiveLevel(def.skill))
-            + " | Quality step: "
-            + round2(getImprovementSkillFactor(building) * 100) + "%";
+        const skillRow = panel.querySelector("[data-improve-skill]");
+        if (skillRow) {
+            skillRow.innerText = "Skill: " + def.skill.charAt(0).toUpperCase()
+                + def.skill.slice(1) + " Lv " + round2(getEffectiveLevel(def.skill))
+                + " | Quality step: "
+                + round2(getImprovementSkillFactor(building) * 100) + "%";
+        }
+    } else {
+        updateValueRow(
+            "upgradeLevel",
+            String(getBuildingUpgradeLevel(building, upgradeId))
+        );
+        updateValueRow(
+            "upgradeRoomSpace",
+            "+" + round2(getBuildingUpgradeRoomSpaceGain(building, upgradeId))
+        );
+
+        const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+        if (requirement) {
+            updateValueRow("upgradeSkillRequirement", round2(requirement.level));
+            const requirementRow = panel.querySelector("[data-improve-upgrade-skill]");
+            if (requirementRow) {
+                const currentLevel = getEffectiveLevel(requirement.skill);
+                const met = currentLevel >= requirement.level;
+                requirementRow.classList.toggle("missing", !met);
+                requirementRow.innerText = requirement.label + " Lv "
+                    + round2(currentLevel) + " / " + round2(requirement.level)
+                    + (met ? "" : " (requirement not met)");
+            }
+        }
     }
 
     const button = document.getElementById("improvebutton");
-    if (button) button.disabled = !canImproveBuilding(building);
+    if (button) button.disabled = !canPerformBuildingUpgrade(building, upgradeId);
 }
 
 function performImprovement(building) {
@@ -5042,6 +5665,52 @@ function performImprovement(building) {
         + ": Q" + round2(oldQuality) + " -> Q" + round2(newQuality)
         + " (resource quality Q" + round2(targetQuality) + ")."
         + " Gained " + expText + ".");
+    return true;
+}
+
+function performSelectedBuildingUpgrade(building) {
+    if (!building) return false;
+    const upgradeId = getBuildingSelectedUpgradeId(building);
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) {
+        return performImprovement(building);
+    }
+    return performBuildingUpgrade(building, upgradeId);
+}
+
+function performBuildingUpgrade(building, upgradeId) {
+    if (!building || !upgradeId) return false;
+
+    if (!canPerformBuildingUpgrade(building, upgradeId)) {
+        logMessage("Not enough resources, skill or prerequisites for this upgrade.");
+        return false;
+    }
+
+    const def = getBuildingDefinition(building.defId);
+    const cost = getBuildingUpgradeCost(building, upgradeId);
+    if (!def || !cost) return false;
+
+    const oldLevel = getBuildingUpgradeLevel(building, upgradeId);
+    const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
+
+    cost.resources.forEach(function (requirement) {
+        const stack = resources[requirement.resourceId];
+        if (!stack) return;
+        stack.amount = round2(Math.max(0, stack.amount - requirement.amount));
+    });
+
+    setBuildingUpgradeLevel(building, upgradeId, oldLevel + 1);
+    addCurrentTileRoomSpace(roomSpaceGain);
+    markBuildingsChanged();
+
+    if (typeof renderResources === "function") renderResources();
+    renderBuildPanels();
+    refreshMapCoordinates(true);
+    if (typeof updateGUI === "function") updateGUI();
+
+    logMessage("Upgraded " + def.name + " #" + building.uid
+        + ": " + getBuildingUpgradeName(upgradeId)
+        + " level " + (oldLevel + 1)
+        + " (+" + round2(roomSpaceGain) + " RoomSpace).");
     return true;
 }
 
@@ -5157,6 +5826,9 @@ function performBuild(def) {
         completed: false,
         quality: quality,
         roomSpaceApplied: false,
+        upgradeLevels: normalizeBuildingUpgradeLevels(null, def),
+        selectedUpgrade: BUILDING_UPGRADE_DEFAULT_ID,
+        selectedUpgradeMetalSheetId: MAPLE_METAL_SHEET_CHOICES[0],
         cropResourceId: getBuildingBuildCropResourceId(def),
         farmRipe: false,
     };
