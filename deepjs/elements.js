@@ -512,6 +512,35 @@
     numberFormatRow.appendChild(numberFormatSelect);
     optionsContent.appendChild(numberFormatRow);
 
+    const sortActionsRow = document.createElement('label');
+    sortActionsRow.className = 'habitsetting sortactionsrow';
+    sortActionsRow.setAttribute(
+        'data-tooltip',
+        'Group the Action panel into collapsible tag sections. Turn this off to show every available action in one flat list.'
+    );
+
+    const sortActionsLabel = document.createElement('span');
+    sortActionsLabel.className = 'habitname';
+    sortActionsLabel.innerText = 'Sort actions by groups';
+    sortActionsRow.appendChild(sortActionsLabel);
+
+    const sortActionsToggle = document.createElement('input');
+    sortActionsToggle.type = 'checkbox';
+    sortActionsToggle.id = 'sortactionsbygroups';
+    sortActionsToggle.checked = sortActionsByGroups !== false;
+    sortActionsToggle.addEventListener('change', function () {
+        if (typeof setSortActionsByGroups === 'function') {
+            setSortActionsByGroups(sortActionsToggle.checked);
+        } else {
+            sortActionsByGroups = sortActionsToggle.checked;
+            if (typeof refreshActionButtons === 'function') refreshActionButtons();
+        }
+        logMessage('Action grouping '
+            + (sortActionsByGroups ? 'enabled' : 'disabled') + '.');
+    });
+    sortActionsRow.appendChild(sortActionsToggle);
+    optionsContent.appendChild(sortActionsRow);
+
     const focusMaxWarpRow = document.createElement('label');
     focusMaxWarpRow.className = 'habitsetting focusmaxwarprow';
     focusMaxWarpRow.setAttribute(

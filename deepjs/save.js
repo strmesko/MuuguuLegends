@@ -201,6 +201,7 @@
             actionsCount: actionsCount,
             showDebugMessages: showDebugMessages,
             numberFormat: numberFormat,
+            sortActionsByGroups: sortActionsByGroups !== false,
             focusMaxSummaryTimeWarpHours: focusMaxSummaryTimeWarpHours,
             actionStates: Object.assign({}, actionStates),
             actionVisibility: Object.assign({}, actionVisibility),
@@ -544,6 +545,7 @@
             actionsCount: saveData.actionsCount ?? saveData.actionscount,
             showDebugMessages: saveData.showDebugMessages ?? true,
             numberFormat: saveData.numberFormat ?? "standard",
+            sortActionsByGroups: saveData.sortActionsByGroups !== false,
             focusMaxSummaryTimeWarpHours:
                 saveData.focusMaxSummaryTimeWarpHours
                 ?? FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS,
@@ -830,6 +832,8 @@
         numberFormat = NUMBER_FORMAT_OPTIONS.some(function (option) {
             return option.value === saved.numberFormat;
         }) ? saved.numberFormat : "standard";
+        // Old saves predate the option and keep the grouped panel.
+        sortActionsByGroups = saved.sortActionsByGroups !== false;
         dayDreamUnlocked = saved.dayDreamUnlocked === true;
         researchUnlocked = saved.researchUnlocked === true;
         previousTimedActionIds = normalizePreviousTimedActionIds(
@@ -1379,6 +1383,10 @@
             updateDebugFilterButton();
             const numberFormatSelect = document.getElementById('numberformatselect');
             if (numberFormatSelect) numberFormatSelect.value = getNumberFormat();
+            const sortActionsToggle = document.getElementById('sortactionsbygroups');
+            if (sortActionsToggle) {
+                sortActionsToggle.checked = sortActionsByGroups !== false;
+            }
             if (typeof refreshNumberFormatDisplay === "function") {
                 refreshNumberFormatDisplay();
             }

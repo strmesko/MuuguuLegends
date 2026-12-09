@@ -688,6 +688,9 @@ var dietAutoCookCategory = "";
 var dietAutoCookExtraDishes = 0;
 var harvestTreePriorityStat = "";
 var numberFormat = "standard";
+// Action panel preference: group visible actions into collapsible tag sections.
+// When disabled, every visible action is shown in one flat list instead.
+var sortActionsByGroups = true;
 // Cheat-menu display toggle: reveal tabs, technologies and locked recipes,
 // but never the action buttons.
 var showSpoilers = false;

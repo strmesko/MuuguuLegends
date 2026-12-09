@@ -3406,12 +3406,10 @@ function getOrCreateActionCategory(categoryInfo) {
     return category;
 }
 
-function placeActionButtonInCategory(category, button, actionIndex, actionIndexById) {
-    if (!category) return;
-    const content = category.querySelector(".actioncategorycontent");
-    if (!content) return;
+function placeActionButtonInOrderedContainer(container, button, actionIndex, actionIndexById) {
+    if (!container) return;
 
-    const children = Array.from(content.children);
+    const children = Array.from(container.children);
     let nextButton = null;
     for (let index = 0; index < children.length; index++) {
         const child = children[index];
@@ -3423,10 +3421,43 @@ function placeActionButtonInCategory(category, button, actionIndex, actionIndexB
         }
     }
 
-    if (button.parentElement !== content
+    if (button.parentElement !== container
         || button.nextElementSibling !== nextButton) {
-        content.insertBefore(button, nextButton);
+        container.insertBefore(button, nextButton);
     }
+}
+
+function placeActionButtonInCategory(category, button, actionIndex, actionIndexById) {
+    if (!category) return;
+    placeActionButtonInOrderedContainer(
+        category.querySelector(".actioncategorycontent"),
+        button,
+        actionIndex,
+        actionIndexById
+    );
+}
+
+// Flat mode: one scrollable group with no category headers, used when the
+// "Sort actions by groups" option is off.
+function getActionFlatGroup() {
+    const container = getActionCategoriesContainer();
+    if (!container) return null;
+
+    let group = document.getElementById("actionflatgroup");
+    if (!group) {
+        group = document.createElement("div");
+        group.id = "actionflatgroup";
+        group.className = "actioncategorycontent actionflatgroup";
+        container.appendChild(group);
+    }
+    return group;
+}
+
+function setSortActionsByGroups(value) {
+    sortActionsByGroups = value !== false;
+    const toggle = document.getElementById("sortactionsbygroups");
+    if (toggle) toggle.checked = sortActionsByGroups;
+    if (typeof refreshActionButtons === "function") refreshActionButtons();
 }
 
 function updateActionCategoryVisibility() {
@@ -3484,6 +3515,9 @@ function refreshActionButtons(silent) {
         actionIndexById.set(action.id, index);
     });
 
+    const grouped = sortActionsByGroups !== false;
+    const flatGroup = grouped ? null : getActionFlatGroup();
+
     ACTIONS.forEach(function (action) {
         // Some actions are triggered from the world (MoveToXY) and must never
         // create a button in the actions panel.
@@ -3513,22 +3547,39 @@ function refreshActionButtons(silent) {
             return;
         }
 
-        const category = getOrCreateActionCategory(getActionCategoryInfo(action));
+        const category = grouped
+            ? getOrCreateActionCategory(getActionCategoryInfo(action))
+            : null;
 
         if (!button) {
             button = createActionButton(action);
         }
-        placeActionButtonInCategory(
-            category,
-            button,
-            actionIndexById.get(action.id),
-            actionIndexById
-        );
+        if (grouped) {
+            placeActionButtonInCategory(
+                category,
+                button,
+                actionIndexById.get(action.id),
+                actionIndexById
+            );
+        } else {
+            placeActionButtonInOrderedContainer(
+                flatGroup,
+                button,
+                actionIndexById.get(action.id),
+                actionIndexById
+            );
+        }
         updateActionButton(action.id);
     });
 
     updateActionCategoryVisibility();
     sortActionCategories();
+    if (grouped) {
+        // Leaving flat mode: the buttons were moved back into their sections,
+        // so the now-empty flat container can go away.
+        const staleFlatGroup = document.getElementById("actionflatgroup");
+        if (staleFlatGroup) staleFlatGroup.remove();
+    }
 
     updateTravelOverlay();
     if (typeof updateBehaviorSummary === "function") updateBehaviorSummary();
