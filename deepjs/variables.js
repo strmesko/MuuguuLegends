@@ -143,6 +143,25 @@ const SCIENTIFIC_PLANS_TECHNOLOGY = new Technology(
         return "Every level: research queue +1 (infinite levels).";
     }
 );
+const BULKY_SCIENCE_TECHNOLOGY = new Technology(
+    "Bulky Science",
+    function (technology) {
+        return "Bulky research notes carry a finished study over into the next one.<br>Each level allows 1 extra research completion per tick when the leftover research points from that tick can finish it.<br>Requires: Scientific plans researched, Autism level " + Math.ceil(40 * Math.pow(1.2, technology.level)) + ".";
+    },
+    function (level) {
+        return Math.ceil(500000 * Math.pow(1.2, level));
+    },
+    "habitbulkyscience",
+    function (technology) {
+        return SCIENTIFIC_PLANS_TECHNOLOGY.level >= 1
+            && player.autism.lvl >= Math.ceil(40 * Math.pow(1.2, technology.level));
+    },
+    null,
+    Infinity,
+    function () {
+        return "Every level: +1 extra research completion per tick (infinite levels).<br>Requires: Scientific plans researched, Autism level 40 (+20% per level).<br>Research cost increases by 20% per level.";
+    }
+);
 const SKILL_POTENTIAL_TECHNOLOGY = new Technology(
     "My skills needs potental",
     "You feel little dumb with just 100% potential, right? Lets shiver your brains and get beyond to the infinity",
@@ -553,7 +572,7 @@ const SALEM_CHIZO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology

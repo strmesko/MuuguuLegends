@@ -139,6 +139,12 @@
     habitscientificplans.onclick = function(){
         tryStartResearch(SCIENTIFIC_PLANS_TECHNOLOGY);
     };
+    const habitbulkyscience = document.getElementById('habitbulkyscience');
+    if (habitbulkyscience) {
+        habitbulkyscience.onclick = function(){
+            tryStartResearch(BULKY_SCIENCE_TECHNOLOGY);
+        };
+    }
     knowledgepotental.onclick = function(){
         tryStartResearch(SKILL_POTENTIAL_TECHNOLOGY);
     };

@@ -1957,9 +1957,13 @@ function renderStatusIcons() {
     createChildElement('button', 'habit-skill', COZY_SCIENCE_TECHNOLOGY.name, 'habitcozyscience', 'habitcozysciencenode', COZY_SCIENCE_TECHNOLOGY.getDescription());
     decorateResearchNode('habitcozyscience', 'fa-coffee', COZY_SCIENCE_TECHNOLOGY);
     createChildElement('ul', 'habit-children', '', 'habitcozysciencechildren', 'habitcozysciencenode', '');
-    createChildElement('li', 'habit-node', '', 'habitscientificplansnode', 'habitcozysciencechildren', '');
+    createChildElement('li', 'habit-node open', '', 'habitscientificplansnode', 'habitcozysciencechildren', '');
     createChildElement('button', 'habit-skill', SCIENTIFIC_PLANS_TECHNOLOGY.name, 'habitscientificplans', 'habitscientificplansnode', SCIENTIFIC_PLANS_TECHNOLOGY.getDescription());
     decorateResearchNode('habitscientificplans', 'fa-list-ol', SCIENTIFIC_PLANS_TECHNOLOGY);
+    createChildElement('ul', 'habit-children', '', 'habitscientificplanschildren', 'habitscientificplansnode', '');
+    createChildElement('li', 'habit-node', '', 'habitbulkysciencenode', 'habitscientificplanschildren', '');
+    createChildElement('button', 'habit-skill', BULKY_SCIENCE_TECHNOLOGY.name, 'habitbulkyscience', 'habitbulkysciencenode', BULKY_SCIENCE_TECHNOLOGY.getDescription());
+    decorateResearchNode('habitbulkyscience', 'fa-book', BULKY_SCIENCE_TECHNOLOGY);
     createChildElement('div', 'researchsubplace', '', 'knowledgeplace', 'researchplace', '');
     createChildElement('ul', 'tree habit-tree', '', 'knowledgetree', 'knowledgeplace', '');
     createChildElement('li', 'habit-node open', '', 'knowledgepotentialnode', 'knowledgetree', '');

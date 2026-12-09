@@ -2434,6 +2434,52 @@ function runRestProduction(diff) {
     player.vit.addexp(restAmount / 10);
 }
 
+// Bulky Science has infinite levels, so the extra-completion chain is also
+// bounded by a hard safety cap to keep a single tick from spinning forever.
+const BULKY_SCIENCE_CHAIN_LIMIT = 500;
+
+function getBulkyScienceExtraCompletions() {
+    if (typeof BULKY_SCIENCE_TECHNOLOGY === "undefined"
+        || !BULKY_SCIENCE_TECHNOLOGY) {
+        return 0;
+    }
+    const level = Math.max(
+        0,
+        Math.floor(Number(BULKY_SCIENCE_TECHNOLOGY.level) || 0)
+    );
+    return Math.min(level, BULKY_SCIENCE_CHAIN_LIMIT);
+}
+
+// Applies one live research tick. The first completion behaves exactly like
+// before; Bulky Science then spends the leftover points of the same tick on
+// further completions, up to one extra completion per technology level.
+function applyResearchTickProgress(researchPower) {
+    const technology = activeResearchTechnology;
+    if (!technology) return;
+
+    const remainingBefore = Math.max(0, Number(technology.researchPoints) || 0);
+    if (!technology.applyResearchProgress(researchPower, player)) return;
+
+    let leftover = Math.max(0, Number(researchPower) || 0) - remainingBefore;
+    let extraCompletions = getBulkyScienceExtraCompletions();
+    handleCompletedResearchLevel(technology);
+
+    while (leftover > 0 && extraCompletions > 0) {
+        const nextTechnology = activeResearchTechnology;
+        if (!nextTechnology) return;
+
+        const nextRemaining = Math.max(
+            0,
+            Number(nextTechnology.researchPoints) || 0
+        );
+        if (!nextTechnology.applyResearchProgress(leftover, player)) return;
+
+        leftover -= nextRemaining;
+        extraCompletions -= 1;
+        handleCompletedResearchLevel(nextTechnology);
+    }
+}
+
 // Picks the next technology after one research level finishes. Shared by the
 // live research tick and the offline replication so both follow the same queue.
 function handleCompletedResearchLevel(technology) {
@@ -2476,9 +2522,7 @@ function runResearchProduction(diff) {
     const researchPower = getEffectiveLevel("int") * getEffectiveLevel("science") * diff
         * getActionEffectivenessMultiplier("research")
         * bookCaseMultiplier;
-    const levelCompleted = technology.applyResearchProgress(researchPower, player);
-
-    if (levelCompleted) handleCompletedResearchLevel(technology);
+    applyResearchTickProgress(researchPower);
 }
 
 // --- Call Of Nature ------------------------------------------------------
