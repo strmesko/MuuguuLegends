@@ -969,8 +969,9 @@
       if (resource && (resource.id === RESOURCE_IDS.SHAFTS
           || resource.id === RESOURCE_IDS.HANDLES
           || resource.id === RESOURCE_IDS.WOODEN_PLANK
-          || resource.id === RESOURCE_IDS.WOODEN_BEAMS)) {
-        return ensureResourceBranch('intermediate-resources-items', 'carpentry', 'carpentry', 'Shafts, handles, planks, beams and other carpentry materials');
+          || resource.id === RESOURCE_IDS.WOODEN_BEAMS
+          || resource.id === RESOURCE_IDS.WOODEN_GEARS)) {
+        return ensureResourceBranch('intermediate-resources-items', 'carpentry', 'carpentry', 'Shafts, handles, planks, beams, gears and other carpentry materials');
       }
       if (resource && RESOURCE_DEFS[resource.id] && RESOURCE_DEFS[resource.id].mobSpirit) {
         return document.getElementById('mob-spirit-items');

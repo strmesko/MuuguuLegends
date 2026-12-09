@@ -106,7 +106,8 @@ function getResourceImageFolder(itemName) {
         if (resourceId === RESOURCE_IDS.SHAFTS
             || resourceId === RESOURCE_IDS.HANDLES
             || resourceId === RESOURCE_IDS.WOODEN_PLANK
-            || resourceId === RESOURCE_IDS.WOODEN_BEAMS) {
+            || resourceId === RESOURCE_IDS.WOODEN_BEAMS
+            || resourceId === RESOURCE_IDS.WOODEN_GEARS) {
             return "carpentry";
         }
         if (resourceId === RESOURCE_IDS.FIBERS) {

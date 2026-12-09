@@ -3325,6 +3325,31 @@ const PRODUCTION_RECIPES = Object.freeze({
         precision: 4,
         roundConsumed: true,
     }),
+    makewoodengears: Object.freeze({
+        actionId: "makewoodengears",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.WOODEN_PLANK,
+                amountPerBatch: GEAR_PLANKS_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.WOODEN_GEARS,
+                amountPerBatch: GEAR_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: GEAR_STAMINA_PER_BATCH,
+        getEffectiveness: getMakeWoodenGearsEffectiveness,
+        getQuality: getMakeWoodenGearsQuality,
+        experience: Object.freeze([
+            Object.freeze({ key: "carpentry", amountPerBatch: GEAR_CARPENTRY_EXP }),
+            Object.freeze({ key: "agi", amountPerBatch: GEAR_AGI_EXP }),
+        ]),
+        tiredMessage: "You are too tired to make wooden gears",
+        precision: 4,
+        roundConsumed: true,
+    }),
     makemortar: Object.freeze({
         actionId: "makemortar",
         inputs: Object.freeze([
@@ -3541,6 +3566,23 @@ function getMakeWoodenBeamsQuality() {
 
 function runMakeWoodenBeamsProduction(diff) {
     runProductionRecipe(diff, "makewoodenbeams");
+}
+
+// "Make wooden gears": each effectiveness unit consumes 1 Wooden Plank and
+// turns it into 1 Wooden Gear. Carpentry and Agility drive the work, and
+// Chopping power speeds it up exactly like Make wooden beams.
+function getMakeWoodenGearsEffectiveness() {
+    return getCraftingEffectiveness(
+        "agi", "carpentry", "chopping", GEAR_CHOPPING_POWER_SPEED
+    );
+}
+
+function getMakeWoodenGearsQuality() {
+    return getProductionQuality(["carpentry"], [RESOURCE_IDS.WOODEN_PLANK]);
+}
+
+function runMakeWoodenGearsProduction(diff) {
+    runProductionRecipe(diff, "makewoodengears");
 }
 
 // Water may come from the tile's generated space, a river, searched land or a

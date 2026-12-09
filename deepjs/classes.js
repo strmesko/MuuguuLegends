@@ -613,6 +613,7 @@ const RESOURCE_IDS = Object.freeze({
     TEMPUS: 6120,
     GILDED_CLOTH: 6121,
     QUICK_LIME: 6122,
+    WOODEN_GEARS: 6123,
 });
 
 const RESOURCE_DEFS = {
@@ -726,6 +727,7 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.WOODEN_LOGS]: { name: "Wooden logs", weight: 2, unitType: "kg", description: "Freshly cut logs. The raw wood behind every proper timber project.", category: RESOURCE_CATEGORIES.Raw },
     [RESOURCE_IDS.WOODEN_PLANK]: { name: "Wooden Plank", weight: 0.5, unitType: "kg", description: "A smooth plank planed from a wooden log. The base for advanced carpentry.", category: RESOURCE_CATEGORIES.Intermediate },
     [RESOURCE_IDS.WOODEN_BEAMS]: { name: "Wooden Beams", weight: 2, unitType: "kg", description: "Heavy squared timber beams. Essential for sturdy frames and construction.", category: RESOURCE_CATEGORIES.Intermediate },
+    [RESOURCE_IDS.WOODEN_GEARS]: { name: "Wooden gears", weight: 0.3, unitType: "kg", description: "Toothed wooden wheels carved from a single plank. They turn a steady pull into rotation for simple mechanisms.", category: RESOURCE_CATEGORIES.Intermediate },
     [RESOURCE_IDS.MORTAR]: { name: "Mortar", weight: 2, unitType: "kg", description: "A thick grey binding paste made from sand, clay and water. Essential for masonry.", category: RESOURCE_CATEGORIES.Intermediate },
     [RESOURCE_IDS.LIMESTONE]: { name: "Limestone", weight: 2, unitType: "", description: "Pale sedimentary stone. A useful source of lime for masonry and alchemy.", category: RESOURCE_CATEGORIES.Raw },
     [RESOURCE_IDS.COAL]: { name: "Coal", weight: 2, unitType: "", description: "Dark combustible stone. Burns hot and long.", category: RESOURCE_CATEGORIES.Raw },
@@ -2444,6 +2446,14 @@ const BEAM_STAMINA_PER_BATCH = 30;
 const BEAM_CARPENTRY_EXP = 5;
 const BEAM_AGI_EXP = 0.5;
 const BEAM_CHOPPING_POWER_SPEED = 0.1;
+// "Make wooden gears" action: each effectiveness unit turns 1 Wooden Plank
+// into 1 Wooden Gear. Everything else works exactly like Make wooden beams.
+const GEAR_PLANKS_PER_BATCH = 1;
+const GEAR_OUTPUT_PER_BATCH = 1;
+const GEAR_STAMINA_PER_BATCH = 30;
+const GEAR_CARPENTRY_EXP = 5;
+const GEAR_AGI_EXP = 0.5;
+const GEAR_CHOPPING_POWER_SPEED = 0.1;
 // "Make Mortar" action: each effectiveness unit consumes 20 Sand and 20 Clay
 // and produces 1 Mortar. Agility and Alchemy drive the work.
 const MORTAR_SAND_PER_BATCH = 20;
