@@ -1482,27 +1482,62 @@ const ACTIONS = [
         id: "makefibers",
         label: "Make fibers",
         tags: ["Production"],
-        description: "Slaugher grass and exctract a fibers from them. A horrible way to make a basic rope resource",
+        description: "Slaugher grass and exctract a fibers from them. A horrible way to make a basic rope resource.<br>Three recipes run at the same time: 10 Grass, 1 Hemp or 1 Cotton each add 0.1 Fibers. Missing ingredients are skipped, so the action works with any combination of the three.",
         kind: ACTION_KIND.Timed,
         initialState: Activity.Idle,
         startMessage: "You start making fibers",
         stopMessage: "You stop making fibers",
         isVisible: function () {
+            const hasFiberInput = [
+                RESOURCE_IDS.GRASS, HEMP_RESOURCE_ID, COTTON_RESOURCE_ID,
+            ].some(function (resourceId) {
+                return resources[resourceId]
+                    && resources[resourceId].amount >= 1;
+            });
             return typeof isContentUnlocked === "function"
                 && isContentUnlocked("action", "makefibers")
                 && getEffectiveLevel("survival") >= 5
-                && !!resources[RESOURCE_IDS.GRASS]
-                && resources[RESOURCE_IDS.GRASS].amount >= 1
+                && hasFiberInput
                 && player.stamina >= FIBER_STAMINA_PER_BATCH;
+        },
+        isComplete: function () {
+            const hasFiberInput = [
+                RESOURCE_IDS.GRASS, HEMP_RESOURCE_ID, COTTON_RESOURCE_ID,
+            ].some(function (resourceId) {
+                return resources[resourceId]
+                    && resources[resourceId].amount >= 1;
+            });
+            return (typeof isContentUnlocked === "function"
+                && !isContentUnlocked("action", "makefibers"))
+                || !hasFiberInput;
+        },
+        completeMessage: "You have no grass, hemp or cotton left to process",
+        run: runMakeFibersProduction,
+    },
+    {
+        id: "makerope",
+        label: "Make rope",
+        tags: ["Production"],
+        description: "Twist plant fibers into rope. Every effectiveness unit turns 10 Fibers into 1 Rope and trains Ropemaking and Agility.",
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You start making rope",
+        stopMessage: "You stop making rope",
+        isVisible: function () {
+            return typeof isContentUnlocked === "function"
+                && isContentUnlocked("action", "makefibers")
+                && !!resources[RESOURCE_IDS.FIBERS]
+                && resources[RESOURCE_IDS.FIBERS].amount >= 1
+                && player.stamina >= ROPE_STAMINA_PER_BATCH;
         },
         isComplete: function () {
             return (typeof isContentUnlocked === "function"
                 && !isContentUnlocked("action", "makefibers"))
-                || !resources[RESOURCE_IDS.GRASS]
-                || resources[RESOURCE_IDS.GRASS].amount < 1;
+                || !resources[RESOURCE_IDS.FIBERS]
+                || resources[RESOURCE_IDS.FIBERS].amount < 1;
         },
-        completeMessage: "You have no grass left to process",
-        run: runMakeFibersProduction,
+        completeMessage: "You have no fibers left to twist",
+        run: runMakeRopeProduction,
     },
     {
         id: "makelinencloth",

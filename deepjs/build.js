@@ -31,6 +31,8 @@ const BUILDING_IDS = Object.freeze({
     DREAM_CATCHER: "dream-catcher",
     MAPLE_EXTRACTOR: "maple-extractor",
     TARGET_DUMMY: "target-dummy",
+    DRYING_RACK: "drying-rack",
+    TANNING_TUB: "tanning-tub",
 });
 
 const BUILDING_CATEGORY = Object.freeze({
@@ -976,10 +978,43 @@ const BUILDING_DEFS = Object.freeze({
             Object.freeze({ element: "Tree", amount: 1 }),
         ]),
         consumeSpaceElements: true,
+        requiredTileTypeIds: Object.freeze([89]),
         skill: "carpentry",
         effects: Object.freeze([]),
         iconClass: "fa-tree",
-        effectText: "Produces Maple sirup once per in-game day equal to BuildingQuality. Multiple Maple extractors on the tile each produce their own amount. Missed days are collected when you return.",
+        effectText: "Produces Maple sirup once per in-game day equal to BuildingQuality. Multiple Maple extractors on the tile each produce their own amount. Missed days are collected when you return. Only buildable on an Autumn Forest tile.",
+    }),
+    [BUILDING_IDS.DRYING_RACK]: Object.freeze({
+        id: BUILDING_IDS.DRYING_RACK,
+        name: "Drying rack",
+        category: FURNITURE_CATEGORY.id,
+        description: "A slatted wooden rack for stretching raw hides in the open air.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.BRANCHES, amount: 10 }),
+        ]),
+        workPoints: 1500,
+        roomSpace: 2,
+        skill: "survival",
+        effects: Object.freeze([]),
+        iconClass: "fa-sun-o",
+        effectText: "Each in-game hour converts 1 AssHide into 1 DryAssHide while you are on this tile. Missed hours are collected when you return.",
+    }),
+    [BUILDING_IDS.TANNING_TUB]: Object.freeze({
+        id: BUILDING_IDS.TANNING_TUB,
+        name: "Tanning tub",
+        category: FURNITURE_CATEGORY.id,
+        description: "A watertight tub of planks bound with rope, used to tan dried hides into leather.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 10 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.ROPE, amount: 2 }),
+        ]),
+        workPoints: 2500,
+        roomSpace: 1,
+        requiresWater: true,
+        skill: "tailoring",
+        effects: Object.freeze([]),
+        iconClass: "fa-tint",
+        effectText: "Each in-game hour converts 3 DryAssHide, 1 Acorn and 2 Ash into 5 Leather while you are on this tile. Requires water on the tile. Missed hours are collected when you return.",
     }),
     [BUILDING_IDS.TARGET_DUMMY]: Object.freeze({
         id: BUILDING_IDS.TARGET_DUMMY,
@@ -1436,6 +1471,103 @@ function processMapleExtractors(tile, dayIndex) {
     return round2(total);
 }
 
+function getCurrentGameHourIndex() {
+    if (typeof gameTime === "undefined"
+        || !Number.isFinite(Number(gameTime.totalMinutes))) {
+        return 0;
+    }
+    return Math.floor(Number(gameTime.totalMinutes) / GAME_MINUTES_PER_HOUR);
+}
+
+function getResourceStackAmount(resourceId) {
+    const stack = resources ? resources[resourceId] : null;
+    return stack ? Math.max(0, Number(stack.amount) || 0) : 0;
+}
+
+function consumeResourceAmount(resourceId, amount) {
+    const stack = resources ? resources[resourceId] : null;
+    const required = Math.max(0, Number(amount) || 0);
+    if (!stack || required <= 0) return required <= 0;
+    if (Number(stack.amount) < required) return false;
+    stack.amount = round2(Math.max(0, Number(stack.amount) - required));
+    return true;
+}
+
+// Drying racks and tanning tubs work in whole in-game hours. Their last
+// processed hour is stored on the instance so returning after a long absence
+// catches up in one calculation instead of one loop iteration per hour.
+function processHideBuildings(tile, hourIndex) {
+    const target = tile || (typeof currentTile !== "undefined" ? currentTile : null);
+    if (!target || !Array.isArray(target.buildings)) return { dried: 0, leather: 0 };
+    if (typeof isTraveling === "function" && isTraveling()) {
+        return { dried: 0, leather: 0 };
+    }
+
+    const now = Number.isFinite(Number(hourIndex))
+        ? Number(hourIndex)
+        : getCurrentGameHourIndex();
+    let driedTotal = 0;
+    let leatherTotal = 0;
+
+    target.buildings.forEach(function (building) {
+        if (!building || !building.completed) return;
+
+        const isDryingRack = building.defId === BUILDING_IDS.DRYING_RACK;
+        const isTanningTub = building.defId === BUILDING_IDS.TANNING_TUB;
+        if (!isDryingRack && !isTanningTub) return;
+
+        const rawLastHour = building.lastProcessHour;
+        const lastHour = Number(rawLastHour);
+        if (rawLastHour == null
+            || !Number.isFinite(lastHour)
+            || lastHour > now) {
+            building.lastProcessHour = now;
+            return;
+        }
+        if (now <= lastHour) return;
+
+        const hours = now - lastHour;
+        const quality = getBuildingQualityValue(building);
+
+        if (isDryingRack) {
+            const batches = Math.min(
+                hours,
+                Math.floor(getResourceStackAmount(RESOURCE_IDS.ASS_HIDE))
+            );
+            if (batches > 0) {
+                consumeResourceAmount(RESOURCE_IDS.ASS_HIDE, batches);
+                addResource(RESOURCE_IDS.DRY_ASS_HIDE, batches, quality);
+                driedTotal += batches;
+            }
+        } else {
+            const batches = Math.min(
+                hours,
+                Math.floor(getResourceStackAmount(RESOURCE_IDS.DRY_ASS_HIDE) / 3),
+                Math.floor(getResourceStackAmount(RESOURCE_IDS.ACORNS) / 1),
+                Math.floor(getResourceStackAmount(RESOURCE_IDS.ASH) / 2)
+            );
+            if (batches > 0) {
+                consumeResourceAmount(RESOURCE_IDS.DRY_ASS_HIDE, batches * 3);
+                consumeResourceAmount(RESOURCE_IDS.ACORNS, batches);
+                consumeResourceAmount(RESOURCE_IDS.ASH, batches * 2);
+                addResource(RESOURCE_IDS.LEATHER, batches * 5, quality);
+                leatherTotal += batches * 5;
+            }
+        }
+
+        building.lastProcessHour = now;
+    });
+
+    if (driedTotal > 0 && typeof logMessage === "function") {
+        logMessage("Drying racks produce " + round2(driedTotal) + " DryAssHide.");
+    }
+    if (leatherTotal > 0 && typeof logMessage === "function") {
+        logMessage("Tanning tubs produce " + round2(leatherTotal) + " Leather.");
+    }
+
+    return { dried: driedTotal, leather: leatherTotal };
+}
+
 function getBuildingRoomSpaceReward(building, def) {
     const baseReward = Number(def && def.roomSpaceReward) || 0;
     if (def && def.roomSpaceBonusFromQuality) {
@@ -1595,6 +1727,8 @@ function canImproveBuilding(building) {
 function canBuildBuilding(def) {
     if (!def || !currentTile) return false;
     if (!isBuildingUnlocked(def)) return false;
+    if (!isCurrentTileAllowedForBuilding(def)) return false;
+    if (def.requiresWater && !hasCurrentTileBuildingWater()) return false;
     if (def.maxPerTile != null && Array.isArray(currentTile.buildings)) {
         const builtCount = currentTile.buildings.filter(function (building) {
             return !!building && building.defId === def.id && !building.removed;
@@ -2005,6 +2139,12 @@ function applyBuildingCompletion(building) {
         building.lastMapleDay = getCurrentGameDayIndex();
     }
 
+    if ((building.defId === BUILDING_IDS.DRYING_RACK
+        || building.defId === BUILDING_IDS.TANNING_TUB)
+        && !Number.isFinite(Number(building.lastProcessHour))) {
+        building.lastProcessHour = getCurrentGameHourIndex();
+    }
+
     // Effects are deliberately applied only here, after workPoints reach zero.
     // Campfire has none yet, so this is currently just the completion gate.
     const roomSpaceReward = getBuildingRoomSpaceReward(building, def);
@@ -2226,6 +2366,9 @@ function serializeBuildings() {
             lastMapleDay: Number.isFinite(Number(building.lastMapleDay))
                 ? Number(building.lastMapleDay)
                 : null,
+            lastProcessHour: Number.isFinite(Number(building.lastProcessHour))
+                ? Number(building.lastProcessHour)
+                : null,
             cropResourceId: Number.isFinite(Number(building.cropResourceId))
                 ? Number(building.cropResourceId)
                 : null,
@@ -2272,6 +2415,9 @@ function restoreBuildings(savedBuildings) {
             roomSpaceApplied: saved.roomSpaceApplied === true || completed,
             lastMapleDay: Number.isFinite(Number(saved.lastMapleDay))
                 ? Number(saved.lastMapleDay)
+                : null,
+            lastProcessHour: Number.isFinite(Number(saved.lastProcessHour))
+                ? Number(saved.lastProcessHour)
                 : null,
             cropResourceId: Number.isFinite(Number(saved.cropResourceId))
                 ? Number(saved.cropResourceId)
@@ -2432,6 +2578,93 @@ function createBuildValueRow(label, value, dataKey) {
     row.appendChild(name);
     row.appendChild(amount);
     return row;
+}
+
+const BUILDING_TILE_TYPE_LABELS = Object.freeze({
+    89: "Autumn Forest",
+});
+
+function getBuildingRequiredTileLabel(def) {
+    if (!def || !Array.isArray(def.requiredTileTypeIds)) return "";
+    return def.requiredTileTypeIds.map(function (typeId) {
+        return BUILDING_TILE_TYPE_LABELS[Number(typeId)]
+            || ("Tile " + typeId);
+    }).join(" / ");
+}
+
+function isCurrentTileAllowedForBuilding(def) {
+    if (!def || !Array.isArray(def.requiredTileTypeIds)
+        || !def.requiredTileTypeIds.length) {
+        return true;
+    }
+    if (!currentTile) return false;
+    return def.requiredTileTypeIds.indexOf(Number(currentTile.type)) !== -1;
+}
+
+function hasCurrentTileBuildingWater() {
+    return typeof hasWaterOnCurrentTile === "function"
+        ? hasWaterOnCurrentTile()
+        : false;
+}
+
+function appendBuildTileRequirementRows(container, def) {
+    if (!container || !def) return;
+
+    if (Array.isArray(def.requiredTileTypeIds)
+        && def.requiredTileTypeIds.length) {
+        const allowed = isCurrentTileAllowedForBuilding(def);
+        const label = getBuildingRequiredTileLabel(def);
+        const row = createBuildValueRow(
+            "Tile type",
+            allowed ? label : "Requires " + label,
+            "tileType"
+        );
+        row.classList.add(allowed ? "enough" : "missing");
+        container.appendChild(row);
+    }
+
+    if (def.requiresWater) {
+        const hasWater = hasCurrentTileBuildingWater();
+        const row = createBuildValueRow(
+            "Water",
+            hasWater ? "Yes" : "No",
+            "water"
+        );
+        row.classList.add(hasWater ? "enough" : "missing");
+        container.appendChild(row);
+    }
+}
+
+function refreshBuildTileRequirementRows(container, def) {
+    if (!container || !def) return;
+
+    if (Array.isArray(def.requiredTileTypeIds)
+        && def.requiredTileTypeIds.length) {
+        const row = container.querySelector(
+            '[data-build-requirement="tileType"]'
+        );
+        if (row) {
+            const allowed = isCurrentTileAllowedForBuilding(def);
+            const label = getBuildingRequiredTileLabel(def);
+            const amount = row.querySelector(".craftresource-amount");
+            if (amount) {
+                amount.innerText = allowed ? label : "Requires " + label;
+            }
+            row.classList.toggle("enough", allowed);
+            row.classList.toggle("missing", !allowed);
+        }
+    }
+
+    if (def.requiresWater) {
+        const row = container.querySelector('[data-build-requirement="water"]');
+        if (row) {
+            const hasWater = hasCurrentTileBuildingWater();
+            const amount = row.querySelector(".craftresource-amount");
+            if (amount) amount.innerText = hasWater ? "Yes" : "No";
+            row.classList.toggle("enough", hasWater);
+            row.classList.toggle("missing", !hasWater);
+        }
+    }
 }
 
 function renderBuildResources() {
@@ -3868,6 +4101,8 @@ function renderFurnitureResources() {
     const container = document.createElement("div");
     container.className = "craftresources";
 
+    appendBuildTileRequirementRows(container, def);
+
     if (def.id === BUILDING_IDS.MAPLE_EXTRACTOR) {
         panel.appendChild(createMapleMetalChoiceBox());
     }
@@ -4151,6 +4386,8 @@ function refreshFurnitureAvailability() {
 
     const resourcesPanel = document.getElementById("furniturebuildingdescription");
     if (resourcesPanel) {
+        refreshBuildTileRequirementRows(resourcesPanel, def);
+
         getBuildingBuildRequirements(def).forEach(function (requirement) {
             const resourceRow = resourcesPanel.querySelector(
                 '[data-build-resource="' + requirement.resourceId + '"]'

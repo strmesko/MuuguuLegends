@@ -620,6 +620,10 @@ const RESOURCE_IDS = Object.freeze({
     BRONZE_CLOCK_GEARS: 6127,
     STEEL_CLOCK_GEARS: 6128,
     GOLD_CLOCK_GEARS: 6129,
+    ASS_HIDE: 6130,
+    DRY_ASS_HIDE: 6131,
+    LEATHER: 6132,
+    ROPE: 6133,
 });
 
 const RESOURCE_DEFS = {
@@ -696,6 +700,10 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.EGG]: { name: "Egg", weight: 0.05, unitType: "kg", description: "A fresh egg, still warm from the nest. Handle it gently.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 6, egg: true },
     [RESOURCE_IDS.LINEN_CLOTH]: { name: "Linen cloth", weight: 0.2, unitType: "kg", description: "Woven flax cloth, soft and sturdy. The first real textile of a settled tailor.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
     [RESOURCE_IDS.GILDED_CLOTH]: { name: "Gilded cloth", weight: 0.2, unitType: "kg", description: "Linen cloth reinforced with gold thread and caustic lime. Rich, bright and surprisingly sturdy.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
+    [RESOURCE_IDS.ASS_HIDE]: { name: "AssHide", weight: 1, unitType: "kg", description: "A raw strip of hide cut from the rear of something that had the misfortune to carry it.", category: RESOURCE_CATEGORIES.Raw },
+    [RESOURCE_IDS.DRY_ASS_HIDE]: { name: "DryAssHide", weight: 0.6, unitType: "kg", description: "AssHide stretched and dried until it is stiff, light and ready for the tanning tub.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
+    [RESOURCE_IDS.LEATHER]: { name: "Leather", weight: 0.4, unitType: "kg", description: "Tanned hide, supple and durable. The foundation of every serious leather project.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
+    [RESOURCE_IDS.ROPE]: { name: "Rope", weight: 0.5, unitType: "kg", description: "Twisted plant fibers, strong enough to tie, haul and build with.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
     [RESOURCE_IDS.QUICK_LIME]: { name: "Quick lime", weight: 1, unitType: "kg", description: "A caustic white powder made by burning limestone. Useful in alchemy, but harsh on the hands and lungs.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
     [RESOURCE_IDS.MYSTERY_MEAT]: { name: "Mystery meat", weight: 0.4, unitType: "kg", description: "A dense cube of unidentified meat. It is still warm and faintly twitching.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 3, meat: true },
     [RESOURCE_IDS.BEEF]: { name: "Beef", weight: 0.5, unitType: "kg", description: "A thick cut of beef from a very strange cow. Rich, red and reassuringly ordinary.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 8, meat: true },
@@ -1435,6 +1443,8 @@ function getPlantResourceId(name) {
 
 const SUGARCANE_RESOURCE_ID = getPlantResourceId("Sugarcane");
 const BEETROOT_RESOURCE_ID = getPlantResourceId("Beetroot");
+const HEMP_RESOURCE_ID = getPlantResourceId("Hemp");
+const COTTON_RESOURCE_ID = getPlantResourceId("Cotton");
 
 // Flour is generated for every seed crop. It is Food so it remains edible and
 // receives the usual food stat binding, but the resource panel groups it under
@@ -2416,12 +2426,21 @@ const FORAGE_MAX_RESOURCE_TICKS_PER_LOOP =
 const FORAGE_EXP_PER_UNIT = 0.1;
 const FORAGE_PERCEPTION_EXP_PER_UNIT = 0.05;
 // "Make fibers" action: 10 grass -> 0.1 fibers per effectiveness unit.
+// Hemp and cotton are optional side recipes: 1 plant -> 0.1 fibers each.
 const FIBER_GRASS_PER_BATCH = 10;
 const FIBER_OUTPUT_PER_BATCH = 0.1;
+const FIBER_PLANT_PER_BATCH = 1;
+const FIBER_PLANT_OUTPUT_PER_BATCH = 0.1;
 const FIBER_STAMINA_PER_BATCH = 3;
 const FIBER_SURVIVAL_EXP = 5;
 const FIBER_ROPEMAKING_EXP = 3;
 const FIBER_TAILORING_EXP = 2;
+// "Make rope" action: 10 fibers -> 1 rope per effectiveness unit.
+const ROPE_FIBERS_PER_BATCH = 10;
+const ROPE_OUTPUT_PER_BATCH = 1;
+const ROPE_STAMINA_PER_BATCH = 3;
+const ROPE_ROPEMAKING_EXP = 5;
+const ROPE_AGI_EXP = 0.5;
 // "Make linen cloth" action: 10 fibers -> 1 linen cloth per effectiveness unit.
 const LINEN_CLOTH_FIBERS_PER_BATCH = 10;
 const LINEN_CLOTH_OUTPUT_PER_BATCH = 1;

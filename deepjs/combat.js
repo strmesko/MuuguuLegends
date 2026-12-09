@@ -439,10 +439,26 @@ function dropMobSpiritResources(combatant) {
     });
 }
 
+function getMobAssHideDropAmount(mobId, mobName) {
+    if (!/ass/i.test(String(mobName || ""))) return 0;
+    return String(mobId || "").toLowerCase() === "cowass" ? 4 : 1;
+}
+
 function dropMobLoot(combatant) {
     if (!combatant || typeof addResource !== "function") return;
 
-    const drops = MOB_LOOT[combatant.id] || [];
+    const mobDefinition = MOBS[combatant.id] || null;
+    const drops = (MOB_LOOT[combatant.id] || []).slice();
+    const assHideAmount = getMobAssHideDropAmount(
+        combatant.id,
+        mobDefinition ? mobDefinition.name : combatant.name
+    );
+    if (assHideAmount > 0) {
+        drops.push({
+            resourceId: RESOURCE_IDS.ASS_HIDE,
+            amount: assHideAmount,
+        });
+    }
     if (!drops.length) return;
 
     const quality = getMobLootQuality(combatant);

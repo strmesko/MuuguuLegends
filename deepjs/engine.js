@@ -1778,6 +1778,9 @@ function simulateTimePassage(seconds, options) {
         if (typeof processMapleExtractors === "function") {
             processMapleExtractors(currentTile);
         }
+        if (typeof processHideBuildings === "function") {
+            processHideBuildings(currentTile);
+        }
         if (typeof updateNpcAmbientLines === "function") {
             updateNpcAmbientLines(slice);
         }
@@ -2951,6 +2954,15 @@ function getMakeFibersQuality() {
     );
 }
 
+// "Make rope": each effectiveness unit twists 10 fibers into 1 rope.
+function getMakeRopeEffectiveness() {
+    return getCraftingEffectiveness("agi", "ropemaking");
+}
+
+function getMakeRopeQuality() {
+    return getProductionQuality(["ropemaking"], [RESOURCE_IDS.FIBERS]);
+}
+
 // Shared Production action loop. A recipe only describes its inputs, outputs,
 // stamina cost, skill/stat formula and experience rewards.
 function runBatchProduction(diff, recipe) {
@@ -3056,17 +3068,57 @@ function runBatchProduction(diff, recipe) {
             : roundAmount(Math.max(0, input.stack.amount - consumed));
     });
 
+    // Optional inputs run alongside the main recipe. They never gate the
+    // action: each one is processed for as many batches as its own stock
+    // allows, capped by the batches the main recipe can handle this tick.
+    const optionalBatches = [];
+    (recipe.optionalInputs || []).forEach(function (optional) {
+        if (!optional || optional.resourceId == null
+            || optional.outputResourceId == null) {
+            return;
+        }
+        const stack = resources[optional.resourceId];
+        const perBatch = (Number(optional.amountPerBatch) || 0) * costMultiplier;
+        if (!stack || perBatch <= 0) return;
+
+        const usedBatches = Math.min(
+            batches,
+            Math.max(0, Number(stack.amount) || 0) / perBatch
+        );
+        if (!(usedBatches > 0)) return;
+
+        const consumed = roundAmount(
+            usedBatches * optional.amountPerBatch * costMultiplier
+        );
+        stack.amount = roundAmount(Math.max(0, Number(stack.amount) - consumed));
+        optionalBatches.push({ optional: optional, batches: usedBatches });
+    });
+
+    // A recipe made only of optional inputs (Make fibers) charges stamina and
+    // experience for the largest recipe that actually ran this tick, so an
+    // empty stock costs nothing and a single available recipe still works.
+    let appliedBatches = batches;
+    if (recipe.useOptionalBatchCount) {
+        appliedBatches = optionalBatches.reduce(function (max, entry) {
+            return Math.max(max, entry.batches);
+        }, 0);
+        if (!(appliedBatches > 0)) return;
+    }
+
     if (staminaPerBatch > 0) {
         const staminaBefore = player.stamina;
         player.stamina = round2(Math.max(
             0,
-            player.stamina - batches * staminaPerBatch
+            player.stamina - appliedBatches * staminaPerBatch
         ));
         trackHungerSpending("stamina", staminaBefore - player.stamina);
     }
 
     if (healthPerBatch > 0) {
-        player.hp = round2(Math.max(0, player.hp - batches * healthPerBatch));
+        player.hp = round2(Math.max(
+            0,
+            player.hp - appliedBatches * healthPerBatch
+        ));
     }
 
     const quality = typeof recipe.getQuality === "function"
@@ -3082,15 +3134,27 @@ function runBatchProduction(diff, recipe) {
         );
     });
 
+    optionalBatches.forEach(function (entry) {
+        addResource(
+            entry.optional.outputResourceId,
+            roundAmount(
+                entry.batches
+                * entry.optional.outputAmountPerBatch
+                * outputMultiplier
+            ),
+            quality
+        );
+    });
+
     (recipe.experience || []).forEach(function (reward) {
         const entry = player[reward.key];
         if (entry && typeof entry.addexp === "function") {
-            entry.addexp(batches * reward.amountPerBatch);
+            entry.addexp(appliedBatches * reward.amountPerBatch);
         }
     });
 
     if (typeof recipe.afterApply === "function") {
-        recipe.afterApply(batches);
+        recipe.afterApply(appliedBatches);
     }
 }
 
@@ -3158,18 +3222,31 @@ const PRODUCTION_RECIPES = Object.freeze({
     ...CLOCK_GEAR_PRODUCTION_RECIPES,
     makefibers: Object.freeze({
         actionId: "makefibers",
-        inputs: Object.freeze([
+        inputs: Object.freeze([]),
+        outputs: Object.freeze([]),
+        // All three fiber recipes are independent. Whichever ones have stock
+        // run at the same time; missing ingredients are simply skipped.
+        optionalInputs: Object.freeze([
             Object.freeze({
                 resourceId: RESOURCE_IDS.GRASS,
                 amountPerBatch: FIBER_GRASS_PER_BATCH,
+                outputResourceId: RESOURCE_IDS.FIBERS,
+                outputAmountPerBatch: FIBER_OUTPUT_PER_BATCH,
             }),
-        ]),
-        outputs: Object.freeze([
             Object.freeze({
-                resourceId: RESOURCE_IDS.FIBERS,
-                amountPerBatch: FIBER_OUTPUT_PER_BATCH,
+                resourceId: HEMP_RESOURCE_ID,
+                amountPerBatch: FIBER_PLANT_PER_BATCH,
+                outputResourceId: RESOURCE_IDS.FIBERS,
+                outputAmountPerBatch: FIBER_PLANT_OUTPUT_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: COTTON_RESOURCE_ID,
+                amountPerBatch: FIBER_PLANT_PER_BATCH,
+                outputResourceId: RESOURCE_IDS.FIBERS,
+                outputAmountPerBatch: FIBER_PLANT_OUTPUT_PER_BATCH,
             }),
         ]),
+        useOptionalBatchCount: true,
         staminaPerBatch: FIBER_STAMINA_PER_BATCH,
         getEffectiveness: getMakeFibersEffectiveness,
         getQuality: getMakeFibersQuality,
@@ -3185,6 +3262,36 @@ const PRODUCTION_RECIPES = Object.freeze({
                 : "You need Survival 101 level 1 to make fibers";
         },
         tiredMessage: "You are too tired to make fibers",
+        precision: 2,
+    }),
+    makerope: Object.freeze({
+        actionId: "makerope",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.FIBERS,
+                amountPerBatch: ROPE_FIBERS_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.ROPE,
+                amountPerBatch: ROPE_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: ROPE_STAMINA_PER_BATCH,
+        getEffectiveness: getMakeRopeEffectiveness,
+        getQuality: getMakeRopeQuality,
+        experience: Object.freeze([
+            Object.freeze({ key: "ropemaking", amountPerBatch: ROPE_ROPEMAKING_EXP }),
+            Object.freeze({ key: "agi", amountPerBatch: ROPE_AGI_EXP }),
+        ]),
+        validate: function () {
+            return typeof isContentUnlocked === "function"
+                && isContentUnlocked("action", "makefibers")
+                ? null
+                : "You need Survival 101 level 1 to make rope";
+        },
+        tiredMessage: "You are too tired to make rope",
         precision: 2,
     }),
     makelinencloth: Object.freeze({
@@ -3511,6 +3618,10 @@ function runProductionRecipe(diff, recipeId) {
 
 function runMakeFibersProduction(diff) {
     runProductionRecipe(diff, "makefibers");
+}
+
+function runMakeRopeProduction(diff) {
+    runProductionRecipe(diff, "makerope");
 }
 
 // "Make linen cloth": each effectiveness unit turns 10 fibers into 1 cloth.
@@ -6751,6 +6862,9 @@ function mainLoop(){
     if (typeof advanceGameClock === "function") advanceGameClock(diff);
     if (typeof processMapleExtractors === "function") {
         processMapleExtractors(currentTile);
+    }
+    if (typeof processHideBuildings === "function") {
+        processHideBuildings(currentTile);
     }
     // DramaMeter grows every second and periodically rolls a world event.
     if (typeof updateDrama === "function") updateDrama(diff);
