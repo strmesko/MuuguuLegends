@@ -1264,10 +1264,23 @@ function getBuildingUpgradeLevel(building, upgradeId) {
     return Math.floor(value);
 }
 
+// Only Establish basement has a hard cap. Expand basement and Add one more
+// Floor are intentionally unlimited.
+function getBuildingUpgradeMaxLevel(upgradeId) {
+    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) return 1;
+    return Infinity;
+}
+
+function clampBuildingUpgradeLevel(upgradeId, level) {
+    const value = Math.max(0, Math.floor(Number(level) || 0));
+    const maxLevel = getBuildingUpgradeMaxLevel(upgradeId);
+    return Number.isFinite(maxLevel) ? Math.min(maxLevel, value) : value;
+}
+
 function setBuildingUpgradeLevel(building, upgradeId, level) {
     if (!building || !upgradeId) return;
     if (!building.upgradeLevels) building.upgradeLevels = {};
-    building.upgradeLevels[upgradeId] = Math.max(0, Math.floor(Number(level) || 0));
+    building.upgradeLevels[upgradeId] = clampBuildingUpgradeLevel(upgradeId, level);
 }
 
 function normalizeBuildingUpgradeLevels(raw, def) {
@@ -1278,15 +1291,9 @@ function normalizeBuildingUpgradeLevels(raw, def) {
         BUILDING_UPGRADE_IDS.EXPAND_BASEMENT,
         BUILDING_UPGRADE_IDS.ADD_FLOOR,
     ].forEach(function (upgradeId) {
-        if (!isBuildingUpgradeApplicableToDef(def, upgradeId)) {
-            levels[upgradeId] = 0;
-            return;
-        }
-        let level = Math.max(0, Math.floor(Number(source[upgradeId]) || 0));
-        if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
-            level = Math.min(1, level);
-        }
-        levels[upgradeId] = level;
+        levels[upgradeId] = isBuildingUpgradeApplicableToDef(def, upgradeId)
+            ? clampBuildingUpgradeLevel(upgradeId, source[upgradeId])
+            : 0;
     });
     return levels;
 }
@@ -1466,10 +1473,9 @@ function getBuildingUpgradeSkillRequirement(building, upgradeId) {
 }
 
 function isBuildingUpgradeMaxed(building, upgradeId) {
-    if (upgradeId === BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT) {
-        return getBuildingUpgradeLevel(building, upgradeId) >= 1;
-    }
-    return false;
+    const maxLevel = getBuildingUpgradeMaxLevel(upgradeId);
+    return Number.isFinite(maxLevel)
+        && getBuildingUpgradeLevel(building, upgradeId) >= maxLevel;
 }
 
 function hasBuildingUpgradePrerequisite(building, upgradeId) {
@@ -1485,32 +1491,118 @@ function hasBuildingUpgradePrerequisite(building, upgradeId) {
     ) >= 1;
 }
 
-function meetsBuildingUpgradeSkillRequirement(building, upgradeId) {
-    const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
-    if (!requirement) return true;
-    return getEffectiveLevel(requirement.skill) >= requirement.level;
+// Single source of truth for upgrade availability. The Improve UI (enabled /
+// disabled state and requirement rows) and performBuildingUpgrade both read
+// this state, so the button and the apply path cannot disagree.
+function getBuildingUpgradeRequirementState(building, upgradeId) {
+    const def = building && building.defId
+        ? getBuildingDefinition(building.defId)
+        : null;
+    const state = {
+        ok: false,
+        def: def,
+        upgradeId: upgradeId,
+        applicable: false,
+        completed: false,
+        onTile: false,
+        harvest: false,
+        maxLevel: getBuildingUpgradeMaxLevel(upgradeId),
+        level: 0,
+        maxed: false,
+        prerequisiteMet: true,
+        skillRequirement: null,
+        skillLevel: 0,
+        skillMet: true,
+        cost: null,
+        affordable: false,
+        reasons: [],
+    };
+
+    if (!building || !def) {
+        state.reasons.push("No completed building selected.");
+        return state;
+    }
+
+    state.level = getBuildingUpgradeLevel(building, upgradeId);
+    state.completed = building.completed === true;
+    state.onTile = isBuildingOnCurrentTile(building);
+    state.harvest = isHarvestBuilding(building);
+    state.applicable = isBuildingUpgradeApplicableToDef(def, upgradeId);
+
+    if (!state.completed) {
+        state.reasons.push("The building is not completed.");
+        return state;
+    }
+    if (!state.onTile) {
+        state.reasons.push("The building is not on the current tile.");
+        return state;
+    }
+    if (!state.applicable) {
+        state.reasons.push("This update is not available for this building.");
+        return state;
+    }
+
+    state.cost = upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY
+        ? getBuildingImproveCost(def)
+        : getBuildingUpgradeCost(building, upgradeId);
+
+    // Quality improvement keeps its own rules (target quality and resources)
+    // and has no upgrade level, prerequisite or skill requirement.
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) {
+        state.ok = canImproveBuilding(building);
+        if (!state.ok) {
+            state.reasons.push(
+                "Not enough resources or quality to improve this building."
+            );
+        }
+        return state;
+    }
+
+    if (state.harvest) {
+        state.reasons.push("Harvest buildings cannot be upgraded.");
+    }
+
+    state.maxed = isBuildingUpgradeMaxed(building, upgradeId);
+    if (state.maxed) {
+        state.reasons.push("Maximum level reached.");
+    }
+
+    state.prerequisiteMet = hasBuildingUpgradePrerequisite(building, upgradeId);
+    if (!state.prerequisiteMet) {
+        state.reasons.push("Requires Establish basement first.");
+    }
+
+    state.skillRequirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+    if (state.skillRequirement) {
+        state.skillLevel = getEffectiveLevel(state.skillRequirement.skill);
+        state.skillMet = state.skillLevel >= state.skillRequirement.level;
+        if (!state.skillMet) {
+            state.reasons.push(state.skillRequirement.label + " Lv "
+                + round2(state.skillRequirement.level) + " required (current "
+                + round2(state.skillLevel) + ").");
+        }
+    }
+
+    state.affordable = !!state.cost
+        && Array.isArray(state.cost.resources)
+        && state.cost.resources.every(function (requirement) {
+            return getBuildingResourceAmount(requirement.resourceId)
+                >= requirement.amount;
+        });
+    if (!state.affordable) {
+        state.reasons.push("Not enough resources.");
+    }
+
+    state.ok = !state.harvest
+        && !state.maxed
+        && state.prerequisiteMet
+        && state.skillMet
+        && state.affordable;
+    return state;
 }
 
 function canPerformBuildingUpgrade(building, upgradeId) {
-    if (!building || !building.completed || !isBuildingOnCurrentTile(building)) {
-        return false;
-    }
-    if (isHarvestBuilding(building)) return false;
-
-    const def = getBuildingDefinition(building.defId);
-    if (!def || !isBuildingUpgradeApplicableToDef(def, upgradeId)) return false;
-    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) {
-        return canImproveBuilding(building);
-    }
-    if (isBuildingUpgradeMaxed(building, upgradeId)) return false;
-    if (!hasBuildingUpgradePrerequisite(building, upgradeId)) return false;
-    if (!meetsBuildingUpgradeSkillRequirement(building, upgradeId)) return false;
-
-    const cost = getBuildingUpgradeCost(building, upgradeId);
-    if (!cost || !Array.isArray(cost.resources)) return false;
-    return cost.resources.every(function (requirement) {
-        return getBuildingResourceAmount(requirement.resourceId) >= requirement.amount;
-    });
+    return getBuildingUpgradeRequirementState(building, upgradeId).ok;
 }
 
 function canPerformAnyBuildingUpgrade(building) {
@@ -5250,7 +5342,8 @@ function appendQualityImprovementCost(panel, building, def) {
 }
 
 function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
-    const cost = getBuildingUpgradeCost(building, upgradeId);
+    const state = getBuildingUpgradeRequirementState(building, upgradeId);
+    const cost = state.cost;
     if (!cost) {
         const empty = document.createElement("div");
         empty.className = "craftempty";
@@ -5259,7 +5352,7 @@ function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
         return;
     }
 
-    const level = getBuildingUpgradeLevel(building, upgradeId);
+    const level = state.level;
     const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
 
     const container = document.createElement("div");
@@ -5290,7 +5383,7 @@ function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
         "upgradeRoomSpace"
     ));
 
-    const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+    const requirement = state.skillRequirement;
     if (requirement) {
         container.appendChild(createBuildValueRow(
             "Required " + requirement.label,
@@ -5305,21 +5398,25 @@ function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
     requirementRow.className = "craftskillrow";
     requirementRow.dataset.improveUpgradeSkill = "1";
     if (requirement) {
-        const currentLevel = getEffectiveLevel(requirement.skill);
-        const met = currentLevel >= requirement.level;
-        requirementRow.classList.toggle("missing", !met);
+        requirementRow.classList.toggle("missing", !state.skillMet);
         requirementRow.innerText = requirement.label + " Lv "
-            + round2(currentLevel) + " / " + round2(requirement.level)
-            + (met ? "" : " (requirement not met)");
+            + round2(state.skillLevel) + " / " + round2(requirement.level)
+            + (state.skillMet ? "" : " (requirement not met)");
         panel.appendChild(requirementRow);
     }
 
-    if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT
-        && !hasBuildingUpgradePrerequisite(building, upgradeId)) {
+    if (!state.prerequisiteMet) {
         const prerequisiteRow = document.createElement("div");
         prerequisiteRow.className = "craftskillrow missing";
         prerequisiteRow.innerText = "Requires Establish basement first.";
         panel.appendChild(prerequisiteRow);
+    }
+
+    if (state.maxed) {
+        const maxedRow = document.createElement("div");
+        maxedRow.className = "craftskillrow missing";
+        maxedRow.innerText = "Maximum level reached.";
+        panel.appendChild(maxedRow);
     }
 
     const note = document.createElement("div");
@@ -5402,6 +5499,9 @@ function renderImproveDetails() {
 
     const upgradeId = getBuildingSelectedUpgradeId(building);
     const isQuality = upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY;
+    const upgradeState = isQuality
+        ? null
+        : getBuildingUpgradeRequirementState(building, upgradeId);
 
     const info = document.createElement("div");
     info.className = "craftdetailsitem";
@@ -5431,24 +5531,20 @@ function renderImproveDetails() {
             + " | Skill exp: +" + round2(getBuildingImproveSkillExp(def));
         info.appendChild(workCost);
     } else {
-        const level = getBuildingUpgradeLevel(building, upgradeId);
-        const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
         const state = document.createElement("div");
         state.className = "craftnote";
-        state.innerText = "Level: " + level
-            + " | RoomSpace per level: +" + round2(roomSpaceGain)
-            + (isBuildingUpgradeMaxed(building, upgradeId)
-                ? " | Maximum level reached."
-                : "");
+        state.innerText = "Level: " + upgradeState.level
+            + " | RoomSpace per level: +"
+            + round2(getBuildingUpgradeRoomSpaceGain(building, upgradeId))
+            + (upgradeState.maxed ? " | Maximum level reached." : "");
         info.appendChild(state);
 
-        const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
-        if (requirement) {
+        if (upgradeState.skillRequirement) {
             const skillState = document.createElement("div");
             skillState.className = "craftnote";
-            skillState.innerText = "Required " + requirement.label + ": "
-                + round2(requirement.level)
-                + " | Current: " + round2(getEffectiveLevel(requirement.skill));
+            skillState.innerText = "Required " + upgradeState.skillRequirement.label + ": "
+                + round2(upgradeState.skillRequirement.level)
+                + " | Current: " + round2(upgradeState.skillLevel);
             info.appendChild(skillState);
         }
 
@@ -5456,6 +5552,13 @@ function renderImproveDetails() {
         choice.className = "craftnote";
         choice.innerText = getBuildingUpgradeName(upgradeId);
         info.appendChild(choice);
+
+        upgradeState.reasons.forEach(function (reason) {
+            const blocked = document.createElement("div");
+            blocked.className = "craftnote missing";
+            blocked.innerText = reason;
+            info.appendChild(blocked);
+        });
     }
 
     if (def.effectText) {
@@ -5477,7 +5580,13 @@ function renderImproveDetails() {
     button.id = "improvebutton";
     button.className = "craftbutton";
     button.innerText = isQuality ? "Improve" : getBuildingUpgradeName(upgradeId);
-    button.disabled = !canPerformBuildingUpgrade(building, upgradeId);
+    const canApply = isQuality
+        ? canPerformBuildingUpgrade(building, upgradeId)
+        : upgradeState.ok;
+    button.disabled = !canApply;
+    if (!canApply && !isQuality && upgradeState.reasons.length) {
+        button.title = upgradeState.reasons.join(" ");
+    }
     button.addEventListener("click", function () {
         performSelectedBuildingUpgrade(building);
     });
@@ -5575,26 +5684,22 @@ function refreshImproveAvailability() {
                 + round2(getImprovementSkillFactor(building) * 100) + "%";
         }
     } else {
-        updateValueRow(
-            "upgradeLevel",
-            String(getBuildingUpgradeLevel(building, upgradeId))
-        );
+        const upgradeState = getBuildingUpgradeRequirementState(building, upgradeId);
+        updateValueRow("upgradeLevel", String(upgradeState.level));
         updateValueRow(
             "upgradeRoomSpace",
             "+" + round2(getBuildingUpgradeRoomSpaceGain(building, upgradeId))
         );
 
-        const requirement = getBuildingUpgradeSkillRequirement(building, upgradeId);
+        const requirement = upgradeState.skillRequirement;
         if (requirement) {
             updateValueRow("upgradeSkillRequirement", round2(requirement.level));
             const requirementRow = panel.querySelector("[data-improve-upgrade-skill]");
             if (requirementRow) {
-                const currentLevel = getEffectiveLevel(requirement.skill);
-                const met = currentLevel >= requirement.level;
-                requirementRow.classList.toggle("missing", !met);
+                requirementRow.classList.toggle("missing", !upgradeState.skillMet);
                 requirementRow.innerText = requirement.label + " Lv "
-                    + round2(currentLevel) + " / " + round2(requirement.level)
-                    + (met ? "" : " (requirement not met)");
+                    + round2(upgradeState.skillLevel) + " / " + round2(requirement.level)
+                    + (upgradeState.skillMet ? "" : " (requirement not met)");
             }
         }
     }
@@ -5680,16 +5785,24 @@ function performSelectedBuildingUpgrade(building) {
 function performBuildingUpgrade(building, upgradeId) {
     if (!building || !upgradeId) return false;
 
-    if (!canPerformBuildingUpgrade(building, upgradeId)) {
-        logMessage("Not enough resources, skill or prerequisites for this upgrade.");
+    // Quality improvement has its own apply path; never treat it as a level
+    // upgrade here, otherwise it would consume resources without improving.
+    if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) return false;
+
+    const state = getBuildingUpgradeRequirementState(building, upgradeId);
+    if (!state.ok) {
+        logMessage(state.reasons.length
+            ? state.reasons.join(" ")
+            : "Not enough resources, skill or prerequisites for this upgrade.");
         return false;
     }
 
-    const def = getBuildingDefinition(building.defId);
-    const cost = getBuildingUpgradeCost(building, upgradeId);
-    if (!def || !cost) return false;
+    const def = state.def;
+    const cost = state.cost;
+    if (!def || !cost || !Array.isArray(cost.resources)) return false;
 
-    const oldLevel = getBuildingUpgradeLevel(building, upgradeId);
+    const oldLevel = state.level;
+    if (oldLevel + 1 > state.maxLevel) return false;
     const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
 
     cost.resources.forEach(function (requirement) {
