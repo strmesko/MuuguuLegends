@@ -1545,6 +1545,7 @@ ul.resource-tree li a:before {
     display: flex;
     flex-direction: column;
     align-items: center;
+    align-items: safe center;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
@@ -1561,6 +1562,15 @@ ul.resource-tree li a:before {
     --habit-branch-gap: 22px;
     --habit-branch-color: #8b68d4;
     --habit-branch-glow: rgba(110, 80, 170, .65);
+  }
+  .habit-tree.can-pan,
+  .habit-tree.can-pan .habit-skill {
+    cursor: grab;
+  }
+  .habit-tree.panning,
+  .habit-tree.panning .habit-skill {
+    cursor: grabbing;
+    user-select: none;
   }
   #knowledgetree {
     background-color: #dcecff;

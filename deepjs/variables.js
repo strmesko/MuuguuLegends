@@ -522,23 +522,25 @@ function getRobRobinLevel() {
     return Math.max(0, Math.floor(Number(ROB_ROBIN_TECHNOLOGY.level) || 0));
 }
 
-// Each level adds one gather slot. MultiTileMacro gates the unlock, and every
-// further level doubles the research cost, so the slot count keeps growing
-// with the research spent.
+// Each level adds one gather slot. MultiTileMacro gates the unlock, Autism
+// level 60 (doubled per level) gates every further level, and every further
+// level doubles the research cost, so the slot count keeps growing with the
+// research spent.
 const ROB_ROBIN_TECHNOLOGY = new Technology(
     "Rob Robin",
-    "Send a robin to collect the resources you choose. Each level adds one Rob Robin slot in Habits.<br>Requires: MultiTileMacro level 3. Costs 2,000,000 research points at level 1, doubled for each next level.",
+    "Send a robin to collect the resources you choose. Each level adds one Rob Robin slot in Habits.<br>Requires: MultiTileMacro level 3, Autism level 60 (x2 per level). Costs 2,000,000 research points at level 1, doubled for each next level.",
     function (level) {
         return 2000000 * Math.pow(2, level);
     },
     "habitrobrobin",
-    function () {
-        return MULTI_TILE_MACRO_TECHNOLOGY.level >= 3;
+    function (technology) {
+        return MULTI_TILE_MACRO_TECHNOLOGY.level >= 3
+            && player.autism.lvl >= 60 * Math.pow(2, technology.level);
     },
     null,
     Infinity,
     function () {
-        return "Unlocks 1 Rob Robin slot. Sets the target resource and amount for a slot in Habits. Cost: 2,000,000 research points at level 1, doubled for each next level.";
+        return "Unlocks 1 Rob Robin slot. Sets the target resource and amount for a slot in Habits. Requires Autism level 60 (x2 per level). Cost: 2,000,000 research points at level 1, doubled for each next level.";
     },
     function () {
         if (typeof renderHabitCategories === "function") renderHabitCategories();

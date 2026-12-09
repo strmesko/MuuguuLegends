@@ -693,6 +693,93 @@
         ? String(technology.maxLevel)
         : '∞';
     }
+    // Click-drag panning for a research tree. The tree itself is the scroll
+    // container, so dragging only moves scrollLeft/scrollTop and the browser
+    // clamps those to the content edges. A short threshold keeps ordinary
+    // research clicks intact; after a real drag the following click is
+    // swallowed in the capture phase before it reaches a research button.
+    function setupResearchPanning(container){
+      if (!container || container.dataset.researchPanBound === 'true') return;
+      container.dataset.researchPanBound = 'true';
+
+      const dragThreshold = 5;
+      let pointerId = null;
+      let startX = 0;
+      let startY = 0;
+      let startScrollLeft = 0;
+      let startScrollTop = 0;
+      let dragging = false;
+      let suppressClick = false;
+
+      function hasOverflow(){
+        return container.scrollWidth > container.clientWidth + 1
+          || container.scrollHeight > container.clientHeight + 1;
+      }
+      function updateCursor(){
+        container.classList.toggle('can-pan', hasOverflow());
+      }
+      function endDrag(event){
+        if (pointerId === null) return;
+        if (event && event.pointerId !== pointerId) return;
+        if (container.hasPointerCapture && container.hasPointerCapture(pointerId)) {
+          container.releasePointerCapture(pointerId);
+        }
+        pointerId = null;
+        dragging = false;
+        container.classList.remove('panning');
+        updateCursor();
+      }
+
+      container.addEventListener('pointerenter', updateCursor);
+      container.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0) return;
+        updateCursor();
+        suppressClick = false;
+        if (!hasOverflow()) return;
+        // Native scrollbar drags are left to the browser.
+        const box = container.getBoundingClientRect();
+        if (event.clientX - box.left > container.clientWidth
+            || event.clientY - box.top > container.clientHeight) return;
+        pointerId = event.pointerId;
+        startX = event.clientX;
+        startY = event.clientY;
+        startScrollLeft = container.scrollLeft;
+        startScrollTop = container.scrollTop;
+        dragging = false;
+      });
+      container.addEventListener('pointermove', function (event) {
+        if (pointerId === null || event.pointerId !== pointerId) return;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (!dragging) {
+          if (Math.abs(dx) < dragThreshold && Math.abs(dy) < dragThreshold) return;
+          dragging = true;
+          suppressClick = true;
+          container.classList.add('panning');
+          if (container.setPointerCapture) container.setPointerCapture(pointerId);
+        }
+        event.preventDefault();
+        const maxLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+        const maxTop = Math.max(0, container.scrollHeight - container.clientHeight);
+        container.scrollLeft = Math.max(0, Math.min(maxLeft, startScrollLeft - dx));
+        container.scrollTop = Math.max(0, Math.min(maxTop, startScrollTop - dy));
+      });
+      container.addEventListener('pointerup', endDrag);
+      container.addEventListener('pointercancel', endDrag);
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+      window.addEventListener('blur', function () { endDrag(); });
+      window.addEventListener('resize', updateCursor);
+      container.addEventListener('dragstart', function (event) {
+        if (hasOverflow()) event.preventDefault();
+      });
+      container.addEventListener('click', function (event) {
+        if (!suppressClick) return;
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+    }
     function getResourceCategory(resource){
       const definition = RESOURCE_DEFS[resource.id];
       return definition ? definition.category : null;
@@ -1980,6 +2067,8 @@ function renderStatusIcons() {
     createChildElement('li', 'habit-node open', '', 'knowledgebuildingsnode', 'knowledgesurvival101children', '');
     createChildElement('button', 'habit-skill', BUILDINGS_TECHNOLOGY.name, 'knowledgebuildings', 'knowledgebuildingsnode', BUILDINGS_TECHNOLOGY.getDescription());
     decorateResearchNode('knowledgebuildings', 'fa-building', BUILDINGS_TECHNOLOGY);
+    setupResearchPanning(document.getElementById('habitstree'));
+    setupResearchPanning(document.getElementById('knowledgetree'));
     document.getElementById('researchhabits').classList.add('active');
     document.getElementById('habitsplace').style.display = 'block';
 
