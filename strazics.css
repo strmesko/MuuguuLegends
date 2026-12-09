@@ -190,21 +190,32 @@ body{font-size:max(6px,1em);}
     width: calc(60%);
     height: 30px;
     display: flex;
-    border: 1px solid #abe2b1;
-    background-color: #e8ffea;
+    border: 1px solid #e0d59a;
+    background-color: #fffbe6;
 
     z-index: 1;
   }
 
+  /* Main tab bar: pale cream-yellow, deliberately lighter than the yellow
+     Social action buttons, with a stronger yellow for the selected tab. */
   .actiontab {
-    background-color: #caf37d;
-    border: 3px double rgb(159, 206, 73);
+    background-color: #fffdf0;
+    border: 3px double #e3d18a;
     border-radius: 4px;
+    color: #4a3f10;
     margin: 1px;
     font: 1em "MS Gothic";
     font-size: max(6px, .9em);
 
     z-index: 1;
+  }
+  .actiontab:hover:not(.active) {
+    background-color: #fff8d6;
+  }
+  .actiontab.active {
+    background-color: #fff0b3;
+    border-color: #b99b20;
+    color: #3d3308;
   }
   .actionplace {
     position: absolute;
@@ -868,6 +879,11 @@ body{font-size:max(6px,1em);}
     background-color: #e8b4b4;
     border-color: #a14b4b;
   }
+  .actionbutton.action-social {
+    background-color: #ffe066;
+    border-color: #c9a227;
+    color: #3d3200;
+  }
   .actionbutton-label {
     font-weight: normal;
   }
@@ -882,6 +898,10 @@ body{font-size:max(6px,1em);}
   }
   .actionbutton.action-harvest .actionbutton-tags {
     color: #6b3a0c;
+  }
+  .actionbutton.action-social .actionbutton-tags {
+    color: #6b5500;
+    opacity: 1;
   }
   .actiontooltip-tags {
     color: #7aa7c7;
@@ -3470,6 +3490,26 @@ body.theme-dark #knowledgeplace .habit-skill.researching {
     color: #f0f0d0;
     border-color: #8fae5f;
 }
+/* Yellow-family main tab bar. The light theme keeps it pale cream-yellow,
+   softer/whiter than the Social action buttons; the dark theme uses the same
+   hue with enough luminance for readable text. */
+body.theme-dark .actionselect {
+    background-color: #241f0e;
+    border-color: #57491a;
+}
+body.theme-dark .actiontab {
+    background-color: #3a3314;
+    border-color: #8a7a2e;
+    color: #f2e9c2;
+}
+body.theme-dark .actiontab:hover:not(.active) {
+    background-color: #453d18;
+}
+body.theme-dark .actiontab.active {
+    background-color: #50441a;
+    border-color: #bfa438;
+    color: #fff6d0;
+}
 body.theme-dark .researchsub,
 body.theme-dark #knowledgeplace .habit-skill {
     background-color: #24344a;
@@ -3515,6 +3555,15 @@ body.theme-dark .actionbutton.action-moverment {
 }
 body.theme-dark .actionbutton.action-combat {
     background-color: #5a2a2a;
+}
+body.theme-dark .actionbutton.action-social {
+    background-color: #4a3d16;
+    border-color: #9a8730;
+    color: #f7edc0;
+}
+body.theme-dark .actionbutton.action-social .actionbutton-tags {
+    color: #e6d69a;
+    opacity: 1;
 }
 body.theme-dark .craftrecipe:hover {
     background-color: #263326;

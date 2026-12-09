@@ -2361,8 +2361,9 @@ function getGlobalPropertyMultiplier(key) {
 const ACTION_ACTIVE_COLOR = "#fcf088";
 const ACTION_TOGGLE_ACTIVE_COLOR = "#d9b3ff";
 // Action colours by tag: ordinary green, harvesting orange, restoration blue,
-// magic very light purple, resource-processing a muted green and movement a
-// light salad green.
+// magic very light purple, resource-processing a muted green, movement a
+// light salad green and social actions yellow. The matching tab-bar palette
+// lives in strazics.css (`.actiontab`), intentionally paler than the buttons.
 const ACTION_IDLE_COLOR = "#caf37d";
 const ACTION_HARVEST_IDLE_COLOR = "#ffc27a";
 const ACTION_RESTORATION_IDLE_COLOR = "#b9e2ff";
@@ -2370,6 +2371,8 @@ const ACTION_MAGIC_IDLE_COLOR = "#f0dcff";
 const ACTION_PRODUCTION_IDLE_COLOR = "#b7e3a1";
 const ACTION_MOVEMENT_IDLE_COLOR = "#d9f7c0";
 const ACTION_COMBAT_IDLE_COLOR = "#e8b4b4";
+const ACTION_SOCIAL_IDLE_COLOR = "#ffe066";
+const ACTION_SOCIAL_ACTIVE_COLOR = "#ffc93c";
 const ACTION_DARK_ACTIVE_COLOR = "#5a522a";
 const ACTION_DARK_TOGGLE_ACTIVE_COLOR = "#4a3a5a";
 const ACTION_DARK_IDLE_COLOR = "#2f4a2f";
@@ -2380,6 +2383,8 @@ const ACTION_DARK_PRODUCTION_IDLE_COLOR = "#234a4a";
 const ACTION_DARK_PRODUCTION_ACTIVE_COLOR = "#2f5a5a";
 const ACTION_DARK_MOVEMENT_IDLE_COLOR = "#2f4a2f";
 const ACTION_DARK_COMBAT_IDLE_COLOR = "#4a2a2a";
+const ACTION_DARK_SOCIAL_IDLE_COLOR = "#4a3d16";
+const ACTION_DARK_SOCIAL_ACTIVE_COLOR = "#5c4a18";
 
 function isDarkInterfaceTheme() {
     return typeof document !== "undefined"

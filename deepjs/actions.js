@@ -2198,6 +2198,9 @@ function getActionIdleColor(action) {
     if (hasActionTag(action, "combat")) {
         return dark ? ACTION_DARK_COMBAT_IDLE_COLOR : ACTION_COMBAT_IDLE_COLOR;
     }
+    if (hasActionTag(action, "social")) {
+        return dark ? ACTION_DARK_SOCIAL_IDLE_COLOR : ACTION_SOCIAL_IDLE_COLOR;
+    }
     return dark ? ACTION_DARK_IDLE_COLOR : ACTION_IDLE_COLOR;
 }
 
@@ -2219,6 +2222,8 @@ function createActionButton(action) {
         button.classList.add("action-moverment");
     } else if (hasActionTag(action, "combat")) {
         button.classList.add("action-combat");
+    } else if (hasActionTag(action, "social")) {
+        button.classList.add("action-social");
     }
     button.style.visibility = "visible";
 
@@ -2276,8 +2281,12 @@ function updateActionButton(actionId) {
         : (darkTheme
             ? (action && hasActionTag(action, "Production")
                 ? ACTION_DARK_PRODUCTION_ACTIVE_COLOR
-                : ACTION_DARK_ACTIVE_COLOR)
-            : ACTION_ACTIVE_COLOR);
+                : (action && hasActionTag(action, "social")
+                    ? ACTION_DARK_SOCIAL_ACTIVE_COLOR
+                    : ACTION_DARK_ACTIVE_COLOR))
+            : (action && hasActionTag(action, "social")
+                ? ACTION_SOCIAL_ACTIVE_COLOR
+                : ACTION_ACTIVE_COLOR));
     button.style.backgroundColor = state === "active"
         ? activeColor
         : getActionIdleColor(action);
