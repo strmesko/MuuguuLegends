@@ -691,6 +691,9 @@ var numberFormat = "standard";
 // Action panel preference: group visible actions into collapsible tag sections.
 // When disabled, every visible action is shown in one flat list instead.
 var sortActionsByGroups = true;
+// Action button preference: show pixel-art icons and allow the responsive
+// icon-only layout. When disabled, buttons always show their text only.
+var showActionIcons = true;
 // Cheat-menu display toggle: reveal tabs, technologies and locked recipes,
 // but never the action buttons.
 var showSpoilers = false;

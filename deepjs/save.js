@@ -202,6 +202,7 @@
             showDebugMessages: showDebugMessages,
             numberFormat: numberFormat,
             sortActionsByGroups: sortActionsByGroups !== false,
+            showActionIcons: showActionIcons !== false,
             focusMaxSummaryTimeWarpHours: focusMaxSummaryTimeWarpHours,
             actionStates: Object.assign({}, actionStates),
             actionVisibility: Object.assign({}, actionVisibility),
@@ -546,6 +547,7 @@
             showDebugMessages: saveData.showDebugMessages ?? true,
             numberFormat: saveData.numberFormat ?? "standard",
             sortActionsByGroups: saveData.sortActionsByGroups !== false,
+            showActionIcons: saveData.showActionIcons !== false,
             focusMaxSummaryTimeWarpHours:
                 saveData.focusMaxSummaryTimeWarpHours
                 ?? FOCUS_MAX_SUMMARY_TIME_WARP_DEFAULT_HOURS,
@@ -834,6 +836,8 @@
         }) ? saved.numberFormat : "standard";
         // Old saves predate the option and keep the grouped panel.
         sortActionsByGroups = saved.sortActionsByGroups !== false;
+        // Old saves also predate the icon option and keep icons on.
+        showActionIcons = saved.showActionIcons !== false;
         dayDreamUnlocked = saved.dayDreamUnlocked === true;
         researchUnlocked = saved.researchUnlocked === true;
         previousTimedActionIds = normalizePreviousTimedActionIds(
@@ -1386,6 +1390,10 @@
             const sortActionsToggle = document.getElementById('sortactionsbygroups');
             if (sortActionsToggle) {
                 sortActionsToggle.checked = sortActionsByGroups !== false;
+            }
+            const showActionIconsToggle = document.getElementById('showiconsinactions');
+            if (showActionIconsToggle) {
+                showActionIconsToggle.checked = showActionIcons !== false;
             }
             if (typeof refreshNumberFormatDisplay === "function") {
                 refreshNumberFormatDisplay();

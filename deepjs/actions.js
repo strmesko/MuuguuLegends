@@ -2355,7 +2355,8 @@ function classifyActionButton(button) {
         button.dataset.actionFitTextWidth = String(required);
     }
 
-    const iconMissing = button.classList.contains("actionbutton-icon-missing");
+    const iconMissing = showActionIcons === false
+        || button.classList.contains("actionbutton-icon-missing");
     let mode = "";
     if (!iconMissing && available <= required) {
         mode = ACTION_FIT_ICON_ONLY;
@@ -2374,7 +2375,10 @@ function classifyActionButton(button) {
     if (action) {
         button.setAttribute(
             "data-tooltip",
-            getActionDescription(action, mode === ACTION_FIT_ICON_ONLY)
+            getActionDescription(
+                action,
+                showActionIcons !== false && mode === ACTION_FIT_ICON_ONLY
+            )
         );
     }
 }
@@ -2404,6 +2408,43 @@ function scheduleAllActionButtonsFit(remeasure) {
         if (remeasure) buttons[index].dataset.actionFitTextWidth = "";
         scheduleActionButtonFit(buttons[index]);
     }
+}
+
+function isActionIconOnlyMode(button) {
+    return showActionIcons !== false
+        && !!button
+        && button.dataset.actionFitMode === ACTION_FIT_ICON_ONLY;
+}
+
+function createActionIconElement(action) {
+    const icon = document.createElement("img");
+    icon.className = "actionbutton-icon";
+    icon.alt = "";
+    icon.width = ACTION_ICON_SIZE;
+    icon.height = ACTION_ICON_SIZE;
+    icon.draggable = false;
+    icon.decoding = "async";
+    icon.src = getActionIconPath(action);
+    icon.addEventListener("error", onActionIconError);
+    return icon;
+}
+
+// The icon stays out of the DOM entirely while the option is off, so a text
+// only button never reserves icon space or falls into icon-only mode.
+function syncActionButtonIcon(button) {
+    if (!button) return;
+    const text = button.querySelector(".actionbutton-text");
+    const icon = button.querySelector(".actionbutton-icon");
+    if (showActionIcons === false) {
+        if (icon) icon.remove();
+        button.classList.remove("actionbutton-icon-only", "actionbutton-with-icon");
+        button.dataset.actionFitMode = "";
+        return;
+    }
+    if (icon || !text) return;
+    const action = getAction(button.dataset.action);
+    if (!action) return;
+    button.insertBefore(createActionIconElement(action), text);
 }
 
 function ensureActionButtonResizeObserver() {
@@ -2501,16 +2542,9 @@ function createActionButton(action) {
     }
     button.style.visibility = "visible";
 
-    const icon = document.createElement("img");
-    icon.className = "actionbutton-icon";
-    icon.alt = "";
-    icon.width = ACTION_ICON_SIZE;
-    icon.height = ACTION_ICON_SIZE;
-    icon.draggable = false;
-    icon.decoding = "async";
-    icon.src = getActionIconPath(action);
-    icon.addEventListener("error", onActionIconError);
-    button.appendChild(icon);
+    if (showActionIcons !== false) {
+        button.appendChild(createActionIconElement(action));
+    }
 
     const text = document.createElement("span");
     text.className = "actionbutton-text";
@@ -2549,10 +2583,7 @@ function updateActionButton(actionId) {
     if (action) {
         button.setAttribute(
             "data-tooltip",
-            getActionDescription(
-                action,
-                button.dataset.actionFitMode === ACTION_FIT_ICON_ONLY
-            )
+            getActionDescription(action, isActionIconOnlyMode(button))
         );
         const label = button.querySelector(".actionbutton-label");
         const nextLabel = getActionLabel(action);
@@ -3764,6 +3795,13 @@ function setSortActionsByGroups(value) {
     if (typeof refreshActionButtons === "function") refreshActionButtons();
 }
 
+function setShowActionIcons(value) {
+    showActionIcons = value !== false;
+    const toggle = document.getElementById("showiconsinactions");
+    if (toggle) toggle.checked = showActionIcons;
+    if (typeof refreshActionButtons === "function") refreshActionButtons();
+}
+
 function updateActionCategoryVisibility() {
     const container = document.getElementById("actioncategories");
     if (!container) return;
@@ -3858,6 +3896,7 @@ function refreshActionButtons(silent) {
         if (!button) {
             button = createActionButton(action);
         }
+        syncActionButtonIcon(button);
         if (grouped) {
             placeActionButtonInCategory(
                 category,

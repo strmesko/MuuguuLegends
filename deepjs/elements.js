@@ -541,6 +541,35 @@
     sortActionsRow.appendChild(sortActionsToggle);
     optionsContent.appendChild(sortActionsRow);
 
+    const showActionIconsRow = document.createElement('label');
+    showActionIconsRow.className = 'habitsetting showactioniconsrow';
+    showActionIconsRow.setAttribute(
+        'data-tooltip',
+        'Show a pixel-art icon on Action buttons. Turn this off to display only action names.'
+    );
+
+    const showActionIconsLabel = document.createElement('span');
+    showActionIconsLabel.className = 'habitname';
+    showActionIconsLabel.innerText = 'Show icons in actions';
+    showActionIconsRow.appendChild(showActionIconsLabel);
+
+    const showActionIconsToggle = document.createElement('input');
+    showActionIconsToggle.type = 'checkbox';
+    showActionIconsToggle.id = 'showiconsinactions';
+    showActionIconsToggle.checked = showActionIcons !== false;
+    showActionIconsToggle.addEventListener('change', function () {
+        if (typeof setShowActionIcons === 'function') {
+            setShowActionIcons(showActionIconsToggle.checked);
+        } else {
+            showActionIcons = showActionIconsToggle.checked;
+            if (typeof refreshActionButtons === 'function') refreshActionButtons();
+        }
+        logMessage('Action icons '
+            + (showActionIcons !== false ? 'enabled' : 'disabled') + '.');
+    });
+    showActionIconsRow.appendChild(showActionIconsToggle);
+    optionsContent.appendChild(showActionIconsRow);
+
     const focusMaxWarpRow = document.createElement('label');
     focusMaxWarpRow.className = 'habitsetting focusmaxwarprow';
     focusMaxWarpRow.setAttribute(
