@@ -121,10 +121,13 @@ class MapView {
         });
         this.container.appendChild(this.centerButton);
 
-        // Camping buildings are represented on the map by the Tent image.
+        // A tile that only holds camping buildings is represented by the Tent
+        // image, exactly as before. Every other building type uses its own
+        // 32x32 icon from images/Buildings/icons/<defId>.png.
         this.campingOverlayImage = new Image();
         this.campingOverlayImage.src = 'images/Buildings/Tent.png';
         this.campingOverlayImage.addEventListener('load', () => this.draw());
+        this.buildingIconImages = new Map();
 
         this.tooltip = document.createElement('div');
         this.tooltip.className = 'tooltip';
@@ -463,36 +466,110 @@ class MapView {
         return tile && Array.isArray(tile.buildings) ? tile.buildings : [];
     }
 
-    hasOnlyCampingBuildings(x, y) {
+    // Categories that are represented on the map. Furniture is intentionally
+    // left out: it has no map icons and the tile overlay only describes
+    // camping, buildings and houses. Planted trees keep their own map art.
+    getMapBuildingIconPath(defId) {
+        return 'images/Buildings/icons/' + defId + '.png';
+    }
+
+    getBuildingIcon(defId) {
+        if (!defId) return null;
+
+        let image = this.buildingIconImages.get(defId);
+        if (!image) {
+            image = new Image();
+            image.src = this.getMapBuildingIconPath(defId);
+            image.addEventListener('load', () => this.draw());
+            this.buildingIconImages.set(defId, image);
+        }
+        return image;
+    }
+
+    // Returns the unique non-tree building definitions that should be shown on
+    // this tile. Order follows the building list, so the first four types are
+    // stable across redraws. Unfinished buildings are shown too, matching the
+    // previous camping overlay behaviour.
+    getMapDisplayBuildingDefs(x, y) {
         const tileBuildings = this.getBuildingsOnTile(x, y);
-        if (!tileBuildings.length) return false;
+        const result = [];
+        const seen = new Set();
 
-        const campingCategoryId = typeof BUILDING_CATEGORY !== 'undefined'
-            ? BUILDING_CATEGORY.id
-            : 'camping';
+        for (let i = 0; i < tileBuildings.length; i++) {
+            const building = tileBuildings[i];
+            if (!building) continue;
 
-        return tileBuildings.every((building) => {
             const def = typeof getBuildingDefinition === 'function'
                 ? getBuildingDefinition(building.defId)
                 : null;
-            return !!def && def.category === campingCategoryId;
-        });
+            if (!def || def.plantedTree) continue;
+            if (def.category !== 'camping'
+                && def.category !== 'buildings'
+                && def.category !== 'houses') {
+                continue;
+            }
+
+            const key = def.id || building.defId;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            result.push(def);
+        }
+
+        return result;
     }
 
-    // Draws the camping overlay on every visible tile whose buildings are all
-    // in the camping category. Called after the river pass, so the overlay is
-    // always drawn on top of a river that crosses the tile.
-    drawCampingOverlays(startX, startY, endX, endY) {
-        const image = this.campingOverlayImage;
-        if (!image || !image.complete || image.naturalWidth <= 0) return;
+    drawBuildingIcon(image, screenX, screenY, size) {
+        if (!image || size <= 0) return;
+        if (!image.complete || image.naturalWidth <= 0) return;
+        this.ctx.drawImage(image, screenX, screenY, size, size);
+    }
 
+    // Draws building icons over every visible tile. Called after the river and
+    // road passes, so the overlay sits on top of those, but before fog of war.
+    // The rules are deterministic:
+    //   - camping-only tile -> the Tent image stretched over the tile;
+    //   - exactly one displayed building type -> its icon stretched full tile;
+    //   - otherwise -> up to four unique types in a 2x2 grid.
+    drawBuildingOverlays(startX, startY, endX, endY) {
         for (let y = startY; y <= endY; y++) {
             for (let x = startX; x <= endX; x++) {
-                if (!this.hasOnlyCampingBuildings(x, y)) continue;
+                const defs = this.getMapDisplayBuildingDefs(x, y);
+                if (!defs.length) continue;
 
                 const sx = x * this.tileSize - this.cameraX;
                 const sy = y * this.tileSize - this.cameraY;
-                this.ctx.drawImage(image, sx, sy, this.tileSize, this.tileSize);
+
+                if (defs.every((def) => def.category === 'camping')) {
+                    this.drawBuildingIcon(this.campingOverlayImage, sx, sy, this.tileSize);
+                    continue;
+                }
+
+                if (defs.length === 1) {
+                    this.drawBuildingIcon(
+                        this.getBuildingIcon(defs[0].id),
+                        sx,
+                        sy,
+                        this.tileSize
+                    );
+                    continue;
+                }
+
+                const half = this.tileSize / 2;
+                const positions = [
+                    [sx, sy],
+                    [sx + half, sy],
+                    [sx, sy + half],
+                    [sx + half, sy + half],
+                ];
+                const count = Math.min(4, defs.length);
+                for (let i = 0; i < count; i++) {
+                    this.drawBuildingIcon(
+                        this.getBuildingIcon(defs[i].id),
+                        positions[i][0],
+                        positions[i][1],
+                        half
+                    );
+                }
             }
         }
     }
@@ -1210,7 +1287,7 @@ class MapView {
             }
         }
 
-        this.drawCampingOverlays(startX, startY, endX, endY);
+        this.drawBuildingOverlays(startX, startY, endX, endY);
         this.drawFogOfWar(startX, startY, endX, endY);
 
         if (this.hover) {
