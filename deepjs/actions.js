@@ -2127,7 +2127,7 @@ function getActionTags(action) {
     });
 }
 
-function getActionDescription(action) {
+function getActionDescription(action, iconOnly) {
     const description = typeof action.description === "function"
         ? action.description()
         : action.description;
@@ -2137,7 +2137,28 @@ function getActionDescription(action) {
             + tags.join(", ") + "</span>"
         : "";
 
+    // Icon-only buttons hide the on-screen label, so the tooltip carries the
+    // action name and its tags on the first lines before the description.
+    if (iconOnly) {
+        return '<span class="actiontooltip-title">'
+            + escapeActionTooltipText(getActionLabel(action))
+            + "</span>"
+            + (tags.length
+                ? '<br><span class="actiontooltip-tags">'
+                    + escapeActionTooltipText(tags.join(", ")) + "</span>"
+                : "")
+            + (description ? "<br>" + String(description) : "");
+    }
+
     return String(description || "") + tagsLine;
+}
+
+function escapeActionTooltipText(value) {
+    return String(value === undefined || value === null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 }
 
 const MOVEMENT_WATER_TILE_NAMES = Object.freeze([
@@ -2206,6 +2227,224 @@ function getActionLabel(action) {
     return action && action.label ? action.label : "";
 }
 
+// ---------------------------------------------------------------- action icons
+// Every action button gets a 32x32 pixel-art icon from images/actions. Static
+// actions use images/actions/<action-id>.png. Generated actions share one
+// generic icon (build:<uid> -> build.png, playwith-<uid> -> playwith.png), and
+// the image error handler falls back to default.png for unknown ids.
+const ACTION_ICON_FOLDER = "images/actions/";
+const ACTION_ICON_DEFAULT = "default";
+const ACTION_ICON_SIZE = 32;
+const ACTION_ICON_GAP = 4;
+const ACTION_ICON_PREFIXES = Object.freeze([
+    Object.freeze({ prefix: "build:", file: "build" }),
+    Object.freeze({ prefix: "playwith-", file: "playwith" }),
+]);
+let actionIconKnownIds = null;
+
+function getActionIconKnownIds() {
+    if (!actionIconKnownIds) {
+        actionIconKnownIds = new Set();
+        if (typeof ACTIONS !== "undefined" && Array.isArray(ACTIONS)) {
+            ACTIONS.forEach(function (action) {
+                if (!action || typeof action.id !== "string") return;
+                for (let index = 0; index < ACTION_ICON_PREFIXES.length; index++) {
+                    if (action.id.indexOf(ACTION_ICON_PREFIXES[index].prefix) === 0) {
+                        return;
+                    }
+                }
+                actionIconKnownIds.add(action.id);
+            });
+        }
+    }
+    return actionIconKnownIds;
+}
+
+function getActionIconFile(actionOrId) {
+    const id = actionOrId && typeof actionOrId === "object"
+        ? actionOrId.id
+        : actionOrId;
+    const actionId = typeof id === "string" ? id : "";
+    for (let index = 0; index < ACTION_ICON_PREFIXES.length; index++) {
+        const entry = ACTION_ICON_PREFIXES[index];
+        if (actionId.indexOf(entry.prefix) === 0) return entry.file;
+    }
+    const safe = actionId.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+    if (!safe) return ACTION_ICON_DEFAULT;
+    // Unknown runtime actions use the shared fallback icon.
+    if (!getActionIconKnownIds().has(actionId)) return ACTION_ICON_DEFAULT;
+    return safe;
+}
+
+function getActionIconPath(actionOrId) {
+    return ACTION_ICON_FOLDER + getActionIconFile(actionOrId) + ".png";
+}
+
+function getActionAriaLabel(action) {
+    const label = getActionLabel(action);
+    const tags = getActionTags(action);
+    return tags.length ? label + " (" + tags.join(", ") + ")" : label;
+}
+
+function onActionIconError(event) {
+    const icon = event && event.currentTarget ? event.currentTarget : event;
+    if (!icon) return;
+    if (icon.dataset && icon.dataset.actionIconFallback !== "1") {
+        icon.dataset.actionIconFallback = "1";
+        icon.src = ACTION_ICON_FOLDER + ACTION_ICON_DEFAULT + ".png";
+        return;
+    }
+    icon.style.display = "none";
+    const button = icon.closest ? icon.closest(".actionbutton") : null;
+    if (button) {
+        button.classList.add("actionbutton-icon-missing");
+        classifyActionButton(button);
+    }
+}
+
+// Buttons pick one of three layouts: icon-only when the label does not fit,
+// icon + label when there is spare room, and label-only in between.
+const ACTION_FIT_ICON_ONLY = "icon-only";
+const ACTION_FIT_WITH_ICON = "with-icon";
+let actionButtonMeasureElement = null;
+let actionButtonFitFrame = null;
+let actionButtonFitQueue = null;
+let actionButtonResizeObserver = null;
+
+function getActionButtonMeasureElement() {
+    if (actionButtonMeasureElement && actionButtonMeasureElement.isConnected) {
+        return actionButtonMeasureElement;
+    }
+    actionButtonMeasureElement = document.createElement("span");
+    actionButtonMeasureElement.className = "actionbutton-measure";
+    actionButtonMeasureElement.setAttribute("aria-hidden", "true");
+    document.body.appendChild(actionButtonMeasureElement);
+    return actionButtonMeasureElement;
+}
+
+function measureActionButtonTextWidth(button, label, tagLine) {
+    const probe = getActionButtonMeasureElement();
+    const measure = function (element) {
+        if (!element) return 0;
+        const style = window.getComputedStyle(element);
+        probe.style.fontFamily = style.fontFamily;
+        probe.style.fontSize = style.fontSize;
+        probe.style.fontWeight = style.fontWeight;
+        probe.style.fontStyle = style.fontStyle;
+        probe.style.letterSpacing = style.letterSpacing;
+        probe.textContent = element.textContent || "";
+        return probe.getBoundingClientRect().width;
+    };
+    return Math.max(measure(label), measure(tagLine));
+}
+
+function classifyActionButton(button) {
+    if (!button || !button.isConnected || !button.classList.contains("actionbutton")) {
+        return;
+    }
+    // Hidden panels report zero width; the ResizeObserver re-runs this when
+    // the Actions panel becomes visible.
+    const available = button.clientWidth;
+    if (!available) return;
+
+    const label = button.querySelector(".actionbutton-label");
+    const tagLine = button.querySelector(".actionbutton-tags");
+    let required = parseFloat(button.dataset.actionFitTextWidth || "");
+    if (!Number.isFinite(required)) {
+        required = measureActionButtonTextWidth(button, label, tagLine);
+        button.dataset.actionFitTextWidth = String(required);
+    }
+
+    const iconMissing = button.classList.contains("actionbutton-icon-missing");
+    let mode = "";
+    if (!iconMissing && available <= required) {
+        mode = ACTION_FIT_ICON_ONLY;
+    } else if (!iconMissing
+        && available >= required + ACTION_ICON_SIZE + ACTION_ICON_GAP) {
+        mode = ACTION_FIT_WITH_ICON;
+    }
+
+    const previous = button.dataset.actionFitMode || "";
+    button.dataset.actionFitMode = mode;
+    button.classList.toggle("actionbutton-icon-only", mode === ACTION_FIT_ICON_ONLY);
+    button.classList.toggle("actionbutton-with-icon", mode === ACTION_FIT_WITH_ICON);
+    if (previous === mode) return;
+
+    const action = getAction(button.dataset.action);
+    if (action) {
+        button.setAttribute(
+            "data-tooltip",
+            getActionDescription(action, mode === ACTION_FIT_ICON_ONLY)
+        );
+    }
+}
+
+function scheduleActionButtonFit(button) {
+    if (!button || !button.classList || !button.classList.contains("actionbutton")) {
+        return;
+    }
+    if (!actionButtonFitQueue) actionButtonFitQueue = new Set();
+    actionButtonFitQueue.add(button);
+    if (actionButtonFitFrame !== null) return;
+
+    const run = function () {
+        actionButtonFitFrame = null;
+        const queued = actionButtonFitQueue ? Array.from(actionButtonFitQueue) : [];
+        actionButtonFitQueue = null;
+        queued.forEach(classifyActionButton);
+    };
+    actionButtonFitFrame = typeof window.requestAnimationFrame === "function"
+        ? window.requestAnimationFrame(run)
+        : window.setTimeout(run, 16);
+}
+
+function scheduleAllActionButtonsFit(remeasure) {
+    const buttons = document.querySelectorAll(".actionbutton");
+    for (let index = 0; index < buttons.length; index++) {
+        if (remeasure) buttons[index].dataset.actionFitTextWidth = "";
+        scheduleActionButtonFit(buttons[index]);
+    }
+}
+
+function ensureActionButtonResizeObserver() {
+    if (typeof ResizeObserver !== "function") return null;
+    if (actionButtonResizeObserver) return actionButtonResizeObserver;
+
+    actionButtonResizeObserver = new ResizeObserver(function (entries) {
+        entries.forEach(function (entry) {
+            const button = entry.target;
+            if (!button.isConnected) return;
+            const width = Math.round(entry.contentRect.width);
+            if (button.dataset.actionFitWidth === String(width)
+                && button.dataset.actionFitMode !== undefined) {
+                return;
+            }
+            button.dataset.actionFitWidth = String(width);
+            classifyActionButton(button);
+        });
+    });
+    return actionButtonResizeObserver;
+}
+
+function observeActionButton(button) {
+    const observer = ensureActionButtonResizeObserver();
+    if (observer && button) observer.observe(button);
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("resize", function () {
+        scheduleAllActionButtonsFit(true);
+    });
+}
+
+// Fonts can change text metrics after the first paint; re-measure once loaded.
+if (typeof document !== "undefined" && document.fonts
+    && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+    document.fonts.ready.then(function () {
+        scheduleAllActionButtonsFit(true);
+    });
+}
+
 function getActionIdleColor(action) {
     const dark = typeof isDarkInterfaceTheme === "function"
         && isDarkInterfaceTheme();
@@ -2262,20 +2501,38 @@ function createActionButton(action) {
     }
     button.style.visibility = "visible";
 
+    const icon = document.createElement("img");
+    icon.className = "actionbutton-icon";
+    icon.alt = "";
+    icon.width = ACTION_ICON_SIZE;
+    icon.height = ACTION_ICON_SIZE;
+    icon.draggable = false;
+    icon.decoding = "async";
+    icon.src = getActionIconPath(action);
+    icon.addEventListener("error", onActionIconError);
+    button.appendChild(icon);
+
+    const text = document.createElement("span");
+    text.className = "actionbutton-text";
+    button.appendChild(text);
+
     const label = document.createElement("span");
     label.className = "actionbutton-label";
     label.innerText = getActionLabel(action);
-    button.appendChild(label);
+    text.appendChild(label);
 
     const tags = getActionTags(action);
     if (tags.length) {
         const tagLine = document.createElement("span");
         tagLine.className = "actionbutton-tags";
         tagLine.innerText = tags.join(", ");
-        button.appendChild(tagLine);
+        text.appendChild(tagLine);
     }
 
     button.setAttribute("data-tooltip", getActionDescription(action));
+    button.setAttribute("aria-label", getActionAriaLabel(action));
+    observeActionButton(button);
+    scheduleActionButtonFit(button);
     return button;
 }
 
@@ -2290,9 +2547,21 @@ function updateActionButton(actionId) {
     // Action descriptions may depend on live values (Sleep does).
     const action = getAction(actionId);
     if (action) {
-        button.setAttribute("data-tooltip", getActionDescription(action));
+        button.setAttribute(
+            "data-tooltip",
+            getActionDescription(
+                action,
+                button.dataset.actionFitMode === ACTION_FIT_ICON_ONLY
+            )
+        );
         const label = button.querySelector(".actionbutton-label");
-        if (label) label.innerText = getActionLabel(action);
+        const nextLabel = getActionLabel(action);
+        if (label && label.innerText !== nextLabel) {
+            label.innerText = nextLabel;
+            button.dataset.actionFitTextWidth = "";
+            button.setAttribute("aria-label", getActionAriaLabel(action));
+            scheduleActionButtonFit(button);
+        }
         const combatLocked = (typeof isCombatActive === "function"
             && isCombatActive())
             || (typeof isNpcDialogueActive === "function"
@@ -3618,6 +3887,9 @@ function refreshActionButtons(silent) {
 
     updateTravelOverlay();
     if (typeof updateBehaviorSummary === "function") updateBehaviorSummary();
+    // Re-check icon/text fit after every render without re-measuring text
+    // unless the label itself changed.
+    scheduleAllActionButtonsFit(false);
 }
 
 function clearActionButtons() {

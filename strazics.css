@@ -832,7 +832,7 @@ body{font-size:max(6px,1em);}
     box-sizing: border-box;
     vertical-align: top;
     display: inline-flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 1px;
@@ -843,6 +843,59 @@ body{font-size:max(6px,1em);}
     border-radius: 4px;
     visibility: hidden;
     margin: 4px;
+  }
+  .actionbutton-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .actionbutton-icon {
+    display: none;
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    pointer-events: none;
+  }
+  .actionbutton-with-icon {
+    gap: 4px;
+  }
+  .actionbutton-with-icon .actionbutton-icon {
+    display: block;
+    width: 28px;
+    height: 28px;
+  }
+  .actionbutton-icon-only {
+    gap: 0;
+  }
+  .actionbutton-icon-only .actionbutton-icon {
+    display: block;
+    width: 32px;
+    height: 32px;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .actionbutton-icon-only .actionbutton-text {
+    display: none;
+  }
+  .actionbutton-icon-missing .actionbutton-icon {
+    display: none;
+  }
+  /* Offscreen probe used to measure label/tag width in the button font. */
+  .actionbutton-measure {
+    position: absolute;
+    top: -9999px;
+    left: -9999px;
+    display: inline-block;
+    visibility: hidden;
+    white-space: nowrap;
+    pointer-events: none;
   }
   .actionbutton.action-harvest {
     background-color: #ffc27a;
@@ -875,6 +928,10 @@ body{font-size:max(6px,1em);}
   }
   .actionbutton-label {
     font-weight: normal;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .actionbutton-tags {
     max-width: 100%;
@@ -894,6 +951,9 @@ body{font-size:max(6px,1em);}
   }
   .actiontooltip-tags {
     color: #7aa7c7;
+  }
+  .actiontooltip-title {
+    font-weight: bold;
   }
   .optionsbutton.active {
     background-color: #f5e663;
