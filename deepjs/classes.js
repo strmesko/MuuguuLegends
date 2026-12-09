@@ -1445,6 +1445,7 @@ const SUGARCANE_RESOURCE_ID = getPlantResourceId("Sugarcane");
 const BEETROOT_RESOURCE_ID = getPlantResourceId("Beetroot");
 const HEMP_RESOURCE_ID = getPlantResourceId("Hemp");
 const COTTON_RESOURCE_ID = getPlantResourceId("Cotton");
+const FLAX_RESOURCE_ID = getPlantResourceId("Flax");
 
 // Flour is generated for every seed crop. It is Food so it remains edible and
 // receives the usual food stat binding, but the resource panel groups it under
@@ -2426,7 +2427,7 @@ const FORAGE_MAX_RESOURCE_TICKS_PER_LOOP =
 const FORAGE_EXP_PER_UNIT = 0.1;
 const FORAGE_PERCEPTION_EXP_PER_UNIT = 0.05;
 // "Make fibers" action: 10 grass -> 0.1 fibers per effectiveness unit.
-// Hemp and cotton are optional side recipes: 1 plant -> 0.1 fibers each.
+// Hemp, cotton and flax are optional side recipes: 1 plant -> 0.1 fibers each.
 const FIBER_GRASS_PER_BATCH = 10;
 const FIBER_OUTPUT_PER_BATCH = 0.1;
 const FIBER_PLANT_PER_BATCH = 1;

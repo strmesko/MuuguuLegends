@@ -1482,7 +1482,7 @@ const ACTIONS = [
         id: "makefibers",
         label: "Make fibers",
         tags: ["Production"],
-        description: "Slaugher grass and exctract a fibers from them. A horrible way to make a basic rope resource.<br>Three recipes run at the same time: 10 Grass, 1 Hemp or 1 Cotton each add 0.1 Fibers. Missing ingredients are skipped, so the action works with any combination of the three.",
+        description: "Slaugher grass and exctract a fibers from them. A horrible way to make a basic rope resource.<br>Four recipes run at the same time: 10 Grass, 1 Hemp, 1 Cotton or 1 Flax each add 0.1 Fibers. Missing ingredients are skipped, so the action works with any combination of the four.",
         kind: ACTION_KIND.Timed,
         initialState: Activity.Idle,
         startMessage: "You start making fibers",
@@ -1490,6 +1490,7 @@ const ACTIONS = [
         isVisible: function () {
             const hasFiberInput = [
                 RESOURCE_IDS.GRASS, HEMP_RESOURCE_ID, COTTON_RESOURCE_ID,
+                FLAX_RESOURCE_ID,
             ].some(function (resourceId) {
                 return resources[resourceId]
                     && resources[resourceId].amount >= 1;
@@ -1503,6 +1504,7 @@ const ACTIONS = [
         isComplete: function () {
             const hasFiberInput = [
                 RESOURCE_IDS.GRASS, HEMP_RESOURCE_ID, COTTON_RESOURCE_ID,
+                FLAX_RESOURCE_ID,
             ].some(function (resourceId) {
                 return resources[resourceId]
                     && resources[resourceId].amount >= 1;
@@ -1511,7 +1513,7 @@ const ACTIONS = [
                 && !isContentUnlocked("action", "makefibers"))
                 || !hasFiberInput;
         },
-        completeMessage: "You have no grass, hemp or cotton left to process",
+        completeMessage: "You have no grass, hemp, cotton or flax left to process",
         run: runMakeFibersProduction,
     },
     {

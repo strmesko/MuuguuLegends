@@ -3224,7 +3224,7 @@ const PRODUCTION_RECIPES = Object.freeze({
         actionId: "makefibers",
         inputs: Object.freeze([]),
         outputs: Object.freeze([]),
-        // All three fiber recipes are independent. Whichever ones have stock
+        // All four fiber recipes are independent. Whichever ones have stock
         // run at the same time; missing ingredients are simply skipped.
         optionalInputs: Object.freeze([
             Object.freeze({
@@ -3241,6 +3241,12 @@ const PRODUCTION_RECIPES = Object.freeze({
             }),
             Object.freeze({
                 resourceId: COTTON_RESOURCE_ID,
+                amountPerBatch: FIBER_PLANT_PER_BATCH,
+                outputResourceId: RESOURCE_IDS.FIBERS,
+                outputAmountPerBatch: FIBER_PLANT_OUTPUT_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: FLAX_RESOURCE_ID,
                 amountPerBatch: FIBER_PLANT_PER_BATCH,
                 outputResourceId: RESOURCE_IDS.FIBERS,
                 outputAmountPerBatch: FIBER_PLANT_OUTPUT_PER_BATCH,
