@@ -1298,6 +1298,10 @@ ul.resource-tree li a:before {
   pointer-events: none;
 }
 
+.map-coordinates .tile-buildings {
+  color: #ffdd55;
+}
+
 .map-travel-dialog {
   position: absolute;
   z-index: 6;

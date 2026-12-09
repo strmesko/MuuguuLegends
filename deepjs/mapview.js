@@ -694,7 +694,7 @@ class MapView {
             line += `<br>Space: ${this.formatTileSpace(tile.space, tile.harvestedTrees)}`;
         }
 
-        line += `<br>Buildings: ${this.getTileBuildingList(tileX, tileY)}`;
+        line += `<br><span class="tile-buildings">Buildings: ${this.getTileBuildingList(tileX, tileY)}</span>`;
         line += `<br>SightRange: ${sightRange}`;
         this.coordinates.innerHTML = line;
     }
