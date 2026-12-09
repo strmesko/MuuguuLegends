@@ -503,6 +503,8 @@ class MapView {
                 ? getBuildingDefinition(building.defId)
                 : null;
             if (!def || def.plantedTree) continue;
+            // Roads are already drawn as connecting lines on the map.
+            if (def.id === 'stone-road') continue;
             if (def.category !== 'camping'
                 && def.category !== 'buildings'
                 && def.category !== 'houses') {
