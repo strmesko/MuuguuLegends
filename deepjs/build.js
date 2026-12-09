@@ -33,6 +33,8 @@ const BUILDING_IDS = Object.freeze({
     TARGET_DUMMY: "target-dummy",
     DRYING_RACK: "drying-rack",
     TANNING_TUB: "tanning-tub",
+    WATER_WHEEL: "water-wheel",
+    WIND_WHEEL: "wind-wheel",
 });
 
 const BUILDING_CATEGORY = Object.freeze({
@@ -596,6 +598,48 @@ const BUILDING_DEFS = Object.freeze({
         iconClass: "fa-tint",
         effectText: "Acts as a water source for Mortar and future water-based recipes.",
     }),
+    [BUILDING_IDS.WATER_WHEEL]: Object.freeze({
+        id: BUILDING_IDS.WATER_WHEEL,
+        name: "Water Wheel",
+        category: BUILDINGS_CATEGORY.id,
+        description: "A great timber wheel set into a river current. It turns flowing water into steady mechanical power.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 100 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 100 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 50 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.MORTAR, amount: 20 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.DIRT, amount: 100 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.ROCKS, amount: 500 }),
+        ]),
+        workPoints: 250000,
+        spaceElementRequirements: Object.freeze([
+            Object.freeze({ element: "Water", amount: 5 }),
+            Object.freeze({ element: "River", amount: 1 }),
+        ]),
+        skill: "architecture",
+        kineticPower: Object.freeze({ base: 10, perQuality: 1 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-circle-o-notch",
+        effectText: "Adds 10 + 1 * BuildingQuality KineticPower to this tile. Requires 5 Water and a River on the tile.",
+    }),
+    [BUILDING_IDS.WIND_WHEEL]: Object.freeze({
+        id: BUILDING_IDS.WIND_WHEEL,
+        name: "Wind Wheel",
+        category: BUILDINGS_CATEGORY.id,
+        description: "A tall timber windmill with broad cloth sails. It harvests the wind for mechanical power.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 100 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 50 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.LINEN_CLOTH, amount: 1000 }),
+        ]),
+        workPoints: 250000,
+        roomSpace: 5,
+        skill: "architecture",
+        kineticPower: Object.freeze({ base: 1, perQuality: 0.1 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-refresh",
+        effectText: "Adds 1 + 0.1 * BuildingQuality KineticPower to this tile.",
+    }),
     [BUILDING_IDS.STONE_ROAD]: Object.freeze({
         id: BUILDING_IDS.STONE_ROAD,
         name: "Stone road",
@@ -1003,10 +1047,10 @@ const BUILDING_DEFS = Object.freeze({
         id: BUILDING_IDS.TANNING_TUB,
         name: "Tanning tub",
         category: FURNITURE_CATEGORY.id,
-        description: "A watertight tub of planks bound with rope, used to tan dried hides into leather.",
+        description: "A watertight tub of planks bound with strong fibers, used to tan dried hides into leather.",
         resources: Object.freeze([
             Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 10 }),
-            Object.freeze({ resourceId: RESOURCE_IDS.ROPE, amount: 2 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.FIBERS, amount: 2 }),
         ]),
         workPoints: 2500,
         roomSpace: 1,
@@ -1883,6 +1927,59 @@ function getBestCompletedBuildingQuality(defId, tile) {
     return bestQuality;
 }
 
+// Completed wheels add KineticPower to their tile. The value is derived from
+// the building definitions and current quality, so improving or damaging a
+// wheel updates the tile without a separate stored accumulator.
+const KINETIC_POWER_ELEMENT = "KineticPower";
+
+function getBuildingKineticPower(building) {
+    if (!building || building.completed !== true) return 0;
+
+    const def = getBuildingDefinition(building.defId);
+    const rates = def && def.kineticPower;
+    if (!rates) return 0;
+
+    const quality = getBuildingQualityValue(building);
+    const base = Math.max(0, Number(rates.base) || 0);
+    const perQuality = Math.max(0, Number(rates.perQuality) || 0);
+    return round2(base + perQuality * quality);
+}
+
+// Sum every completed KineticPower provider on one tile. The global building
+// list is authoritative, with the tile list kept as a fallback for early
+// startup states.
+function getTileKineticPower(tile) {
+    if (!tile) return 0;
+
+    const x = Math.trunc(Number(tile.x));
+    const y = Math.trunc(Number(tile.y));
+    let list = [];
+
+    if (Number.isFinite(x) && Number.isFinite(y) && Array.isArray(buildings)) {
+        list = buildings.filter(function (building) {
+            return building && building.x === x && building.y === y;
+        });
+    } else if (Array.isArray(tile.buildings)) {
+        list = tile.buildings;
+    }
+
+    return round2(list.reduce(function (sum, building) {
+        return sum + getBuildingKineticPower(building);
+    }, 0));
+}
+
+function syncTileKineticPower(tile) {
+    if (!tile || !tile.space) return 0;
+
+    const total = getTileKineticPower(tile);
+    if (total > 0) {
+        tile.space[KINETIC_POWER_ELEMENT] = total;
+    } else if (Object.prototype.hasOwnProperty.call(tile.space, KINETIC_POWER_ELEMENT)) {
+        delete tile.space[KINETIC_POWER_ELEMENT];
+    }
+    return total;
+}
+
 function getBigGrindingStoneQuality(tile) {
     return getBestCompletedBuildingQuality(
         BUILDING_IDS.BIG_GRINDING_STONE,
@@ -2111,6 +2208,12 @@ function removeBuildingInstance(building) {
     building.removed = true;
     markBuildingsChanged();
 
+    if (currentTile
+        && currentTile.x === building.x
+        && currentTile.y === building.y) {
+        syncTileKineticPower(currentTile);
+    }
+
     // The construction action is still running at this point, so remove it
     // after runActiveActions finishes iterating.
     setTimeout(function () {
@@ -2175,6 +2278,8 @@ function applyBuildingCompletion(building) {
         });
     }
 
+    syncTileKineticPower(currentTile);
+
     if (def.removeOnCompletion) {
         removeBuildingInstance(building);
     }
@@ -2202,9 +2307,11 @@ function runBuildingProduction(building, diff) {
         player[def.skill].addexp(work * BUILDING_SKILL_EXP_PER_WORKPOINT);
     }
 
-    // Infrastructure and housing projects also train Architecture.
+    // Infrastructure and housing projects also train Architecture. A project
+    // whose own skill is Architecture already gained that exp above.
     if (player && player.architecture
         && typeof player.architecture.addexp === "function"
+        && def.skill !== "architecture"
         && (def.category === BUILDINGS_CATEGORY.id
             || def.category === HOUSES_CATEGORY.id)) {
         player.architecture.addexp(work * BUILDING_SKILL_EXP_PER_WORKPOINT);
@@ -4897,6 +5004,7 @@ function performImprovement(building) {
 
     building.quality = newQuality;
     markBuildingsChanged();
+    syncTileKineticPower(currentTile);
 
     const skillExp = getBuildingImproveSkillExp(def);
     if (skillExp > 0
@@ -4913,6 +5021,7 @@ function performImprovement(building) {
         && player
         && player.architecture
         && typeof player.architecture.addexp === "function"
+        && def.skill !== "architecture"
         && (def.category === BUILDINGS_CATEGORY.id
             || def.category === HOUSES_CATEGORY.id)) {
         architectureExp = skillExp;

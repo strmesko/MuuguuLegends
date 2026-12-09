@@ -1011,6 +1011,12 @@
             {},
             tileState.harvestedTrees || {}
         );
+
+        // Completed wheel buildings are restored before the current tile, so
+        // their derived KineticPower can be rebuilt from the building list.
+        if (typeof syncTileKineticPower === "function") {
+            syncTileKineticPower(currentTile);
+        }
     }
 
     function restoreTravel(savedTravel) {

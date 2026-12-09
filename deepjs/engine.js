@@ -2954,15 +2954,6 @@ function getMakeFibersQuality() {
     );
 }
 
-// "Make rope": each effectiveness unit twists 10 fibers into 1 rope.
-function getMakeRopeEffectiveness() {
-    return getCraftingEffectiveness("agi", "ropemaking");
-}
-
-function getMakeRopeQuality() {
-    return getProductionQuality(["ropemaking"], [RESOURCE_IDS.FIBERS]);
-}
-
 // Shared Production action loop. A recipe only describes its inputs, outputs,
 // stamina cost, skill/stat formula and experience rewards.
 function runBatchProduction(diff, recipe) {
@@ -3268,36 +3259,6 @@ const PRODUCTION_RECIPES = Object.freeze({
                 : "You need Survival 101 level 1 to make fibers";
         },
         tiredMessage: "You are too tired to make fibers",
-        precision: 2,
-    }),
-    makerope: Object.freeze({
-        actionId: "makerope",
-        inputs: Object.freeze([
-            Object.freeze({
-                resourceId: RESOURCE_IDS.FIBERS,
-                amountPerBatch: ROPE_FIBERS_PER_BATCH,
-            }),
-        ]),
-        outputs: Object.freeze([
-            Object.freeze({
-                resourceId: RESOURCE_IDS.ROPE,
-                amountPerBatch: ROPE_OUTPUT_PER_BATCH,
-            }),
-        ]),
-        staminaPerBatch: ROPE_STAMINA_PER_BATCH,
-        getEffectiveness: getMakeRopeEffectiveness,
-        getQuality: getMakeRopeQuality,
-        experience: Object.freeze([
-            Object.freeze({ key: "ropemaking", amountPerBatch: ROPE_ROPEMAKING_EXP }),
-            Object.freeze({ key: "agi", amountPerBatch: ROPE_AGI_EXP }),
-        ]),
-        validate: function () {
-            return typeof isContentUnlocked === "function"
-                && isContentUnlocked("action", "makefibers")
-                ? null
-                : "You need Survival 101 level 1 to make rope";
-        },
-        tiredMessage: "You are too tired to make rope",
         precision: 2,
     }),
     makelinencloth: Object.freeze({
@@ -3624,10 +3585,6 @@ function runProductionRecipe(diff, recipeId) {
 
 function runMakeFibersProduction(diff) {
     runProductionRecipe(diff, "makefibers");
-}
-
-function runMakeRopeProduction(diff) {
-    runProductionRecipe(diff, "makerope");
 }
 
 // "Make linen cloth": each effectiveness unit turns 10 fibers into 1 cloth.

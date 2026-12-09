@@ -8,7 +8,6 @@ const INVENTORY_LOCK_ICON = "images/inv/ui/lock.png";
 // Items (tools, clothing, containers) live in images/inv/gear instead.
 const SPECIAL_RESOURCE_IMAGE_FOLDERS = Object.freeze({
     logs: "nature",
-    rope: "tailoring",
     maplesirup: "cooking",
     bugmeat: "meat",
 });

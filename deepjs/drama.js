@@ -408,6 +408,10 @@ function damageBuildingsOnCurrentTile() {
         changed += 1;
     });
 
+    if (changed > 0 && typeof syncTileKineticPower === "function") {
+        syncTileKineticPower(currentTile);
+    }
+
     return changed;
 }
 

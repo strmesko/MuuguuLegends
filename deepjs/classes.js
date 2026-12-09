@@ -623,7 +623,6 @@ const RESOURCE_IDS = Object.freeze({
     ASS_HIDE: 6130,
     DRY_ASS_HIDE: 6131,
     LEATHER: 6132,
-    ROPE: 6133,
 });
 
 const RESOURCE_DEFS = {
@@ -703,7 +702,6 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.ASS_HIDE]: { name: "AssHide", weight: 1, unitType: "kg", description: "A raw strip of hide cut from the rear of something that had the misfortune to carry it.", category: RESOURCE_CATEGORIES.Raw },
     [RESOURCE_IDS.DRY_ASS_HIDE]: { name: "DryAssHide", weight: 0.6, unitType: "kg", description: "AssHide stretched and dried until it is stiff, light and ready for the tanning tub.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
     [RESOURCE_IDS.LEATHER]: { name: "Leather", weight: 0.4, unitType: "kg", description: "Tanned hide, supple and durable. The foundation of every serious leather project.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
-    [RESOURCE_IDS.ROPE]: { name: "Rope", weight: 0.5, unitType: "kg", description: "Twisted plant fibers, strong enough to tie, haul and build with.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
     [RESOURCE_IDS.QUICK_LIME]: { name: "Quick lime", weight: 1, unitType: "kg", description: "A caustic white powder made by burning limestone. Useful in alchemy, but harsh on the hands and lungs.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
     [RESOURCE_IDS.MYSTERY_MEAT]: { name: "Mystery meat", weight: 0.4, unitType: "kg", description: "A dense cube of unidentified meat. It is still warm and faintly twitching.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 3, meat: true },
     [RESOURCE_IDS.BEEF]: { name: "Beef", weight: 0.5, unitType: "kg", description: "A thick cut of beef from a very strange cow. Rich, red and reassuringly ordinary.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 8, meat: true },
@@ -2062,6 +2060,7 @@ const SPACE_ELEMENT_NAMES = Object.freeze([
     "Tin",
     "Lava",
     "Magma",
+    "KineticPower",
 ]);
 const SPACE_ELEMENT_NAME_BY_LOWER = new Map(SPACE_ELEMENT_NAMES.map((name) => [name.toLowerCase(), name]));
 
@@ -2436,12 +2435,6 @@ const FIBER_STAMINA_PER_BATCH = 3;
 const FIBER_SURVIVAL_EXP = 5;
 const FIBER_ROPEMAKING_EXP = 3;
 const FIBER_TAILORING_EXP = 2;
-// "Make rope" action: 10 fibers -> 1 rope per effectiveness unit.
-const ROPE_FIBERS_PER_BATCH = 10;
-const ROPE_OUTPUT_PER_BATCH = 1;
-const ROPE_STAMINA_PER_BATCH = 3;
-const ROPE_ROPEMAKING_EXP = 5;
-const ROPE_AGI_EXP = 0.5;
 // "Make linen cloth" action: 10 fibers -> 1 linen cloth per effectiveness unit.
 const LINEN_CLOTH_FIBERS_PER_BATCH = 10;
 const LINEN_CLOTH_OUTPUT_PER_BATCH = 1;

@@ -1482,7 +1482,7 @@ const ACTIONS = [
         id: "makefibers",
         label: "Make fibers",
         tags: ["Production"],
-        description: "Slaugher grass and exctract a fibers from them. A horrible way to make a basic rope resource.<br>Four recipes run at the same time: 10 Grass, 1 Hemp, 1 Cotton or 1 Flax each add 0.1 Fibers. Missing ingredients are skipped, so the action works with any combination of the four.",
+        description: "Slaugher grass and exctract a fibers from them. A horrible way to make a basic textile resource.<br>Four recipes run at the same time: 10 Grass, 1 Hemp, 1 Cotton or 1 Flax each add 0.1 Fibers. Missing ingredients are skipped, so the action works with any combination of the four.",
         kind: ACTION_KIND.Timed,
         initialState: Activity.Idle,
         startMessage: "You start making fibers",
@@ -1515,31 +1515,6 @@ const ACTIONS = [
         },
         completeMessage: "You have no grass, hemp, cotton or flax left to process",
         run: runMakeFibersProduction,
-    },
-    {
-        id: "makerope",
-        label: "Make rope",
-        tags: ["Production"],
-        description: "Twist plant fibers into rope. Every effectiveness unit turns 10 Fibers into 1 Rope and trains Ropemaking and Agility.",
-        kind: ACTION_KIND.Timed,
-        initialState: Activity.Idle,
-        startMessage: "You start making rope",
-        stopMessage: "You stop making rope",
-        isVisible: function () {
-            return typeof isContentUnlocked === "function"
-                && isContentUnlocked("action", "makefibers")
-                && !!resources[RESOURCE_IDS.FIBERS]
-                && resources[RESOURCE_IDS.FIBERS].amount >= 1
-                && player.stamina >= ROPE_STAMINA_PER_BATCH;
-        },
-        isComplete: function () {
-            return (typeof isContentUnlocked === "function"
-                && !isContentUnlocked("action", "makefibers"))
-                || !resources[RESOURCE_IDS.FIBERS]
-                || resources[RESOURCE_IDS.FIBERS].amount < 1;
-        },
-        completeMessage: "You have no fibers left to twist",
-        run: runMakeRopeProduction,
     },
     {
         id: "makelinencloth",
@@ -3454,6 +3429,12 @@ function runTravelProduction(diff) {
         } else {
             window.mapView.refresh();
         }
+    }
+
+    // A freshly generated tile does not know which completed wheels provide
+    // tile KineticPower, so rebuild that value on arrival.
+    if (typeof syncTileKineticPower === "function") {
+        syncTileKineticPower(currentTile);
     }
 
     logMessage(travel.message);
