@@ -2362,8 +2362,8 @@ const ACTION_ACTIVE_COLOR = "#fcf088";
 const ACTION_TOGGLE_ACTIVE_COLOR = "#d9b3ff";
 // Action colours by tag: ordinary green, harvesting orange, restoration blue,
 // magic very light purple, resource-processing a muted green, movement a
-// light salad green and social actions yellow. The matching tab-bar palette
-// lives in strazics.css (`.actiontab`), intentionally paler than the buttons.
+// light salad green and social actions yellow. The matching action-category
+// header palette lives in strazics.css (`.actioncategory`).
 const ACTION_IDLE_COLOR = "#caf37d";
 const ACTION_HARVEST_IDLE_COLOR = "#ffc27a";
 const ACTION_RESTORATION_IDLE_COLOR = "#b9e2ff";

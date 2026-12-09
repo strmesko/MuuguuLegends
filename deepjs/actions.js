@@ -3359,6 +3359,9 @@ function getOrCreateActionCategory(categoryInfo) {
 
     const category = document.createElement("div");
     category.className = "actioncategory habitcategory";
+    category.classList.add(
+        "actioncategory-" + String(categoryInfo.key).replace(/[^a-z0-9_-]/gi, "-")
+    );
     category.dataset.actionCategory = categoryInfo.key;
     category.dataset.actionCategoryOrder = String(categoryInfo.order);
     category.dataset.actionCategoryLabel = categoryInfo.label;

@@ -190,32 +190,21 @@ body{font-size:max(6px,1em);}
     width: calc(60%);
     height: 30px;
     display: flex;
-    border: 1px solid #e0d59a;
-    background-color: #fffbe6;
+    border: 1px solid #abe2b1;
+    background-color: #e8ffea;
 
     z-index: 1;
   }
 
-  /* Main tab bar: pale cream-yellow, deliberately lighter than the yellow
-     Social action buttons, with a stronger yellow for the selected tab. */
   .actiontab {
-    background-color: #fffdf0;
-    border: 3px double #e3d18a;
+    background-color: #caf37d;
+    border: 3px double rgb(159, 206, 73);
     border-radius: 4px;
-    color: #4a3f10;
     margin: 1px;
     font: 1em "MS Gothic";
     font-size: max(6px, .9em);
 
     z-index: 1;
-  }
-  .actiontab:hover:not(.active) {
-    background-color: #fff8d6;
-  }
-  .actiontab.active {
-    background-color: #fff0b3;
-    border-color: #b99b20;
-    color: #3d3308;
   }
   .actionplace {
     position: absolute;
@@ -2675,6 +2664,98 @@ ul.resource-tree li a:before {
   padding: 2px;
 }
 
+/* Action-category chrome reuses the palette of the buttons inside the section
+   (see ACTION_* colours in deepjs/classes.js). The mode-agnostic defaults match
+   the ordinary green action buttons; specific categories override the custom
+   properties below, and the dark theme swaps in its own variants. */
+.actioncategory {
+  --action-category-header: #caf37d;
+  --action-category-bg: #e9fbd6;
+  --action-category-border: #8fbf5a;
+  --action-category-text: #2c4a12;
+  --action-category-dark-header: #2f4a2f;
+  --action-category-dark-bg: #1b231b;
+  --action-category-dark-border: #4b5d4b;
+  --action-category-dark-text: #d7ecd7;
+  background-color: var(--action-category-bg);
+  border-color: var(--action-category-border);
+}
+.actioncategory > .actioncategorytitle {
+  background-color: var(--action-category-header);
+  color: var(--action-category-text);
+  border-bottom-color: var(--action-category-border);
+}
+.actioncategory.actioncategory-production {
+  --action-category-header: #b7e3a1;
+  --action-category-bg: #e3f5d8;
+  --action-category-border: #79b45e;
+  --action-category-text: #22491c;
+  --action-category-dark-header: #2f5a5a;
+  --action-category-dark-bg: #1e3232;
+  --action-category-dark-border: #4a7a7a;
+  --action-category-dark-text: #d3f2f2;
+}
+.actioncategory.actioncategory-magic {
+  --action-category-header: #f0dcff;
+  --action-category-bg: #faf2ff;
+  --action-category-border: #b48ccf;
+  --action-category-text: #45265f;
+  --action-category-dark-header: #3a2a4a;
+  --action-category-dark-bg: #241c2e;
+  --action-category-dark-border: #6a4a8a;
+  --action-category-dark-text: #eadcf7;
+}
+.actioncategory.actioncategory-harvest {
+  --action-category-header: #ffc27a;
+  --action-category-bg: #fff0dd;
+  --action-category-border: #c98a3a;
+  --action-category-text: #5f3409;
+  --action-category-dark-header: #5a3a1f;
+  --action-category-dark-bg: #33220f;
+  --action-category-dark-border: #8a5c2e;
+  --action-category-dark-text: #f5dcbf;
+}
+.actioncategory.actioncategory-restoration {
+  --action-category-header: #b9e2ff;
+  --action-category-bg: #e4f3ff;
+  --action-category-border: #6aa6c9;
+  --action-category-text: #17405f;
+  --action-category-dark-header: #1f3a5a;
+  --action-category-dark-bg: #16242f;
+  --action-category-dark-border: #3f6a8a;
+  --action-category-dark-text: #cfe6f8;
+}
+.actioncategory.actioncategory-combat {
+  --action-category-header: #e8b4b4;
+  --action-category-bg: #fbe4e4;
+  --action-category-border: #b46a6a;
+  --action-category-text: #5c1c1c;
+  --action-category-dark-header: #4a2a2a;
+  --action-category-dark-bg: #2e1c1c;
+  --action-category-dark-border: #7a4646;
+  --action-category-dark-text: #f2d4d4;
+}
+.actioncategory.actioncategory-social {
+  --action-category-header: #ffe066;
+  --action-category-bg: #fff8d6;
+  --action-category-border: #c9a227;
+  --action-category-text: #4a3c00;
+  --action-category-dark-header: #5c4a18;
+  --action-category-dark-bg: #2a2410;
+  --action-category-dark-border: #8a7428;
+  --action-category-dark-text: #f7edc0;
+}
+.actioncategory.actioncategory-moverment {
+  --action-category-header: #d9f7c0;
+  --action-category-bg: #eefbe3;
+  --action-category-border: #8fbf6a;
+  --action-category-text: #2f4a17;
+  --action-category-dark-header: #355a2a;
+  --action-category-dark-bg: #1e2b18;
+  --action-category-dark-border: #587a42;
+  --action-category-dark-text: #dcefd0;
+}
+
 /* Collapsible craft groups. */
 .habitcategorytitle.craftcollapsible {
   display: flex;
@@ -3490,26 +3571,6 @@ body.theme-dark #knowledgeplace .habit-skill.researching {
     color: #f0f0d0;
     border-color: #8fae5f;
 }
-/* Yellow-family main tab bar. The light theme keeps it pale cream-yellow,
-   softer/whiter than the Social action buttons; the dark theme uses the same
-   hue with enough luminance for readable text. */
-body.theme-dark .actionselect {
-    background-color: #241f0e;
-    border-color: #57491a;
-}
-body.theme-dark .actiontab {
-    background-color: #3a3314;
-    border-color: #8a7a2e;
-    color: #f2e9c2;
-}
-body.theme-dark .actiontab:hover:not(.active) {
-    background-color: #453d18;
-}
-body.theme-dark .actiontab.active {
-    background-color: #50441a;
-    border-color: #bfa438;
-    color: #fff6d0;
-}
 body.theme-dark .researchsub,
 body.theme-dark #knowledgeplace .habit-skill {
     background-color: #24344a;
@@ -3564,6 +3625,17 @@ body.theme-dark .actionbutton.action-social {
 body.theme-dark .actionbutton.action-social .actionbutton-tags {
     color: #e6d69a;
     opacity: 1;
+}
+/* Dark-theme action-category chrome; the per-category dark custom properties
+   are declared with the light palette near `.actioncategorycontent`. */
+body.theme-dark .actioncategory {
+    background-color: var(--action-category-dark-bg);
+    border-color: var(--action-category-dark-border);
+}
+body.theme-dark .actioncategory > .actioncategorytitle {
+    background-color: var(--action-category-dark-header);
+    color: var(--action-category-dark-text);
+    border-bottom-color: var(--action-category-dark-border);
 }
 body.theme-dark .craftrecipe:hover {
     background-color: #263326;
