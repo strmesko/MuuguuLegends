@@ -1151,6 +1151,65 @@ class MapView {
             this.ctx.lineJoin = 'miter';
         }
 
+        // Stone road links: a road tile connects to neighbouring discovered
+        // road tiles with a thin grey line outlined in black. Each tile draws
+        // only its own half of a link, exactly like river segments, so lines
+        // stop at the edge of undiscovered territory.
+        if (typeof getRoadQualityOnTile === 'function') {
+            const roadSegments = [];
+            const isKnownRoadTile = (x, y) => {
+                if (getRoadQualityOnTile(x, y) === null) return false;
+                const tile = this.world.getTileData(x, y);
+                if (!tile) return false;
+                return tile.discovered === true
+                    || Number(tile.revealed) > 0
+                    || Number(tile.investigated) > 0;
+            };
+            const roadDirections = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+            for (let y = startY; y <= endY; y++) {
+                for (let x = startX; x <= endX; x++) {
+                    if (!isKnownRoadTile(x, y)) continue;
+
+                    const centerX = x * this.tileSize - this.cameraX + this.tileSize / 2;
+                    const centerY = y * this.tileSize - this.cameraY + this.tileSize / 2;
+
+                    for (let i = 0; i < roadDirections.length; i++) {
+                        const dx = roadDirections[i][0];
+                        const dy = roadDirections[i][1];
+                        if (!isKnownRoadTile(x + dx, y + dy)) continue;
+                        roadSegments.push(
+                            centerX, centerY,
+                            centerX + dx * this.tileSize / 2,
+                            centerY + dy * this.tileSize / 2
+                        );
+                    }
+                }
+            }
+
+            if (roadSegments.length > 0) {
+                const roadWidth = Math.max(1.5, Math.min(6, this.tileSize * 0.09));
+                this.ctx.beginPath();
+                for (let i = 0; i < roadSegments.length; i += 4) {
+                    this.ctx.moveTo(roadSegments[i], roadSegments[i + 1]);
+                    this.ctx.lineTo(roadSegments[i + 2], roadSegments[i + 3]);
+                }
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+
+                this.ctx.strokeStyle = '#000000';
+                this.ctx.lineWidth = roadWidth + 2;
+                this.ctx.stroke();
+
+                this.ctx.strokeStyle = '#9ca3af';
+                this.ctx.lineWidth = roadWidth;
+                this.ctx.stroke();
+
+                this.ctx.lineCap = 'butt';
+                this.ctx.lineJoin = 'miter';
+            }
+        }
+
         this.drawCampingOverlays(startX, startY, endX, endY);
         this.drawFogOfWar(startX, startY, endX, endY);
 

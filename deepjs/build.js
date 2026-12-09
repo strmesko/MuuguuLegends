@@ -10,6 +10,7 @@ const BUILDING_IDS = Object.freeze({
     LEAF_BEDROLL: "leaf-bedroll",
     WELL: "well",
     MINE_ENTRANCE: "mine-entrance",
+    STONE_ROAD: "stone-road",
     PREPARE_FOUNDATIONS: "prepare-foundations",
     DUGOUT_HOUSE: "dugout-house",
     LOG_CABIN: "log-cabin",
@@ -592,6 +593,24 @@ const BUILDING_DEFS = Object.freeze({
         effects: Object.freeze([]),
         iconClass: "fa-tint",
         effectText: "Acts as a water source for Mortar and future water-based recipes.",
+    }),
+    [BUILDING_IDS.STONE_ROAD]: Object.freeze({
+        id: BUILDING_IDS.STONE_ROAD,
+        name: "Stone road",
+        category: BUILDINGS_CATEGORY.id,
+        description: "A paved road of stone, clay and packed dirt. A completed road makes crossing this tile much faster.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.ROCKS, amount: 10000 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.CLAY, amount: 100 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.DIRT, amount: 500 }),
+        ]),
+        workPoints: 10000,
+        emptySpace: 10,
+        maxPerTile: 1,
+        skill: "masonry",
+        effects: Object.freeze([]),
+        iconClass: "fa-road",
+        effectText: "Travel time across this tile is multiplied by 1 / (3 + 0.1 * BuildingQuality).",
     }),
     [BUILDING_IDS.MINE_ENTRANCE]: Object.freeze({
         id: BUILDING_IDS.MINE_ENTRANCE,
@@ -1234,6 +1253,137 @@ function getBuildingQualityValue(buildingOrValue) {
         : RESOURCE_DEFAULT_QUALITY;
 }
 
+// --- Stone roads -----------------------------------------------------------
+// A completed Stone road multiplies the time needed to enter its tile by
+// 1 / (3 + 0.1 * quality). The road index is rebuilt only when buildings
+// change, so the A* pathfinder can query every candidate tile cheaply.
+const ROAD_TRAVEL_TIME_BASE = 3;
+const ROAD_TRAVEL_TIME_QUALITY_FACTOR = 0.1;
+
+let buildingsRevision = 0;
+let roadTileIndex = null;
+let roadTileIndexRevision = -1;
+
+function markBuildingsChanged() {
+    buildingsRevision += 1;
+    roadTileIndex = null;
+}
+
+function rebuildRoadTileIndex() {
+    const index = new Map();
+
+    (Array.isArray(buildings) ? buildings : []).forEach(function (building) {
+        if (!building
+            || building.removed
+            || building.defId !== BUILDING_IDS.STONE_ROAD) {
+            return;
+        }
+
+        const x = Math.trunc(Number(building.x));
+        const y = Math.trunc(Number(building.y));
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+        const key = x + "," + y;
+        let entry = index.get(key);
+        if (!entry) {
+            entry = {
+                x: x,
+                y: y,
+                quality: null,
+                hasUnfinished: false,
+            };
+            index.set(key, entry);
+        }
+
+        if (building.completed) {
+            const quality = getBuildingQualityValue(building);
+            if (entry.quality === null || quality > entry.quality) {
+                entry.quality = quality;
+            }
+        } else if ((Number(building.workPoints) || 0) > 0) {
+            entry.hasUnfinished = true;
+        }
+    });
+
+    roadTileIndex = index;
+    roadTileIndexRevision = buildingsRevision;
+    return index;
+}
+
+function getRoadTileEntry(tileX, tileY) {
+    const x = Math.trunc(Number(tileX));
+    const y = Math.trunc(Number(tileY));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+
+    if (!roadTileIndex || roadTileIndexRevision !== buildingsRevision) {
+        rebuildRoadTileIndex();
+    }
+    return roadTileIndex.get(x + "," + y) || null;
+}
+
+// Best completed Stone road quality on the tile, or null when there is none.
+function getRoadQualityOnTile(tileX, tileY) {
+    const entry = getRoadTileEntry(tileX, tileY);
+    return entry ? entry.quality : null;
+}
+
+// Any Stone road (finished or under construction) on the tile.
+function hasRoadBuildingAt(tileX, tileY) {
+    return !!getRoadTileEntry(tileX, tileY);
+}
+
+function hasUnfinishedRoadAt(tileX, tileY) {
+    const entry = getRoadTileEntry(tileX, tileY);
+    return !!(entry && entry.hasUnfinished);
+}
+
+function getUnfinishedRoadBuildingAt(tileX, tileY) {
+    const x = Math.trunc(Number(tileX));
+    const y = Math.trunc(Number(tileY));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+
+    for (let index = 0; index < buildings.length; index++) {
+        const building = buildings[index];
+        if (building
+            && !building.removed
+            && building.defId === BUILDING_IDS.STONE_ROAD
+            && building.x === x
+            && building.y === y
+            && !building.completed
+            && (Number(building.workPoints) || 0) > 0) {
+            return building;
+        }
+    }
+    return null;
+}
+
+function getRoadTravelTimeMultiplierForQuality(quality) {
+    const value = Number(quality);
+    if (!Number.isFinite(value) || value < 0) return 1;
+    return 1 / (ROAD_TRAVEL_TIME_BASE + value * ROAD_TRAVEL_TIME_QUALITY_FACTOR);
+}
+
+function getRoadTravelTimeMultiplierAt(tileX, tileY) {
+    const quality = getRoadQualityOnTile(tileX, tileY);
+    return quality === null ? 1 : getRoadTravelTimeMultiplierForQuality(quality);
+}
+
+// Smallest multiplier any tile can currently apply. Used as the admissible
+// lower bound for the A* heuristic when roads are present.
+function getMinRoadTravelTimeMultiplier() {
+    if (!roadTileIndex || roadTileIndexRevision !== buildingsRevision) {
+        rebuildRoadTileIndex();
+    }
+
+    let minimum = 1;
+    roadTileIndex.forEach(function (entry) {
+        if (!entry || entry.quality === null) return;
+        const multiplier = getRoadTravelTimeMultiplierForQuality(entry.quality);
+        if (multiplier < minimum) minimum = multiplier;
+    });
+    return minimum;
+}
+
 function getCurrentGameDayIndex() {
     if (typeof gameTime === "undefined"
         || !Number.isFinite(Number(gameTime.totalMinutes))) {
@@ -1825,6 +1975,7 @@ function removeBuildingInstance(building) {
     }
 
     building.removed = true;
+    markBuildingsChanged();
 
     // The construction action is still running at this point, so remove it
     // after runActiveActions finishes iterating.
@@ -1922,6 +2073,7 @@ function runBuildingProduction(building, diff) {
     if (building.workPoints <= 0) {
         building.workPoints = 0;
         building.completed = true;
+        markBuildingsChanged();
         applyBuildingCompletion(building);
         if (typeof refreshBuildingInstanceRows === "function") {
             refreshBuildingInstanceRows();
@@ -2132,6 +2284,7 @@ function restoreBuildings(savedBuildings) {
     });
 
     attachBuildingsToCurrentTile();
+    markBuildingsChanged();
     refreshMapCoordinates(true);
 }
 
@@ -2702,24 +2855,24 @@ function renderBuildingsList() {
 
     list.innerHTML = "";
 
-    const group = document.createElement("div");
-    group.className = "habitcategory craftcategory";
-
-    const groupTitle = document.createElement("div");
-    groupTitle.className = "habitcategorytitle";
-    groupTitle.innerText = BUILDINGS_CATEGORY.name;
-    group.appendChild(groupTitle);
-
     const defs = Object.keys(BUILDING_DEFS).map(getBuildingDefinition).filter(function (def) {
         return def && def.category === BUILDINGS_CATEGORY.id && (showSpoilers === true || isBuildingUnlocked(def));
     });
 
     if (!defs.length) {
+        const emptyGroup = document.createElement("div");
+        emptyGroup.className = "habitcategory craftcategory";
+
+        const emptyTitle = document.createElement("div");
+        emptyTitle.className = "habitcategorytitle";
+        emptyTitle.innerText = BUILDINGS_CATEGORY.name;
+        emptyGroup.appendChild(emptyTitle);
+
         const empty = document.createElement("div");
         empty.className = "craftempty";
         empty.innerText = "Nothing to build here yet.";
-        group.appendChild(empty);
-        list.appendChild(group);
+        emptyGroup.appendChild(empty);
+        list.appendChild(emptyGroup);
         return;
     }
 
@@ -2727,44 +2880,70 @@ function renderBuildingsList() {
         selectedBuildingsBuildingId = defs[0].id;
     }
 
-    const buildingList = document.createElement("ul");
-    buildingList.className = "habitlist";
+    // Trees are planted harvest buildings, so they live in their own
+    // subcategory inside Buildings instead of mixing with normal structures.
+    const groups = [
+        {
+            name: BUILDINGS_CATEGORY.name,
+            defs: defs.filter(function (def) { return !def.plantedTree; }),
+        },
+        {
+            name: "Trees",
+            defs: defs.filter(function (def) { return !!def.plantedTree; }),
+        },
+    ];
 
-    defs.forEach(function (def) {
-        const item = document.createElement("li");
-        item.className = "habititem craftrecipe";
-        item.id = "buildingsbuildingrecipe-" + def.id;
-        item.dataset.buildingId = def.id;
-        item.classList.toggle("selected", def.id === selectedBuildingsBuildingId);
-        item.classList.toggle("unavailable", !canBuildBuilding(def));
+    groups.forEach(function (groupInfo) {
+        if (!groupInfo.defs.length) return;
 
-        const switchElement = document.createElement("span");
-        switchElement.className = "habitswitch";
-        switchElement.setAttribute(
-            "data-tooltip",
-            def.name + "<br>WorkPoints: " + def.workPoints
-        );
+        const group = document.createElement("div");
+        group.className = "habitcategory craftcategory";
+        group.dataset.buildGroup = groupInfo.name;
 
-        const slider = document.createElement("span");
-        slider.className = "habitslider";
+        const groupTitle = document.createElement("div");
+        groupTitle.className = "habitcategorytitle";
+        groupTitle.innerText = groupInfo.name;
+        group.appendChild(groupTitle);
 
-        const name = document.createElement("span");
-        name.className = "habitname";
-        name.innerText = def.name;
+        const buildingList = document.createElement("ul");
+        buildingList.className = "habitlist";
 
-        switchElement.appendChild(slider);
-        switchElement.appendChild(name);
-        item.appendChild(switchElement);
-        item.addEventListener("click", function () {
-            selectedBuildingsBuildingId = def.id;
-            renderBuildingsPanels();
+        groupInfo.defs.forEach(function (def) {
+            const item = document.createElement("li");
+            item.className = "habititem craftrecipe";
+            item.id = "buildingsbuildingrecipe-" + def.id;
+            item.dataset.buildingId = def.id;
+            item.classList.toggle("selected", def.id === selectedBuildingsBuildingId);
+            item.classList.toggle("unavailable", !canBuildBuilding(def));
+
+            const switchElement = document.createElement("span");
+            switchElement.className = "habitswitch";
+            switchElement.setAttribute(
+                "data-tooltip",
+                def.name + "<br>WorkPoints: " + def.workPoints
+            );
+
+            const slider = document.createElement("span");
+            slider.className = "habitslider";
+
+            const name = document.createElement("span");
+            name.className = "habitname";
+            name.innerText = def.name;
+
+            switchElement.appendChild(slider);
+            switchElement.appendChild(name);
+            item.appendChild(switchElement);
+            item.addEventListener("click", function () {
+                selectedBuildingsBuildingId = def.id;
+                renderBuildingsPanels();
+            });
+
+            buildingList.appendChild(item);
         });
 
-        buildingList.appendChild(item);
+        group.appendChild(buildingList);
+        list.appendChild(group);
     });
-
-    group.appendChild(buildingList);
-    list.appendChild(group);
 }
 
 function renderBuildingsResources() {
@@ -4480,6 +4659,7 @@ function performImprovement(building) {
     });
 
     building.quality = newQuality;
+    markBuildingsChanged();
 
     const skillExp = getBuildingImproveSkillExp(def);
     if (skillExp > 0
@@ -4637,6 +4817,7 @@ function performBuild(def) {
 
     buildings.push(building);
     attachBuildingsToCurrentTile();
+    markBuildingsChanged();
     registerBuildingAction(building);
 
     if (typeof renderResources === "function") renderResources();

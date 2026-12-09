@@ -588,6 +588,127 @@ function tryTileHabitDeforester() {
     return travelToNearestTileHabitCandidate(candidates);
 }
 
+function getStoneRoadBuildingDefinition() {
+    if (typeof BUILDING_IDS === "undefined"
+        || typeof getBuildingDefinition !== "function") {
+        return null;
+    }
+    return getBuildingDefinition(BUILDING_IDS.STONE_ROAD);
+}
+
+function canAffordStoneRoad(def) {
+    if (!def
+        || typeof getBuildingBuildRequirements !== "function"
+        || typeof getBuildingResourceAmount !== "function") {
+        return false;
+    }
+    return getBuildingBuildRequirements(def).every(function (requirement) {
+        return getBuildingResourceAmount(requirement.resourceId) >= requirement.amount;
+    });
+}
+
+// A tile needs a road when it has enough EmptySpace and no road building yet.
+// An unfinished road counts as needing work so an interrupted construction is
+// resumed instead of being duplicated or abandoned.
+function tileNeedsStoneRoad(tile, x, y, def) {
+    if (!tile || typeof hasRoadBuildingAt !== "function") return false;
+    if (typeof hasUnfinishedRoadAt === "function" && hasUnfinishedRoadAt(x, y)) {
+        return true;
+    }
+    if (hasRoadBuildingAt(x, y)) return false;
+    if (!tile.space) return false;
+
+    const emptySpace = typeof getTileSpaceAmount === "function"
+        ? getTileSpaceAmount(tile.space, "EmptySpace")
+        : (Number(tile.space.EmptySpace) || 0);
+    return emptySpace >= Math.max(0, Number(def && def.emptySpace) || 0);
+}
+
+function startStoneRoadBuildingAction(building) {
+    if (!building || building.completed) return false;
+    if (typeof getAction !== "function" || typeof startTimedAction !== "function") {
+        return false;
+    }
+
+    const actionId = typeof getBuildingActionId === "function"
+        ? getBuildingActionId(building)
+        : "build:" + building.uid;
+    let action = getAction(actionId);
+    if (!action && typeof registerBuildingAction === "function") {
+        registerBuildingAction(building);
+        action = getAction(actionId);
+    }
+    if (!action) return false;
+    if (typeof isActionActive === "function" && isActionActive(action.id)) {
+        return true;
+    }
+    if (typeof ensureBehaviorSlot === "function"
+        && !ensureBehaviorSlot(TILE_HABIT_BEHAVIOR_RANK)) {
+        return false;
+    }
+    return startTimedAction(action, { remember: false });
+}
+
+function tryBuildStoneRoadOnCurrentTile(def) {
+    const tile = typeof currentTile !== "undefined" ? currentTile : null;
+    if (!tile || !def) return false;
+    if (typeof canBuildBuilding !== "function" || !canBuildBuilding(def)) {
+        return false;
+    }
+    if (typeof performBuild !== "function" || !performBuild(def)) return false;
+    if (typeof buildings === "undefined" || !Array.isArray(buildings)) {
+        return false;
+    }
+
+    let building = null;
+    buildings.forEach(function (candidate) {
+        if (!candidate
+            || candidate.defId !== def.id
+            || candidate.x !== tile.x
+            || candidate.y !== tile.y
+            || candidate.completed) {
+            return;
+        }
+        building = candidate;
+    });
+    if (!building) return false;
+
+    // The construction action may not start if every action slot is busy;
+    // the next behavior tick sees the unfinished road and retries instead of
+    // travelling away and leaving it behind.
+    startStoneRoadBuildingAction(building);
+    return true;
+}
+
+function tryTileHabitRoadBuilder() {
+    const tile = typeof currentTile !== "undefined" ? currentTile : null;
+    const def = getStoneRoadBuildingDefinition();
+    if (!tile || !def) return false;
+
+    // Resume an interrupted road on this tile even if the inventory no longer
+    // holds a full road's worth of materials: those were paid at start.
+    if (typeof hasUnfinishedRoadAt === "function"
+        && hasUnfinishedRoadAt(tile.x, tile.y)) {
+        const unfinished = typeof getUnfinishedRoadBuildingAt === "function"
+            ? getUnfinishedRoadBuildingAt(tile.x, tile.y)
+            : null;
+        return unfinished ? startStoneRoadBuildingAction(unfinished) : false;
+    }
+
+    // No resources for a road anywhere: stay put instead of wandering.
+    if (!canAffordStoneRoad(def)) return false;
+
+    if (tileNeedsStoneRoad(tile, tile.x, tile.y, def)
+        && tryBuildStoneRoadOnCurrentTile(def)) {
+        return true;
+    }
+
+    const candidates = collectTileHabitCandidates(function (candidate, x, y) {
+        return tileNeedsStoneRoad(candidate, x, y, def);
+    }, 12);
+    return travelToNearestTileHabitCandidate(candidates);
+}
+
 function robRobinTileProvides(tile, option) {
     if (!tile || !option) return false;
     if (option.tree) {
@@ -712,6 +833,7 @@ function tryBehaviorTileHabits() {
     if (model.id === "explore") return tryTileHabitExplore();
     if (model.id === "foodbringer") return tryTileHabitFoodBringer();
     if (model.id === "deforester") return tryTileHabitDeforester();
+    if (model.id === "roadbuilder") return tryTileHabitRoadBuilder();
     if (model.id === "robRobin") return tryTileHabitRobRobin();
     return false;
 }

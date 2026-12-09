@@ -2708,12 +2708,17 @@ function getTravelBaseDurationSeconds() {
 function getTravelDurationSecondsTo(targetX, targetY) {
     // The destination tile's passability is a speed multiplier: lower values
     // make the crossing take proportionally longer. Tiles that are fully
-    // scouted or explored are faster to cross. Rounding keeps the tick count
+    // scouted or explored are faster to cross. A completed Stone road on the
+    // destination tile cuts the time further. Rounding keeps the tick count
     // clean (no 3.0000000002s).
+    const roadMultiplier = typeof getRoadTravelTimeMultiplierAt === "function"
+        ? getRoadTravelTimeMultiplierAt(targetX, targetY)
+        : 1;
     return round2(
         getTravelBaseDurationSeconds()
         / getTravelPassabilityForTile(targetX, targetY)
         * getExploredTileTravelTimeMultiplier(targetX, targetY)
+        * roadMultiplier
     );
 }
 
@@ -2784,8 +2789,12 @@ function findMoveToXYPath(startX, startY, targetX, targetY) {
         FULLY_EXPLORED_TILE_TRAVEL_TIME_MULTIPLIER,
         FULLY_SCOUTED_TILE_TRAVEL_TIME_MULTIPLIER
     );
+    const minRoadMultiplier = typeof getMinRoadTravelTimeMultiplier === "function"
+        ? getMinRoadTravelTimeMultiplier()
+        : 1;
     const heuristicStepCost = baseDuration / getMaxTilePassability()
-        * minTileTimeMultiplier;
+        * minTileTimeMultiplier
+        * minRoadMultiplier;
     const heuristic = function (x, y) {
         return (Math.abs(x - toX) + Math.abs(y - toY)) * heuristicStepCost;
     };
@@ -2858,8 +2867,12 @@ function findMoveToXYPath(startX, startY, targetX, targetY) {
             if (closed.has(nextKey)) return;
 
             const passability = getTravelPassabilityForTile(nextX, nextY);
+            const roadMultiplier = typeof getRoadTravelTimeMultiplierAt === "function"
+                ? getRoadTravelTimeMultiplierAt(nextX, nextY)
+                : 1;
             const stepCost = baseDuration / passability
-                * getExploredTileTravelTimeMultiplier(nextX, nextY);
+                * getExploredTileTravelTimeMultiplier(nextX, nextY)
+                * roadMultiplier;
             const tentativeG = currentG + stepCost;
             const previousG = gScore.get(nextKey);
 

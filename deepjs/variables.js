@@ -380,11 +380,12 @@ const MULTI_TILE_MACRO_TECHNOLOGY = new Technology(
         return QUARTERMISTER_TECHNOLOGY.level >= 8;
     },
     null,
-    3,
+    4,
     [
         "Unlocks TileHabit Explore: fully explores the current tile, then travels to the nearest unfinished tile.",
         "Unlocks TileHabit FoodBringer: harvests ripe trees here, or travels to the nearest scouted tile with ripe trees.",
         "Unlocks TileHabit Deforester: cuts trees here, or travels to the nearest tile with trees. Requires Chopping power.",
+        "Unlocks TileHabit RoadBuilder: builds Stone roads on the current tile, or travels to the nearest discovered tile with EmptySpace and no road.",
     ],
     function () {
         if (typeof updateHabitVisibility === "function") updateHabitVisibility();
@@ -1388,6 +1389,13 @@ var TILE_HABIT_MODELS = [
         requiredTechnology: "multiTileMacro",
         requiredLevel: 3,
         description: "Cut trees on the current tile, or travel to the nearest tile with trees. Requires at least 1 Chopping power.",
+    },
+    {
+        id: "roadbuilder",
+        name: "RoadBuilder",
+        requiredTechnology: "multiTileMacro",
+        requiredLevel: 4,
+        description: "Build Stone roads on the current tile, or travel to the nearest discovered tile with EmptySpace and no road. Builds only while resources last.",
     },
     {
         id: "robRobin",
