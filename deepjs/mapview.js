@@ -56,6 +56,9 @@ class MapView {
         this.tileSize = 28;
         this.minTileSize = 8;
         this.maxTileSize = 64;
+        // Building icons and the Tent overlay turn into unreadable noise when
+        // zoomed far out, so they are skipped below this tile size.
+        this.minBuildingOverlayTileSize = 12;
         this.cameraX = 0;
         this.cameraY = 0;
         this.width = 0;
@@ -486,14 +489,19 @@ class MapView {
         return image;
     }
 
-    // Returns the unique non-tree building definitions that should be shown on
-    // this tile. Order follows the building list, so the first four types are
-    // stable across redraws. Unfinished buildings are shown too, matching the
-    // previous camping overlay behaviour.
-    getMapDisplayBuildingDefs(x, y) {
+    // Scans the buildings on one tile and returns both the unique non-tree
+    // definitions that should be shown there and whether the tile holds any
+    // camping building. Order follows the building list, so the first four
+    // types are stable across redraws. Unfinished buildings are shown too,
+    // matching the previous camping overlay behaviour.
+    // Camping is excluded from the icon list, exactly like Stone road: a
+    // camping-only tile keeps the single Tent image instead, and camping never
+    // appears in the full-tile or 2x2 building grids.
+    getMapBuildingOverlayData(x, y) {
         const tileBuildings = this.getBuildingsOnTile(x, y);
-        const result = [];
+        const defs = [];
         const seen = new Set();
+        let hasCamping = false;
 
         for (let i = 0; i < tileBuildings.length; i++) {
             const building = tileBuildings[i];
@@ -505,19 +513,26 @@ class MapView {
             if (!def || def.plantedTree) continue;
             // Roads are already drawn as connecting lines on the map.
             if (def.id === 'stone-road') continue;
-            if (def.category !== 'camping'
-                && def.category !== 'buildings'
-                && def.category !== 'houses') {
+            // Camping buildings share the Tent overlay instead of an icon.
+            if (def.category === 'camping') {
+                hasCamping = true;
+                continue;
+            }
+            if (def.category !== 'buildings' && def.category !== 'houses') {
                 continue;
             }
 
             const key = def.id || building.defId;
             if (seen.has(key)) continue;
             seen.add(key);
-            result.push(def);
+            defs.push(def);
         }
 
-        return result;
+        return { defs: defs, hasCamping: hasCamping };
+    }
+
+    getMapDisplayBuildingDefs(x, y) {
+        return this.getMapBuildingOverlayData(x, y).defs;
     }
 
     drawBuildingIcon(image, screenX, screenY, size) {
@@ -529,19 +544,23 @@ class MapView {
     // Draws building icons over every visible tile. Called after the river and
     // road passes, so the overlay sits on top of those, but before fog of war.
     // The rules are deterministic:
+    //   - far zoom -> no building overlay at all (roads/rivers stay visible);
     //   - camping-only tile -> the Tent image stretched over the tile;
     //   - exactly one displayed building type -> its icon stretched full tile;
     //   - otherwise -> up to four unique types in a 2x2 grid.
     drawBuildingOverlays(startX, startY, endX, endY) {
+        if (this.tileSize < this.minBuildingOverlayTileSize) return;
+
         for (let y = startY; y <= endY; y++) {
             for (let x = startX; x <= endX; x++) {
-                const defs = this.getMapDisplayBuildingDefs(x, y);
-                if (!defs.length) continue;
+                const overlay = this.getMapBuildingOverlayData(x, y);
+                const defs = overlay.defs;
+                if (!defs.length && !overlay.hasCamping) continue;
 
                 const sx = x * this.tileSize - this.cameraX;
                 const sy = y * this.tileSize - this.cameraY;
 
-                if (defs.every((def) => def.category === 'camping')) {
+                if (!defs.length) {
                     this.drawBuildingIcon(this.campingOverlayImage, sx, sy, this.tileSize);
                     continue;
                 }
