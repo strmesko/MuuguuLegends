@@ -32,6 +32,7 @@ const LEARNED_SKILLS = [
     { barId: 'skillsplacelumberjack', key: 'lumberjack', label: 'Lumberjack', descriptionKey: 'lumberjack' },
     { barId: 'skillsplacemining', key: 'mining', label: 'Mining', descriptionKey: 'mining' },
     { barId: 'skillsplacesmithing', key: 'smithing', label: 'Smithing', descriptionKey: 'smithing' },
+    { barId: 'skillsplaceclockworks', key: 'clockworks', label: 'Clockworks', descriptionKey: 'clockworks' },
     { barId: 'skillsplacecooking', key: 'cooking', label: 'Cooking', descriptionKey: 'cooking' },
     { barId: 'skillsplacemilling', key: 'milling', label: 'Milling', descriptionKey: 'milling' },
     { barId: 'skillsplaceaxechopping', key: 'axechopping', label: 'Axe chopping', descriptionKey: 'axechopping' },
@@ -3093,7 +3094,68 @@ function runBatchProduction(diff, recipe) {
     }
 }
 
+// Clock gears exist for every smithing metal. One recipe is generated per
+// metal so the Consumes/Produces panel and the production loop share the exact
+// same inputs, outputs and experience rewards as the action definitions.
+function createClockGearProductionRecipe(metal) {
+    const actionId = "make" + metal.name.toLowerCase() + "clockgears";
+    return [actionId, Object.freeze({
+        actionId: actionId,
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: metal.barId,
+                amountPerBatch: CLOCK_GEAR_BARS_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: metal.ids[3],
+                amountPerBatch: CLOCK_GEAR_PLATES_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: metal.ids[0],
+                amountPerBatch: CLOCK_GEAR_NAILS_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: metal.clockGearId,
+                amountPerBatch: CLOCK_GEAR_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: CLOCK_GEAR_STAMINA_PER_BATCH,
+        getEffectiveness: getClockGearProductionEffectiveness,
+        getQuality: function () {
+            return getClockGearProductionQuality(
+                metal.barId,
+                metal.ids[3],
+                metal.ids[0]
+            );
+        },
+        experience: Object.freeze([
+            Object.freeze({
+                key: "clockworks",
+                amountPerBatch: CLOCK_GEAR_CLOCKWORKS_EXP,
+            }),
+            Object.freeze({ key: "agi", amountPerBatch: CLOCK_GEAR_AGI_EXP }),
+        ]),
+        validateAfterInputs: function () {
+            if (typeof getCharacterHousePower !== "function"
+                || getCharacterHousePower("smelt") < 1) {
+                return "You need Smelt power to work metal";
+            }
+            return null;
+        },
+        tiredMessage: "You are too tired to make clock gears",
+        precision: 4,
+        roundConsumed: true,
+    })];
+}
+
+const CLOCK_GEAR_PRODUCTION_RECIPES = Object.freeze(Object.fromEntries(
+    SMITHING_METALS.map(createClockGearProductionRecipe)
+));
+
 const PRODUCTION_RECIPES = Object.freeze({
+    ...CLOCK_GEAR_PRODUCTION_RECIPES,
     makefibers: Object.freeze({
         actionId: "makefibers",
         inputs: Object.freeze([
@@ -3959,6 +4021,54 @@ function runSmithingPartProduction(diff, actionId, barId, outputId,
         precision: 4,
         roundConsumed: true,
     });
+}
+
+// Clock gear production consumes one bar, one sheet plate and two nails and
+// produces three gears. Unlike the other metal parts, Agility and Clockworks
+// drive the work instead of Vitality and Smithing. A Smelter is still required.
+function canMakeClockGears(barId, plateId, nailId) {
+    if (typeof getCharacterHousePower !== "function") return false;
+    if (getCharacterHousePower("smelt") < 1) return false;
+    if (getEffectiveLevel("clockworks") < 1) return false;
+
+    const barStack = resources[barId];
+    const plateStack = resources[plateId];
+    const nailStack = resources[nailId];
+    return !!barStack
+        && barStack.amount >= CLOCK_GEAR_BARS_PER_BATCH
+        && !!plateStack
+        && plateStack.amount >= CLOCK_GEAR_PLATES_PER_BATCH
+        && !!nailStack
+        && nailStack.amount >= CLOCK_GEAR_NAILS_PER_BATCH
+        && player.stamina >= CLOCK_GEAR_STAMINA_PER_BATCH;
+}
+
+function isClockGearProductionComplete(barId, plateId, nailId) {
+    if (typeof getCharacterHousePower !== "function") return true;
+    if (getCharacterHousePower("smelt") < 1) return true;
+    if (getEffectiveLevel("clockworks") < 1) return true;
+
+    const barStack = resources[barId];
+    const plateStack = resources[plateId];
+    const nailStack = resources[nailId];
+    return !barStack
+        || barStack.amount < CLOCK_GEAR_BARS_PER_BATCH
+        || !plateStack
+        || plateStack.amount < CLOCK_GEAR_PLATES_PER_BATCH
+        || !nailStack
+        || nailStack.amount < CLOCK_GEAR_NAILS_PER_BATCH;
+}
+
+function getClockGearProductionEffectiveness() {
+    return getCraftingEffectiveness("agi", "clockworks");
+}
+
+function getClockGearProductionQuality(barId, plateId, nailId) {
+    return getProductionQuality(["clockworks"], [barId, plateId, nailId]);
+}
+
+function runClockGearProduction(diff, actionId) {
+    runProductionRecipe(diff, actionId);
 }
 
 // Burning fuel is an instant Production action. WorkPower(STR, Smithing)

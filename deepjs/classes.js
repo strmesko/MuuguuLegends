@@ -614,6 +614,12 @@ const RESOURCE_IDS = Object.freeze({
     GILDED_CLOTH: 6121,
     QUICK_LIME: 6122,
     WOODEN_GEARS: 6123,
+    IRON_CLOCK_GEARS: 6124,
+    COPPER_CLOCK_GEARS: 6125,
+    TIN_CLOCK_GEARS: 6126,
+    BRONZE_CLOCK_GEARS: 6127,
+    STEEL_CLOCK_GEARS: 6128,
+    GOLD_CLOCK_GEARS: 6129,
 });
 
 const RESOURCE_DEFS = {
@@ -763,6 +769,7 @@ const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Iron",
         barId: RESOURCE_IDS.IRON_BAR,
+        clockGearId: RESOURCE_IDS.IRON_CLOCK_GEARS,
         ids: Object.freeze([
             RESOURCE_IDS.IRON_NAILS,
             RESOURCE_IDS.IRON_RIVETS,
@@ -774,6 +781,7 @@ const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Copper",
         barId: RESOURCE_IDS.COPPER_BAR,
+        clockGearId: RESOURCE_IDS.COPPER_CLOCK_GEARS,
         ids: Object.freeze([
             RESOURCE_IDS.COPPER_NAILS,
             RESOURCE_IDS.COPPER_RIVETS,
@@ -785,6 +793,7 @@ const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Tin",
         barId: RESOURCE_IDS.TIN_BAR,
+        clockGearId: RESOURCE_IDS.TIN_CLOCK_GEARS,
         ids: Object.freeze([
             RESOURCE_IDS.TIN_NAILS,
             RESOURCE_IDS.TIN_RIVETS,
@@ -796,6 +805,7 @@ const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Bronze",
         barId: RESOURCE_IDS.BRONZE_BAR,
+        clockGearId: RESOURCE_IDS.BRONZE_CLOCK_GEARS,
         ids: Object.freeze([
             RESOURCE_IDS.BRONZE_NAILS,
             RESOURCE_IDS.BRONZE_RIVETS,
@@ -807,6 +817,7 @@ const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Steel",
         barId: RESOURCE_IDS.STEEL_BAR,
+        clockGearId: RESOURCE_IDS.STEEL_CLOCK_GEARS,
         ids: Object.freeze([
             RESOURCE_IDS.STEEL_NAILS,
             RESOURCE_IDS.STEEL_RIVETS,
@@ -818,6 +829,7 @@ const SMITHING_METALS = Object.freeze([
     Object.freeze({
         name: "Gold",
         barId: RESOURCE_IDS.GOLD_BAR,
+        clockGearId: RESOURCE_IDS.GOLD_CLOCK_GEARS,
         ids: Object.freeze([
             RESOURCE_IDS.GOLD_NAILS,
             RESOURCE_IDS.GOLD_RIVETS,
@@ -917,6 +929,21 @@ SMITHING_METALS.forEach(function (metal) {
 });
 
 Object.freeze(SMITHING_RESOURCE_IDS);
+
+// Clock gears are made from every smithing metal and shown in the Chrono
+// resource branch. They are not smithing parts themselves, so they are kept out
+// of SMITHING_RESOURCE_IDS and use their own `chrono` icon folder.
+SMITHING_METALS.forEach(function (metal) {
+    RESOURCE_DEFS[metal.clockGearId] = Object.freeze({
+        name: metal.name + " Clock Gears",
+        weight: 0.3,
+        unitType: "kg",
+        description: "Precision " + metal.name.toLowerCase()
+            + " gears cut and meshed for clocks and other fine mechanisms.",
+        category: RESOURCE_CATEGORIES.Intermediate,
+        chrono: true,
+    });
+});
 
 // --- herbs -----------------------------------------------------------------
 // Every herb is a normal resource that can be gathered with Forage. Whether a
@@ -2158,7 +2185,7 @@ function getResourceMultiplier(tile, resourceId) {
 const PERCENT = 100;
 const CORE_STAT_COUNT = 10;
 const CORE_STAT_NAMES = ["str", "agi", "vit", "per", "int", "ins", "sou", "cha", "luck", "speed"];
-const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking", "callofnature"];
+const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "clockworks", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking", "callofnature"];
 
 // Every edible resource is bound to one core stat for the whole playthrough.
 // The binding is rolled once when a new game starts and is stored in saves.
@@ -2482,6 +2509,17 @@ const SMELT_COPPER_POWER = 1;
 const SMELT_TIN_POWER = 1;
 const SMELT_IRON_POWER = 2;
 const SMELT_GOLD_POWER = 3;
+// "Make clock gears" actions: each effectiveness unit consumes 1 metal bar,
+// 1 sheet plate and 2 nails and produces 3 clock gears. Agility and the
+// Clockworks skill drive the work. Stamina and experience mirror the smithing
+// part actions (15 SP, 5 skill exp, 0.5 Agility exp per batch).
+const CLOCK_GEAR_BARS_PER_BATCH = 1;
+const CLOCK_GEAR_PLATES_PER_BATCH = 1;
+const CLOCK_GEAR_NAILS_PER_BATCH = 2;
+const CLOCK_GEAR_OUTPUT_PER_BATCH = 3;
+const CLOCK_GEAR_STAMINA_PER_BATCH = SMELT_STAMINA_PER_BATCH;
+const CLOCK_GEAR_CLOCKWORKS_EXP = 5;
+const CLOCK_GEAR_AGI_EXP = 0.5;
 // "Trees Harvest" action: one selected fruit/nut tree is harvested for a
 // minute, then gains the Harvested property until the next in-game month.
 const TREE_HARVEST_DURATION_SECONDS = 60;
@@ -2581,6 +2619,7 @@ class Character {
         this.digging = new Skill("Digging", "The art of moving earth, stone and foundations.");
         this.mining = new Skill("Mining", "The art of breaking stone and extracting ore from the earth.");
         this.smithing = new Skill("Smithing", "The art of smelting ore and working refined metal into bars.");
+        this.clockworks = new Skill("Clockworks", "The art of cutting, fitting and meshing fine metal gears for clocks and precision mechanisms.");
         this.cooking = new Skill("Cooking", "The art of turning raw ingredients into proper meals.");
     this.milling = new Skill("Milling", "The art of grinding grain into flour with a stone.");
         this.lumberjack = new Skill("Lumberjack", "The art of felling trees and turning them into useful timber.");

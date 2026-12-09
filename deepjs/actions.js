@@ -655,6 +655,53 @@ SMITHING_METALS.forEach(function (metal) {
     });
 });
 
+// Clock gears are made from a bar, a sheet plate and two nails of the same
+// metal. One timed Production action is generated per metal so each variant
+// keeps its own inputs, output and action state.
+function createClockGearAction(metal) {
+    const metalName = metal.name;
+    const metalLower = metalName.toLowerCase();
+    const actionId = "make" + metalLower + "clockgears";
+    const barId = metal.barId;
+    const plateId = metal.ids[3];
+    const nailId = metal.ids[0];
+
+    return {
+        id: actionId,
+        label: "Make " + metalName + " Clock Gears",
+        tags: ["Production"],
+        description: "Cut and fit precision " + metalLower + " clock gears."
+            + " Requires a Smelter on the current tile."
+            + "<br>Each batch consumes " + CLOCK_GEAR_BARS_PER_BATCH + " "
+            + metalName + " Bar, " + CLOCK_GEAR_PLATES_PER_BATCH + " "
+            + metalName + " Sheet Plate and " + CLOCK_GEAR_NAILS_PER_BATCH
+            + " " + metalName + " Nails and produces "
+            + CLOCK_GEAR_OUTPUT_PER_BATCH + " " + metalName
+            + " Clock Gears."
+            + "<br>Trains Clockworks and Agility; effectiveness scales with Agility and Clockworks.",
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You start making " + metalLower + " clock gears",
+        stopMessage: "You stop making " + metalLower + " clock gears",
+        isVisible: function () {
+            return canMakeClockGears(barId, plateId, nailId);
+        },
+        isComplete: function () {
+            return isClockGearProductionComplete(barId, plateId, nailId);
+        },
+        completeMessage: "You have no " + metalLower
+            + " bars, plates or nails left to make clock gears",
+        run: function (diff) {
+            runClockGearProduction(diff, actionId);
+        },
+    };
+}
+
+const CLOCK_GEAR_ACTIONS = [];
+SMITHING_METALS.forEach(function (metal) {
+    CLOCK_GEAR_ACTIONS.push(createClockGearAction(metal));
+});
+
 const ACTIONS = [
     {
         id: "focus",
@@ -1794,6 +1841,7 @@ const ACTIONS = [
         },
     },
     ...SMITHING_PART_ACTIONS,
+    ...CLOCK_GEAR_ACTIONS,
     ...BURN_ACTION_DEFS.map(createBurnAction),
     {
         id: "research",

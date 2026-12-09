@@ -321,6 +321,19 @@ const QUARTERMISTER_SMITHING_TARGETS = (function () {
     addTarget("GildedCloth", "Gilded Cloth", RESOURCE_IDS.GILDED_CLOTH,
         "makegildedcloth", "Make gilded cloth");
 
+    addTarget("WoodenGears", "Wooden Gears", RESOURCE_IDS.WOODEN_GEARS,
+        "makewoodengears", "Make Wooden Gears");
+
+    SMITHING_METALS.forEach(function (metal) {
+        addTarget(
+            metal.name + "ClockGears",
+            metal.name + " Clock Gears",
+            metal.clockGearId,
+            "make" + metal.name.toLowerCase() + "clockgears",
+            "Make " + metal.name + " Clock Gears"
+        );
+    });
+
     return targets;
 })();
 

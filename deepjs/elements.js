@@ -942,7 +942,7 @@
       ensureResourceBranch('cooking-items', 'sweets', 'Sweets', 'Maple sirup and sugar from sweet plants');
       ensureResourceBranch('intermediate-resources-items', 'wizardy', 'Wizardy', 'Arcane and spirit remains');
       ensureResourceBranch('wizardy-items', 'mob-spirit', 'Mob spirit', 'Spirit drops from slain mobs');
-      ensureResourceBranch('wizardy-items', 'chrono', 'Chrono', 'Time distilled from skipped moments');
+      ensureResourceBranch('wizardy-items', 'chrono', 'Chrono', 'Clockwork gears and time distilled from skipped moments');
       if (resource && RESOURCE_DEFS[resource.id] && RESOURCE_DEFS[resource.id].chrono) {
         return document.getElementById('chrono-items');
       }
@@ -1319,6 +1319,7 @@ const SKILL_DISPLAY_NAMES = Object.freeze({
     lumberjack: "Lumberjack",
     mining: "Mining",
     smithing: "Smithing",
+    clockworks: "Clockworks",
     cooking: "Cooking",
     milling: "Milling",
 });

@@ -97,6 +97,9 @@ function getResourceImageFolder(itemName) {
         if (definition.alchemy) {
             return "alchemy";
         }
+        if (definition.chrono) {
+            return "chrono";
+        }
         if (definition.wizardy) {
             return "wizardy";
         }
