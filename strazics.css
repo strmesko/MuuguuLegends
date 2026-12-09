@@ -2679,11 +2679,15 @@ ul.resource-tree li a:before {
   --action-category-dark-text: #d7ecd7;
   background-color: var(--action-category-bg);
   border-color: var(--action-category-border);
+  border-radius: 0;
 }
 .actioncategory > .actioncategorytitle {
   background-color: var(--action-category-header);
   color: var(--action-category-text);
   border-bottom-color: var(--action-category-border);
+  border-radius: 0;
+  font-family: "MS Gothic";
+  font-size: max(6px, 0.95em);
 }
 .actioncategory.actioncategory-production {
   --action-category-header: #b7e3a1;
