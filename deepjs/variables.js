@@ -1381,12 +1381,44 @@ var TILE_HABIT_MODELS = [
         name: "Rob Robin",
         requiredTechnology: "robRobin",
         requiredLevel: 1,
-        description: "Gather the resources configured in the Rob Robin slots up to their targets, travelling to the nearest discovered tile that can provide them.",
+        description: "Gather the resources configured in the Rob Robin slots up to their targets, travelling to the nearest discovered tile that can provide them. Returns to the home tile when the slots are satisfied; manual map travel while active moves the home tile.",
     },
 ];
 
 var TILE_HABIT_BEHAVIOR_RANK = 4.5;
 var tileHabitModel = "";
+
+// Rob Robin remembers a home tile. It starts on the tile where the model was
+// activated and follows every manual travel made while the model is active.
+// Automatic Rob Robin travel never touches it.
+function normalizeRobRobinHomeTile(tile) {
+    if (!tile || typeof tile !== "object") return null;
+    const x = Math.trunc(Number(tile.x));
+    const y = Math.trunc(Number(tile.y));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: x, y: y };
+}
+
+function getRobRobinHomeTile() {
+    if (typeof player === "undefined" || !player) return null;
+    return normalizeRobRobinHomeTile(player.robRobinHomeTile);
+}
+
+function setRobRobinHomeTile(x, y) {
+    const tile = normalizeRobRobinHomeTile({ x: x, y: y });
+    if (!tile || typeof player === "undefined" || !player) return null;
+    player.robRobinHomeTile = tile;
+    return tile;
+}
+
+function ensureRobRobinHomeTile(tile) {
+    const home = getRobRobinHomeTile();
+    if (home) return home;
+    const fallback = tile
+        || (typeof currentTile !== "undefined" ? currentTile : null);
+    if (!fallback) return null;
+    return setRobRobinHomeTile(fallback.x, fallback.y);
+}
 
 function getTileHabitModel(modelId) {
     return TILE_HABIT_MODELS.find(function (model) {
@@ -1434,7 +1466,7 @@ function getSelectedTileHabitModel() {
     return getTileHabitModelLevel(model) >= model.requiredLevel ? model : null;
 }
 
-function setTileHabitModel(modelId) {
+function setTileHabitModel(modelId, options) {
     if (!modelId) {
         tileHabitModel = "";
         return true;
@@ -1444,6 +1476,14 @@ function setTileHabitModel(modelId) {
         return false;
     }
     tileHabitModel = model.id;
+    // Activating Rob Robin fixes its home to the current tile. Save restore
+    // skips this because the saved home (or the restored current tile) is
+    // applied later, after the world position is known.
+    if (model.id === "robRobin"
+        && !(options && options.skipHomeInit)
+        && typeof ensureRobRobinHomeTile === "function") {
+        ensureRobRobinHomeTile();
+    }
     return true;
 }
 

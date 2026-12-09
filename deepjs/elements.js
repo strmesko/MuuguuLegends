@@ -2822,6 +2822,10 @@ function renderStatusIcons() {
 
                         const currentModel = getSelectedTileHabitModel();
                         select.value = currentModel ? currentModel.id : '';
+                        const homeStatus = document.createElement('span');
+                        homeStatus.className = 'habitrangevalue';
+                        homeStatus.id = 'tilehabithomestatus';
+                        homeStatus.hidden = true;
                         select.addEventListener('change', function () {
                             if (!setTileHabitModel(select.value)) {
                                 const fallback = getSelectedTileHabitModel();
@@ -2829,6 +2833,7 @@ function renderStatusIcons() {
                                 if (typeof logMessage === 'function') {
                                     logMessage('This TileHabit model is not unlocked.');
                                 }
+                                updateRobRobinHomeStatus();
                                 return;
                             }
                             const model = getSelectedTileHabitModel();
@@ -2838,6 +2843,7 @@ function renderStatusIcons() {
                             }
                             updateHabitSettings();
                             updateHabitVisibility();
+                            updateRobRobinHomeStatus();
                             if (typeof updateBehaviorSummary === 'function') {
                                 updateBehaviorSummary();
                             }
@@ -2848,8 +2854,10 @@ function renderStatusIcons() {
 
                         setting.appendChild(name);
                         setting.appendChild(select);
+                        setting.appendChild(homeStatus);
                         item.appendChild(setting);
                         list.appendChild(item);
+                        updateRobRobinHomeStatus();
                         return;
                     }
 
@@ -3000,6 +3008,26 @@ function renderStatusIcons() {
     renderHabitCategories();
 
     // subtabs for building
+
+// Rob Robin's current home tile is shown next to the TileHabits model select.
+// Hidden for every other model.
+function updateRobRobinHomeStatus() {
+    const status = document.getElementById('tilehabithomestatus');
+    if (!status) return;
+    const model = typeof getSelectedTileHabitModel === 'function'
+        ? getSelectedTileHabitModel()
+        : null;
+    if (!model || model.id !== 'robRobin'
+        || typeof getRobRobinHomeTile !== 'function') {
+        status.hidden = true;
+        return;
+    }
+    const home = getRobRobinHomeTile();
+    status.hidden = false;
+    status.innerText = home
+        ? 'Home tile: X ' + home.x + ', Y ' + home.y
+        : 'Home tile: current tile';
+}
 
 // --- primary tab and child category visibility ------------------------------
 // Tabs that lead to nothing useful are hidden until their unlock condition or

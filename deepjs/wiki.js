@@ -1422,7 +1422,7 @@
             + (modelRows.length
                 ? table(["Model", "Unlock", "Behavior"], modelRows)
                 : "<p>No TileHabits models are unlocked yet.</p>")
-            + "<p>Explore finishes scouting and investigating the current tile, then travels to the nearest unfinished tile. FoodBringer harvests ripe trees here or travels to the nearest fully scouted tile with ripe trees. Deforester needs at least 1 Chopping power, cuts trees here or travels to the nearest tile with trees. Rob Robin gathers the resources configured in its slots up to the target amounts, travelling to the nearest discovered tile that can provide each resource. Each Rob Robin level adds one slot; the technology costs 2,000,000 research points at every level.</p>";
+            + "<p>Explore finishes scouting and investigating the current tile, then travels to the nearest unfinished tile. FoodBringer harvests ripe trees here or travels to the nearest fully scouted tile with ripe trees. Deforester needs at least 1 Chopping power, cuts trees here or travels to the nearest tile with trees. Rob Robin gathers the resources configured in its slots up to the target amounts, travelling to the nearest discovered tile that can provide each resource. It starts with the tile where it was activated as its home tile; every manual map travel made while it is active moves that home. After its slots are satisfied it travels back home and stays there until a target needs collecting again. Each Rob Robin level adds one slot; the technology costs 2,000,000 research points at every level.</p>";
     }).hidden = function () {
         return !isHabitsWikiVisible();
     };

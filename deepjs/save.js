@@ -672,6 +672,12 @@
                 return { optionId: optionId, target: target };
             })
             : [];
+        // Rob Robin home tile. Old saves have none; it is filled from the
+        // restored current tile the first time the model needs it.
+        restoredPlayer.robRobinHomeTile = savedPlayer
+            && typeof normalizeRobRobinHomeTile === "function"
+            ? normalizeRobRobinHomeTile(savedPlayer.robRobinHomeTile)
+            : null;
         // Talk action charges were added with Social conversation limits.
         const savedTalkHour = savedPlayer
             && savedPlayer.lastTalkGameHour != null
@@ -901,7 +907,9 @@
             : "";
         tileHabitModel = "";
         if (saved.tileHabitModel) {
-            setTileHabitModel(saved.tileHabitModel);
+            // The saved current tile is restored below; the home fallback is
+            // applied afterwards so an old save does not pick a stale tile.
+            setTileHabitModel(saved.tileHabitModel, { skipHomeInit: true });
         }
         restoreAscensionState(saved);
         // A save file carries the pending rebirth state; a missing value means
@@ -938,6 +946,15 @@
         }
         if (typeof attachBuildingsToCurrentTile === "function") {
             attachBuildingsToCurrentTile();
+        }
+        // Old saves with Rob Robin already selected get their home from the
+        // restored current tile; a saved home wins.
+        if (typeof getSelectedTileHabitModel === "function"
+            && typeof ensureRobRobinHomeTile === "function") {
+            const selectedHabitModel = getSelectedTileHabitModel();
+            if (selectedHabitModel && selectedHabitModel.id === "robRobin") {
+                ensureRobRobinHomeTile(currentTile);
+            }
         }
     }
 

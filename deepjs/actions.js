@@ -2852,6 +2852,9 @@ function showMapTravelDialog(tileX, tileY, pathInfo) {
     yesButton.className = "map-travel-dialog-yes";
     yesButton.innerText = "Yes Lets travel";
     yesButton.addEventListener("click", function () {
+        // Confirmed map travel is manual: while Rob Robin is active, its home
+        // becomes this destination. Rob Robin's own travel never sets it.
+        pathInfo.manual = true;
         pendingMoveToXY = pathInfo;
         closeMapTravelDialog();
         const action = getAction("movetoxy");
@@ -2937,6 +2940,21 @@ function startMoveToXYTravel(travel) {
     if (!areMovementActionsAvailable()) {
         logMessage("Moverment between tiles is not available right now");
         return false;
+    }
+
+    // Manual map travel moves Rob Robin's home to the chosen destination.
+    // Set it at travel start so the destination is already home for the
+    // arrival tick (auto travel carries no manual flag).
+    if (travel.manual === true
+        && typeof getSelectedTileHabitModel === "function"
+        && typeof setRobRobinHomeTile === "function") {
+        const model = getSelectedTileHabitModel();
+        if (model && model.id === "robRobin") {
+            setRobRobinHomeTile(travel.targetX, travel.targetY);
+            if (typeof updateRobRobinHomeStatus === "function") {
+                updateRobRobinHomeStatus();
+            }
+        }
     }
 
     stopActiveTimedActions();

@@ -637,6 +637,14 @@ function stopRobRobinGatherAction(actionId) {
     }
 }
 
+function travelToRobRobinHome(home) {
+    if (!home) return false;
+    const tile = typeof currentTile !== "undefined" ? currentTile : null;
+    if (!tile) return false;
+    if (tile.x === home.x && tile.y === home.y) return false;
+    return travelToNearestTileHabitCandidate([{ x: home.x, y: home.y }]);
+}
+
 function tryTileHabitRobRobin() {
     if (typeof getRobRobinLevel !== "function"
         || getRobRobinLevel() < 1) {
@@ -651,6 +659,12 @@ function tryTileHabitRobRobin() {
 
     const tile = typeof currentTile !== "undefined" ? currentTile : null;
     if (!tile) return false;
+
+    // First activation after an old save has no stored home yet; use the tile
+    // the character is standing on instead of guessing an auto destination.
+    const home = typeof ensureRobRobinHomeTile === "function"
+        ? ensureRobRobinHomeTile(tile)
+        : null;
 
     const level = getRobRobinLevel();
     for (let slotIndex = 0; slotIndex < level; slotIndex++) {
@@ -682,7 +696,10 @@ function tryTileHabitRobRobin() {
         if (travelToNearestTileHabitCandidate(candidates)) return true;
     }
 
-    return false;
+    // Every configured slot is satisfied (or cannot be worked on), so the
+    // robin heads back to its home tile. Once there it stays put until a slot
+    // target needs collecting again.
+    return travelToRobRobinHome(home);
 }
 
 function tryBehaviorTileHabits() {
