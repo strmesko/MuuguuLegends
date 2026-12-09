@@ -1775,11 +1775,8 @@ function simulateTimePassage(seconds, options) {
         if (typeof advanceGameClock === "function") {
             advanceGameClock(slice, { skipBanner: true });
         }
-        if (typeof processMapleExtractors === "function") {
-            processMapleExtractors(currentTile);
-        }
-        if (typeof processHideBuildings === "function") {
-            processHideBuildings(currentTile);
+        if (typeof processAutomaticBuildings === "function") {
+            processAutomaticBuildings();
         }
         if (typeof updateNpcAmbientLines === "function") {
             updateNpcAmbientLines(slice);
@@ -2225,6 +2222,13 @@ function simulateOfflineTimePassage(totalSeconds, options) {
         return;
     }
 
+    // The reference day must not swallow the whole saved backlog: the bulk
+    // replay represents the skipped days, so start automatic building stamps
+    // at the saved time instead of producing days of catch-up in day one.
+    if (typeof syncAutomaticBuildingTimers === "function") {
+        syncAutomaticBuildingTimers();
+    }
+
     const before = captureOfflineProgressSnapshot();
     simulateTimePassage(OFFLINE_DAY_SECONDS, options);
     if (typeof playerDeathInProgress !== "undefined"
@@ -2272,6 +2276,12 @@ function simulateOfflineTimePassage(totalSeconds, options) {
             offlineBulkReplicationRunning = false;
         }
     });
+
+    // The replayed chunks already covered the skipped days; move the stamps
+    // forward so the next normal tick does not produce the same period again.
+    if (typeof syncAutomaticBuildingTimers === "function") {
+        syncAutomaticBuildingTimers();
+    }
 
     if (leftoverSeconds > 0.5) {
         simulateTimePassage(leftoverSeconds, options);
@@ -6823,11 +6833,8 @@ function mainLoop(){
     updateHungerStarvationTick(diff);
     // One real second is one in-game minute, including catch-up ticks.
     if (typeof advanceGameClock === "function") advanceGameClock(diff);
-    if (typeof processMapleExtractors === "function") {
-        processMapleExtractors(currentTile);
-    }
-    if (typeof processHideBuildings === "function") {
-        processHideBuildings(currentTile);
+    if (typeof processAutomaticBuildings === "function") {
+        processAutomaticBuildings();
     }
     // DramaMeter grows every second and periodically rolls a world event.
     if (typeof updateDrama === "function") updateDrama(diff);

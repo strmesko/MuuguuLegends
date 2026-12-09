@@ -24,8 +24,12 @@ const BUILDING_IDS = Object.freeze({
     STUMP_CHAIR: "stump-chair",
     SMELTER: "smelter",
     BIG_GRINDING_STONE: "big-grinding-stone",
+    AUTO_MILLSTONE: "auto-millstone",
     OIL_PRESS: "oil-press",
+    AUTO_OIL_PRESS: "auto-oil-press",
     LOOM: "loom",
+    AUTO_LOOM: "auto-loom",
+    AUTO_SPINDLE: "auto-spindle",
     LINEN_BED: "linen-bed",
     BOOKCASE: "bookcase",
     DREAM_CATCHER: "dream-catcher",
@@ -830,6 +834,27 @@ const BUILDING_DEFS = Object.freeze({
         iconClass: "fa-wrench",
         effectText: "Production action efficiency x(1 + 0.2 * BuildingQuality). Only the best completed WorkBench on the tile applies.",
     }),
+    [BUILDING_IDS.AUTO_SPINDLE]: Object.freeze({
+        id: BUILDING_IDS.AUTO_SPINDLE,
+        name: "Auto spindle",
+        category: FURNITURE_CATEGORY.id,
+        description: "A wheel-driven spindle frame that spins plant fibers without a hand at the wheel. It is automated, so it works every in-game hour and can be switched off in Build -> Improve.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 2 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 20 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 20 }),
+        ]),
+        workPoints: 2000,
+        roomSpace: 2,
+        skill: "carpentry",
+        automatic: true,
+        // Hourly KineticPower draw for an automatic building. Unlike wheel
+        // producers this is consumption, not production.
+        kineticConsumption: Object.freeze({ base: 1, perQuality: 0.01 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-recycle",
+        effectText: "Each in-game hour produces 100 * BuildingQuality Fibers, limited by available plant fibers (10 Grass, 1 Hemp, 1 Cotton or 1 Flax per 0.1 Fibers) and the global KineticPower factor. Consumes 1 + 0.01 * BuildingQuality KineticPower.",
+    }),
     [BUILDING_IDS.STRAY_BED]: Object.freeze({
         id: BUILDING_IDS.STRAY_BED,
         name: "Stray bed",
@@ -919,6 +944,29 @@ const BUILDING_DEFS = Object.freeze({
         iconClass: "fa-circle-o-notch",
         effectText: "Enables Grind Flour on this tile. Grinds every seed resource into flour while you stay here.",
     }),
+    [BUILDING_IDS.AUTO_MILLSTONE]: Object.freeze({
+        id: BUILDING_IDS.AUTO_MILLSTONE,
+        name: "Auto millstone",
+        category: FURNITURE_CATEGORY.id,
+        description: "A geared millstone that turns by itself. Once completed it grinds grain every in-game hour, using the same recipe as Grind Flour, and can be switched off in Build -> Improve.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.ROCKS, amount: 750 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_LOGS, amount: 3 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.FLINT, amount: 300 }),
+            // Automatic variants cost 1.5x the manual building plus a drive
+            // train: 5 wooden beams and 10 wooden gears.
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 5 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 10 }),
+        ]),
+        workPoints: 7500,
+        roomSpace: 2,
+        skill: "masonry",
+        automatic: true,
+        kineticConsumption: Object.freeze({ base: 10, perQuality: 0 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-cog",
+        effectText: "Each in-game hour grinds every available seed into flour at the manual Grind Flour rate (1 seed -> 1 flour per batch, 360 batches per hour). Consumes 10 KineticPower.",
+    }),
     [BUILDING_IDS.OIL_PRESS]: Object.freeze({        id: BUILDING_IDS.OIL_PRESS,
         name: "Oil press",
         category: FURNITURE_CATEGORY.id,
@@ -934,6 +982,27 @@ const BUILDING_DEFS = Object.freeze({
         effects: Object.freeze([]),
         iconClass: "fa-tint",
         effectText: "Enables Press Oil on this tile. Presses oil-bearing seeds and olives into oil while you stay here.",
+    }),
+    [BUILDING_IDS.AUTO_OIL_PRESS]: Object.freeze({
+        id: BUILDING_IDS.AUTO_OIL_PRESS,
+        name: "Auto oil press",
+        category: FURNITURE_CATEGORY.id,
+        description: "A geared oil press that works on its own. Once completed it presses oil-bearing seeds and olives every in-game hour, using the same recipe as Press Oil, and can be switched off in Build -> Improve.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.ROCKS, amount: 600 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_LOGS, amount: 6 }),
+            // 1.5x manual cost (3 beams) plus the 5-beam automatic drive train.
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 8 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 5 }),
+        ]),
+        workPoints: 9000,
+        roomSpace: 2,
+        skill: "carpentry",
+        automatic: true,
+        kineticConsumption: Object.freeze({ base: 5, perQuality: 0 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-cogs",
+        effectText: "Each in-game hour presses every available oil source at the manual Press Oil rate (1 source -> 1 oil per batch, 360 batches per hour). Consumes 5 KineticPower.",
     }),
     [BUILDING_IDS.LOOM]: Object.freeze({
         id: BUILDING_IDS.LOOM,
@@ -951,6 +1020,28 @@ const BUILDING_DEFS = Object.freeze({
         effects: Object.freeze([]),
         iconClass: "fa-th",
         effectText: "Enables Make linen cloth on this tile. Only one Loom can be built per tile. Loom quality increases both the amount of fibers processed and the quality of the cloth.",
+    }),
+    [BUILDING_IDS.AUTO_LOOM]: Object.freeze({
+        id: BUILDING_IDS.AUTO_LOOM,
+        name: "Auto loom",
+        category: FURNITURE_CATEGORY.id,
+        description: "A geared loom driven by a shaft instead of a weaver. Once completed it weaves linen cloth every in-game hour, using the same recipe as Make linen cloth, and can be switched off in Build -> Improve.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.SHAFTS, amount: 375 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 150 }),
+            // 1.5x manual cost plus the automatic drive train.
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 10 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 10 }),
+        ]),
+        workPoints: 22500,
+        roomSpace: 4,
+        maxPerTile: 1,
+        skill: "carpentry",
+        automatic: true,
+        kineticConsumption: Object.freeze({ base: 5, perQuality: 0 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-th-large",
+        effectText: "Each in-game hour weaves 360 batches of 10 Fibers into linen cloth, limited by stored Fibers. Consumes 5 KineticPower. Only one Auto loom can be built per tile.",
     }),
     [BUILDING_IDS.DREAM_CATCHER]: Object.freeze({
         id: BUILDING_IDS.DREAM_CATCHER,
@@ -1024,9 +1115,10 @@ const BUILDING_DEFS = Object.freeze({
         consumeSpaceElements: true,
         requiredTileTypeIds: Object.freeze([89]),
         skill: "carpentry",
+        automatic: true,
         effects: Object.freeze([]),
         iconClass: "fa-tree",
-        effectText: "Produces Maple sirup once per in-game day equal to BuildingQuality. Multiple Maple extractors on the tile each produce their own amount. Missed days are collected when you return. Only buildable on an Autumn Forest tile.",
+        effectText: "Produces Maple sirup once per in-game day equal to BuildingQuality while this building is enabled. Multiple Maple extractors on the tile each produce their own amount. Missed days are collected when the game catches up. Only buildable on an Autumn Forest tile.",
     }),
     [BUILDING_IDS.DRYING_RACK]: Object.freeze({
         id: BUILDING_IDS.DRYING_RACK,
@@ -1039,9 +1131,10 @@ const BUILDING_DEFS = Object.freeze({
         workPoints: 1500,
         roomSpace: 2,
         skill: "survival",
+        automatic: true,
         effects: Object.freeze([]),
         iconClass: "fa-sun-o",
-        effectText: "Each in-game hour converts 1 AssHide into 1 DryAssHide while you are on this tile. Missed hours are collected when you return.",
+        effectText: "Each in-game hour converts 1 AssHide into 1 DryAssHide while this building is enabled. Missed hours are collected when the game catches up.",
     }),
     [BUILDING_IDS.TANNING_TUB]: Object.freeze({
         id: BUILDING_IDS.TANNING_TUB,
@@ -1056,9 +1149,10 @@ const BUILDING_DEFS = Object.freeze({
         roomSpace: 1,
         requiresWater: true,
         skill: "tailoring",
+        automatic: true,
         effects: Object.freeze([]),
         iconClass: "fa-tint",
-        effectText: "Each in-game hour converts 3 DryAssHide, 1 Acorn and 2 Ash into 5 Leather while you are on this tile. Requires water on the tile. Missed hours are collected when you return.",
+        effectText: "Each in-game hour converts 3 DryAssHide, 1 Acorn and 2 Ash into 5 Leather while this building is enabled. Requires water on the tile. Missed hours are collected when the game catches up.",
     }),
     [BUILDING_IDS.TARGET_DUMMY]: Object.freeze({
         id: BUILDING_IDS.TARGET_DUMMY,
@@ -1914,50 +2008,6 @@ function getCurrentGameDayIndex() {
     return Math.floor(Number(gameTime.totalMinutes) / GAME_MINUTES_PER_DAY);
 }
 
-function processMapleExtractors(tile, dayIndex) {
-    const target = tile || (typeof currentTile !== "undefined" ? currentTile : null);
-    if (!target || !Array.isArray(target.buildings)) return 0;
-    if (typeof isTraveling === "function" && isTraveling()) return 0;
-
-    const today = Number.isFinite(Number(dayIndex))
-        ? Number(dayIndex)
-        : getCurrentGameDayIndex();
-    let total = 0;
-
-    target.buildings.forEach(function (building) {
-        if (!building
-            || building.defId !== BUILDING_IDS.MAPLE_EXTRACTOR
-            || !building.completed) {
-            return;
-        }
-
-        const rawLastDay = building.lastMapleDay;
-        const lastDay = Number(rawLastDay);
-        if (rawLastDay == null
-            || !Number.isFinite(lastDay)
-            || lastDay > today) {
-            building.lastMapleDay = today;
-            return;
-        }
-        if (today <= lastDay) return;
-
-        const days = today - lastDay;
-        const quality = getBuildingQualityValue(building);
-        const amount = round2(quality * days);
-        if (amount > 0) {
-            addResource(RESOURCE_IDS.MAPLE_SIRUP, amount, quality);
-            total += amount;
-        }
-        building.lastMapleDay = today;
-    });
-
-    if (total > 0 && typeof logMessage === "function") {
-        logMessage("Maple extractors produce " + round2(total) + " Maple sirup.");
-    }
-
-    return round2(total);
-}
-
 function getCurrentGameHourIndex() {
     if (typeof gameTime === "undefined"
         || !Number.isFinite(Number(gameTime.totalMinutes))) {
@@ -1980,79 +2030,400 @@ function consumeResourceAmount(resourceId, amount) {
     return true;
 }
 
-// Drying racks and tanning tubs work in whole in-game hours. Their last
-// processed hour is stored on the instance so returning after a long absence
-// catches up in one calculation instead of one loop iteration per hour.
-function processHideBuildings(tile, hourIndex) {
-    const target = tile || (typeof currentTile !== "undefined" ? currentTile : null);
-    if (!target || !Array.isArray(target.buildings)) return { dried: 0, leather: 0 };
-    if (typeof isTraveling === "function" && isTraveling()) {
-        return { dried: 0, leather: 0 };
+// --- automatic buildings ----------------------------------------------------
+// Every automatic building runs from one shared in-game hour tick. The tick is
+// invoked from the main loop and from time-skip simulation, but it only does
+// work when the game hour index changes. All automatic buildings, on every
+// tile, are advanced by the same elapsed hours and capped catch-up.
+//
+// KineticPower interpretation
+// ---------------------------
+// Wheel buildings produce KineticPower on their tile (getBuildingKineticPower).
+// Automatic buildings consume power instead; the hourly amount lives in
+// def.kineticConsumption:
+//   Auto spindle   : 1 + 0.01 * BuildingQuality
+//   Auto millstone : 10
+//   Auto oil press : 5
+//   Auto loom      : 5
+// Power is pooled globally: production is the sum of every completed wheel on
+// the map and consumption is the sum of every enabled automatic building on
+// every tile. When consumption exceeds production every automatic building's
+// output is multiplied by production / consumption. Disabled buildings consume
+// nothing and produce nothing. The pool avoids per-tile bookkeeping and
+// negative/duplicated power, and wheel production itself is unchanged.
+const AUTOMATIC_BUILDING_MAX_CATCHUP_HOURS = 24 * 30;
+const AUTOMATIC_BUILDING_MAX_CATCHUP_DAYS = 30;
+// Manual grind and oil batches take 10 seconds, so one game hour is 360
+// batches. Loom uses the same manual-equivalent batch rate.
+const AUTOMATIC_BUILDING_BATCHES_PER_HOUR = 360;
+// Same input ratios as MakeFibers: 10 Grass -> 0.1 Fibers (100 Grass per
+// Fiber) and 1 Hemp/Cotton/Flax -> 0.1 Fibers (10 plants per Fiber).
+const AUTOMATIC_FIBER_INPUTS = Object.freeze([
+    Object.freeze({ resourceId: RESOURCE_IDS.GRASS, inputPerOutput: 100 }),
+    Object.freeze({ resourceId: HEMP_RESOURCE_ID, inputPerOutput: 10 }),
+    Object.freeze({ resourceId: COTTON_RESOURCE_ID, inputPerOutput: 10 }),
+    Object.freeze({ resourceId: FLAX_RESOURCE_ID, inputPerOutput: 10 }),
+]);
+
+let lastAutomaticBuildingTickHour = null;
+
+function isAutomaticBuilding(buildingOrDef) {
+    if (!buildingOrDef) return false;
+    const def = buildingOrDef.defId
+        ? getBuildingDefinition(buildingOrDef.defId)
+        : buildingOrDef;
+    return !!(def && def.automatic === true);
+}
+
+// Old saves and freshly built instances default to enabled. Only an explicit
+// false disables a building.
+function isAutomaticBuildingEnabled(building) {
+    return !!building && building.autoEnabled !== false;
+}
+
+function setAutomaticBuildingEnabled(building, enabled) {
+    if (!building || !isAutomaticBuilding(building)) return false;
+    building.autoEnabled = enabled === true;
+    markBuildingsChanged();
+    if (typeof renderImprovePanels === "function") {
+        renderImprovePanels();
+    }
+    return true;
+}
+
+function getAutomaticBuildingKineticConsumption(building) {
+    if (!building || building.completed !== true) return 0;
+    if (!isAutomaticBuilding(building) || !isAutomaticBuildingEnabled(building)) {
+        return 0;
     }
 
-    const now = Number.isFinite(Number(hourIndex))
-        ? Number(hourIndex)
-        : getCurrentGameHourIndex();
-    let driedTotal = 0;
-    let leatherTotal = 0;
+    const def = getBuildingDefinition(building.defId);
+    const rates = def && def.kineticConsumption;
+    if (!rates) return 0;
 
-    target.buildings.forEach(function (building) {
-        if (!building || !building.completed) return;
+    const base = Math.max(0, Number(rates.base) || 0);
+    const perQuality = Math.max(0, Number(rates.perQuality) || 0);
+    return round2(base + perQuality * getBuildingQualityValue(building));
+}
 
-        const isDryingRack = building.defId === BUILDING_IDS.DRYING_RACK;
-        const isTanningTub = building.defId === BUILDING_IDS.TANNING_TUB;
-        if (!isDryingRack && !isTanningTub) return;
+function getTotalKineticPowerProduction() {
+    if (!Array.isArray(buildings)) return 0;
+    return round2(buildings.reduce(function (sum, building) {
+        return sum + getBuildingKineticPower(building);
+    }, 0));
+}
+
+function getTotalAutomaticKineticConsumption() {
+    if (!Array.isArray(buildings)) return 0;
+    return round2(buildings.reduce(function (sum, building) {
+        return sum + getAutomaticBuildingKineticConsumption(building);
+    }, 0));
+}
+
+function getAutomaticProductionPowerState() {
+    const production = getTotalKineticPowerProduction();
+    const consumption = getTotalAutomaticKineticConsumption();
+    const factor = consumption > 0
+        ? Math.max(0, Math.min(1, production / consumption))
+        : 1;
+    return {
+        production: production,
+        consumption: consumption,
+        factor: factor,
+    };
+}
+
+// Automatic production never uses player skills, stats, well-fed bonuses or
+// action multipliers. Output quality comes from the building quality and, when
+// a single input resource is processed, from that input stack's quality too.
+function getAutomaticOutputQuality(building, inputResourceId) {
+    const buildingQuality = getBuildingQualityValue(building);
+    const stack = inputResourceId != null && resources
+        ? resources[inputResourceId]
+        : null;
+    const inputQuality = stack && Number.isFinite(Number(stack.quality))
+        ? Number(stack.quality)
+        : buildingQuality;
+    return round2((buildingQuality + inputQuality) / 2);
+}
+
+function runAutomaticSpindle(building, hours, factor) {
+    const quality = getBuildingQualityValue(building);
+    let remaining = 100 * quality * factor * hours;
+    if (!(remaining > 0)) return 0;
+
+    let produced = 0;
+    AUTOMATIC_FIBER_INPUTS.forEach(function (input) {
+        if (!(remaining > 0)) return;
+
+        const outputCapacity = getResourceStackAmount(input.resourceId)
+            / input.inputPerOutput;
+        const output = Math.min(remaining, outputCapacity);
+        if (!(output > 0)) return;
+
+        if (!consumeResourceAmount(
+            input.resourceId,
+            output * input.inputPerOutput
+        )) {
+            return;
+        }
+
+        addResource(RESOURCE_IDS.FIBERS, round2(output), quality);
+        remaining -= output;
+        produced += output;
+    });
+
+    return produced;
+}
+
+function runAutomaticMillstone(building, hours, factor) {
+    const batches = AUTOMATIC_BUILDING_BATCHES_PER_HOUR * factor * hours;
+    if (!(batches > 0)) return 0;
+
+    let produced = 0;
+    getSeedResourceIds().forEach(function (seedId) {
+        const flourId = getFlourResourceIdForSeed(seedId);
+        if (flourId == null) return;
+
+        const amount = Math.min(getResourceStackAmount(seedId), batches);
+        if (!(amount > 0)) return;
+
+        const quality = getAutomaticOutputQuality(building, seedId);
+        if (!consumeResourceAmount(seedId, amount)) return;
+
+        addResource(flourId, round2(amount), quality);
+        produced += amount;
+    });
+
+    return produced;
+}
+
+function runAutomaticOilPress(building, hours, factor) {
+    const batches = AUTOMATIC_BUILDING_BATCHES_PER_HOUR * factor * hours;
+    if (!(batches > 0)) return 0;
+
+    let produced = 0;
+    getOilSourceResourceIds().forEach(function (sourceId) {
+        const oilId = typeof getOilResourceIdForSource === "function"
+            ? getOilResourceIdForSource(sourceId)
+            : null;
+        if (oilId == null) return;
+
+        const amount = Math.min(getResourceStackAmount(sourceId), batches);
+        if (!(amount > 0)) return;
+
+        const quality = getAutomaticOutputQuality(building, sourceId);
+        if (!consumeResourceAmount(sourceId, amount)) return;
+
+        addResource(oilId, round2(amount), quality);
+        produced += amount;
+    });
+
+    return produced;
+}
+
+function runAutomaticLoom(building, hours, factor) {
+    const batches = AUTOMATIC_BUILDING_BATCHES_PER_HOUR * factor * hours;
+    if (!(batches > 0)) return 0;
+
+    const availableBatches = getResourceStackAmount(RESOURCE_IDS.FIBERS)
+        / LINEN_CLOTH_FIBERS_PER_BATCH;
+    const usedBatches = Math.min(batches, availableBatches);
+    if (!(usedBatches > 0)) return 0;
+
+    const quality = getAutomaticOutputQuality(building, RESOURCE_IDS.FIBERS);
+    if (!consumeResourceAmount(
+        RESOURCE_IDS.FIBERS,
+        usedBatches * LINEN_CLOTH_FIBERS_PER_BATCH
+    )) {
+        return 0;
+    }
+
+    const output = usedBatches * LINEN_CLOTH_OUTPUT_PER_BATCH;
+    addResource(RESOURCE_IDS.LINEN_CLOTH, round2(output), quality);
+    return output;
+}
+
+function runAutomaticDryingRack(building, hours) {
+    const batches = Math.min(
+        Math.floor(hours),
+        Math.floor(getResourceStackAmount(RESOURCE_IDS.ASS_HIDE))
+    );
+    if (batches <= 0) return 0;
+
+    const quality = getBuildingQualityValue(building);
+    consumeResourceAmount(RESOURCE_IDS.ASS_HIDE, batches);
+    addResource(RESOURCE_IDS.DRY_ASS_HIDE, batches, quality);
+    return batches;
+}
+
+function runAutomaticTanningTub(building, hours) {
+    const batches = Math.min(
+        Math.floor(hours),
+        Math.floor(getResourceStackAmount(RESOURCE_IDS.DRY_ASS_HIDE) / 3),
+        Math.floor(getResourceStackAmount(RESOURCE_IDS.ACORNS) / 1),
+        Math.floor(getResourceStackAmount(RESOURCE_IDS.ASH) / 2)
+    );
+    if (batches <= 0) return 0;
+
+    const quality = getBuildingQualityValue(building);
+    consumeResourceAmount(RESOURCE_IDS.DRY_ASS_HIDE, batches * 3);
+    consumeResourceAmount(RESOURCE_IDS.ACORNS, batches);
+    consumeResourceAmount(RESOURCE_IDS.ASH, batches * 2);
+    addResource(RESOURCE_IDS.LEATHER, batches * 5, quality);
+    return batches * 5;
+}
+
+function runAutomaticMapleExtractor(building, today) {
+    const rawLastDay = building.lastMapleDay;
+    const lastDay = Number(rawLastDay);
+    if (rawLastDay == null
+        || !Number.isFinite(lastDay)
+        || lastDay > today) {
+        building.lastMapleDay = today;
+        return 0;
+    }
+    if (today <= lastDay) return 0;
+
+    const days = Math.min(
+        today - lastDay,
+        AUTOMATIC_BUILDING_MAX_CATCHUP_DAYS
+    );
+    building.lastMapleDay = today;
+
+    const quality = getBuildingQualityValue(building);
+    const amount = round2(quality * days);
+    if (amount <= 0) return 0;
+
+    addResource(RESOURCE_IDS.MAPLE_SIRUP, amount, quality);
+    return amount;
+}
+
+// One hourly tick for every automatic building. Elapsed hours are computed
+// from the instance stamp, so skipping a long stretch is one calculation, not
+// one loop iteration per hour.
+function processAutomaticBuildings() {
+    if (!Array.isArray(buildings) || !buildings.length) return;
+    if (typeof isTraveling === "function" && isTraveling()) return;
+
+    const nowHour = getCurrentGameHourIndex();
+    if (lastAutomaticBuildingTickHour === nowHour) return;
+
+    const today = getCurrentGameDayIndex();
+    const power = getAutomaticProductionPowerState();
+    const summary = {
+        fibers: 0,
+        flour: 0,
+        oil: 0,
+        cloth: 0,
+        dried: 0,
+        leather: 0,
+        sirup: 0,
+    };
+
+    buildings.forEach(function (building) {
+        if (!building || building.completed !== true || building.removed) {
+            return;
+        }
+        if (!isAutomaticBuilding(building)) return;
+
+        // Maple extractors are automatic but tick once per game day.
+        if (building.defId === BUILDING_IDS.MAPLE_EXTRACTOR) {
+            if (!isAutomaticBuildingEnabled(building)) {
+                building.lastMapleDay = today;
+                return;
+            }
+            summary.sirup += runAutomaticMapleExtractor(building, today);
+            return;
+        }
 
         const rawLastHour = building.lastProcessHour;
         const lastHour = Number(rawLastHour);
         if (rawLastHour == null
             || !Number.isFinite(lastHour)
-            || lastHour > now) {
-            building.lastProcessHour = now;
+            || lastHour > nowHour) {
+            building.lastProcessHour = nowHour;
             return;
         }
-        if (now <= lastHour) return;
+        if (nowHour <= lastHour) return;
 
-        const hours = now - lastHour;
-        const quality = getBuildingQualityValue(building);
+        const hours = Math.min(
+            nowHour - lastHour,
+            AUTOMATIC_BUILDING_MAX_CATCHUP_HOURS
+        );
+        building.lastProcessHour = nowHour;
 
-        if (isDryingRack) {
-            const batches = Math.min(
-                hours,
-                Math.floor(getResourceStackAmount(RESOURCE_IDS.ASS_HIDE))
-            );
-            if (batches > 0) {
-                consumeResourceAmount(RESOURCE_IDS.ASS_HIDE, batches);
-                addResource(RESOURCE_IDS.DRY_ASS_HIDE, batches, quality);
-                driedTotal += batches;
-            }
-        } else {
-            const batches = Math.min(
-                hours,
-                Math.floor(getResourceStackAmount(RESOURCE_IDS.DRY_ASS_HIDE) / 3),
-                Math.floor(getResourceStackAmount(RESOURCE_IDS.ACORNS) / 1),
-                Math.floor(getResourceStackAmount(RESOURCE_IDS.ASH) / 2)
-            );
-            if (batches > 0) {
-                consumeResourceAmount(RESOURCE_IDS.DRY_ASS_HIDE, batches * 3);
-                consumeResourceAmount(RESOURCE_IDS.ACORNS, batches);
-                consumeResourceAmount(RESOURCE_IDS.ASH, batches * 2);
-                addResource(RESOURCE_IDS.LEATHER, batches * 5, quality);
-                leatherTotal += batches * 5;
-            }
+        if (!isAutomaticBuildingEnabled(building)) return;
+
+        const def = getBuildingDefinition(building.defId);
+        const factor = def && def.kineticConsumption ? power.factor : 1;
+        if (!(hours > 0)) return;
+
+        if (building.defId === BUILDING_IDS.AUTO_SPINDLE) {
+            summary.fibers += runAutomaticSpindle(building, hours, factor);
+        } else if (building.defId === BUILDING_IDS.AUTO_MILLSTONE) {
+            summary.flour += runAutomaticMillstone(building, hours, factor);
+        } else if (building.defId === BUILDING_IDS.AUTO_OIL_PRESS) {
+            summary.oil += runAutomaticOilPress(building, hours, factor);
+        } else if (building.defId === BUILDING_IDS.AUTO_LOOM) {
+            summary.cloth += runAutomaticLoom(building, hours, factor);
+        } else if (building.defId === BUILDING_IDS.DRYING_RACK) {
+            summary.dried += runAutomaticDryingRack(building, hours);
+        } else if (building.defId === BUILDING_IDS.TANNING_TUB) {
+            summary.leather += runAutomaticTanningTub(building, hours);
         }
-
-        building.lastProcessHour = now;
     });
 
-    if (driedTotal > 0 && typeof logMessage === "function") {
-        logMessage("Drying racks produce " + round2(driedTotal) + " DryAssHide.");
-    }
-    if (leatherTotal > 0 && typeof logMessage === "function") {
-        logMessage("Tanning tubs produce " + round2(leatherTotal) + " Leather.");
-    }
+    lastAutomaticBuildingTickHour = nowHour;
 
-    return { dried: driedTotal, leather: leatherTotal };
+    const parts = [];
+    if (summary.fibers > 0) {
+        parts.push(round2(summary.fibers) + " Fibers");
+    }
+    if (summary.flour > 0) {
+        parts.push(round2(summary.flour) + " Flour");
+    }
+    if (summary.oil > 0) {
+        parts.push(round2(summary.oil) + " Oil");
+    }
+    if (summary.cloth > 0) {
+        parts.push(round2(summary.cloth) + " Linen cloth");
+    }
+    if (summary.dried > 0) {
+        parts.push(round2(summary.dried) + " DryAssHide");
+    }
+    if (summary.leather > 0) {
+        parts.push(round2(summary.leather) + " Leather");
+    }
+    if (summary.sirup > 0) {
+        parts.push(round2(summary.sirup) + " Maple sirup");
+    }
+    if (parts.length > 0 && typeof logMessage === "function") {
+        logMessage("Automatic buildings produce " + parts.join(", ") + ".");
+    }
+}
+
+// Offline bulk replay copies measured per-day gains instead of simulating each
+// hour. Advancing the stamps to the replayed time keeps the next normal tick
+// from producing the same period a second time.
+function syncAutomaticBuildingTimers() {
+    if (!Array.isArray(buildings)) return;
+
+    const hour = getCurrentGameHourIndex();
+    const day = getCurrentGameDayIndex();
+
+    buildings.forEach(function (building) {
+        if (!building || building.completed !== true) return;
+        if (!isAutomaticBuilding(building)) return;
+
+        if (building.defId === BUILDING_IDS.MAPLE_EXTRACTOR) {
+            building.lastMapleDay = day;
+            return;
+        }
+        building.lastProcessHour = hour;
+    });
+
+    lastAutomaticBuildingTickHour = hour;
 }
 
 function getBuildingRoomSpaceReward(building, def) {
@@ -2684,15 +3055,18 @@ function applyBuildingCompletion(building) {
         building.farmRipe = false;
     }
 
-    if (building.defId === BUILDING_IDS.MAPLE_EXTRACTOR
-        && !Number.isFinite(Number(building.lastMapleDay))) {
-        building.lastMapleDay = getCurrentGameDayIndex();
-    }
-
-    if ((building.defId === BUILDING_IDS.DRYING_RACK
-        || building.defId === BUILDING_IDS.TANNING_TUB)
-        && !Number.isFinite(Number(building.lastProcessHour))) {
-        building.lastProcessHour = getCurrentGameHourIndex();
+    // Every automatic building keeps one in-game hour stamp. A newly finished
+    // building starts counting from the current hour instead of replaying the
+    // hours it spent under construction.
+    if (isAutomaticBuilding(building)) {
+        building.autoEnabled = building.autoEnabled !== false;
+        if (building.defId === BUILDING_IDS.MAPLE_EXTRACTOR) {
+            if (!Number.isFinite(Number(building.lastMapleDay))) {
+                building.lastMapleDay = getCurrentGameDayIndex();
+            }
+        } else if (!Number.isFinite(Number(building.lastProcessHour))) {
+            building.lastProcessHour = getCurrentGameHourIndex();
+        }
     }
 
     // Effects are deliberately applied only here, after workPoints reach zero.
@@ -2937,6 +3311,7 @@ function serializeBuildings() {
                 ? Number(building.cropResourceId)
                 : null,
             farmRipe: building.farmRipe === true,
+            autoEnabled: building.autoEnabled !== false,
         };
     });
 }
@@ -2945,6 +3320,7 @@ function restoreBuildings(savedBuildings) {
     clearBuildingActions();
     buildings = [];
     nextBuildingUid = 1;
+    lastAutomaticBuildingTickHour = null;
 
     (Array.isArray(savedBuildings) ? savedBuildings : []).forEach(function (saved) {
         if (!saved) return;
@@ -2992,6 +3368,8 @@ function restoreBuildings(savedBuildings) {
                 ? Number(saved.cropResourceId)
                 : null,
             farmRipe: saved.farmRipe === true,
+            // Old saves predate automation switches and default to enabled.
+            autoEnabled: saved.autoEnabled !== false,
         };
 
         buildings.push(building);
@@ -5143,6 +5521,89 @@ function renderImproveList() {
         empty.className = "craftempty";
         empty.innerText = "No completed buildings can be improved right now.";
         group.appendChild(empty);
+    } else {
+        const buildingList = document.createElement("ul");
+        buildingList.className = "habitlist";
+
+        candidates.forEach(function (building) {
+            const def = getBuildingDefinition(building.defId);
+            if (!def) return;
+
+            const item = document.createElement("li");
+            item.className = "habititem craftrecipe";
+            item.id = "buildingimprove-" + building.uid;
+            item.dataset.buildingUid = String(building.uid);
+            item.classList.toggle("selected", building.uid === selectedImprovementUid);
+            item.classList.toggle("unavailable", !canPerformAnyBuildingUpgrade(building));
+
+            const currentQuality = getBuildingQualityValue(building);
+            const targetQuality = getImprovementResourceQuality(building);
+            const improvedQuality = getImprovedBuildingQuality(building);
+
+            const switchElement = document.createElement("span");
+            switchElement.className = "habitswitch";
+            switchElement.setAttribute(
+                "data-tooltip",
+                def.name + " #" + building.uid
+                    + "<br>Current quality: Q" + round2(currentQuality)
+                    + "<br>Target quality: Q" + round2(targetQuality)
+                    + "<br>After improvement: Q" + round2(improvedQuality)
+            );
+
+            const slider = document.createElement("span");
+            slider.className = "habitslider";
+
+            const name = document.createElement("span");
+            name.className = "habitname";
+            name.innerText = def.name + " #" + building.uid
+                + " (Q" + round2(currentQuality) + ")";
+
+            switchElement.appendChild(slider);
+            switchElement.appendChild(name);
+            item.appendChild(switchElement);
+            item.addEventListener("click", function () {
+                selectedImprovementUid = building.uid;
+                renderImprovePanels();
+            });
+
+            buildingList.appendChild(item);
+        });
+
+        group.appendChild(buildingList);
+    }
+    list.appendChild(group);
+
+    renderAutomaticBuildingSwitches(list);
+}
+
+function getCompletedAutomaticBuildings() {
+    if (!Array.isArray(buildings)) return [];
+    return buildings.filter(function (building) {
+        return !!building
+            && building.completed === true
+            && !building.removed
+            && isAutomaticBuilding(building);
+    });
+}
+
+// The Improve screen also owns the on/off switches of automatic buildings.
+// Disabled buildings still exist and can be improved; they just consume no
+// KineticPower and produce nothing until switched back on.
+function renderAutomaticBuildingSwitches(list) {
+    const group = document.createElement("div");
+    group.className = "habitcategory craftcategory";
+
+    const groupTitle = document.createElement("div");
+    groupTitle.className = "habitcategorytitle";
+    groupTitle.innerText = "Automatic buildings";
+    group.appendChild(groupTitle);
+
+    const automaticBuildings = getCompletedAutomaticBuildings();
+    if (!automaticBuildings.length) {
+        const empty = document.createElement("div");
+        empty.className = "craftempty";
+        empty.innerText = "No completed automatic buildings yet.";
+        group.appendChild(empty);
         list.appendChild(group);
         return;
     }
@@ -5150,30 +5611,38 @@ function renderImproveList() {
     const buildingList = document.createElement("ul");
     buildingList.className = "habitlist";
 
-    candidates.forEach(function (building) {
+    automaticBuildings.forEach(function (building) {
         const def = getBuildingDefinition(building.defId);
         if (!def) return;
 
+        const enabled = isAutomaticBuildingEnabled(building);
+        const defConsumption = Number(def.kineticConsumption
+            ? def.kineticConsumption.base
+                + (Number(def.kineticConsumption.perQuality) || 0)
+                    * getBuildingQualityValue(building)
+            : 0);
+
         const item = document.createElement("li");
         item.className = "habititem craftrecipe";
-        item.id = "buildingimprove-" + building.uid;
+        item.id = "buildingauto-" + building.uid;
         item.dataset.buildingUid = String(building.uid);
-        item.classList.toggle("selected", building.uid === selectedImprovementUid);
-        item.classList.toggle("unavailable", !canPerformAnyBuildingUpgrade(building));
 
-        const currentQuality = getBuildingQualityValue(building);
-        const targetQuality = getImprovementResourceQuality(building);
-        const improvedQuality = getImprovedBuildingQuality(building);
-
-        const switchElement = document.createElement("span");
-        switchElement.className = "habitswitch";
-        switchElement.setAttribute(
+        const label = document.createElement("label");
+        label.className = "habitswitch";
+        label.setAttribute(
             "data-tooltip",
             def.name + " #" + building.uid
-                + "<br>Current quality: Q" + round2(currentQuality)
-                + "<br>Target quality: Q" + round2(targetQuality)
-                + "<br>After improvement: Q" + round2(improvedQuality)
+                + "<br>Tile: " + building.x + ", " + building.y
+                + "<br>Production: " + (enabled ? "On" : "Off")
+                + "<br>KineticPower per hour: " + round2(defConsumption)
         );
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = enabled;
+        checkbox.addEventListener("change", function () {
+            setAutomaticBuildingEnabled(building, checkbox.checked);
+        });
 
         const slider = document.createElement("span");
         slider.className = "habitslider";
@@ -5181,16 +5650,13 @@ function renderImproveList() {
         const name = document.createElement("span");
         name.className = "habitname";
         name.innerText = def.name + " #" + building.uid
-            + " (Q" + round2(currentQuality) + ")";
+            + " (" + building.x + ", " + building.y + ")"
+            + (enabled ? "" : " - Off");
 
-        switchElement.appendChild(slider);
-        switchElement.appendChild(name);
-        item.appendChild(switchElement);
-        item.addEventListener("click", function () {
-            selectedImprovementUid = building.uid;
-            renderImprovePanels();
-        });
-
+        label.appendChild(checkbox);
+        label.appendChild(slider);
+        label.appendChild(name);
+        item.appendChild(label);
         buildingList.appendChild(item);
     });
 
@@ -5944,6 +6410,7 @@ function performBuild(def) {
         selectedUpgradeMetalSheetId: MAPLE_METAL_SHEET_CHOICES[0],
         cropResourceId: getBuildingBuildCropResourceId(def),
         farmRipe: false,
+        autoEnabled: true,
     };
 
     buildings.push(building);
