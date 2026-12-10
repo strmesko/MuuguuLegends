@@ -1218,6 +1218,17 @@ function createAchievementRootNode() {
     return { node: node, button: button, children: children };
 }
 
+// The Research tab itself is visible before DayDream because of this sub-tab,
+// but the Habits tree is not. Keep the achievements panel selected while the
+// Habits sub-tab is hidden so Research never opens onto a hidden panel.
+function syncAchievementsResearchTab() {
+    const habitsTab = document.getElementById("researchhabits");
+    const achievementsTab = document.getElementById("researchachievements");
+    if (!habitsTab || !achievementsTab || habitsTab.hidden !== true) return;
+    if (achievementsTab.classList.contains("active")) return;
+    achievementsTab.click();
+}
+
 function ensureAchievementsUI() {
     if (achievementState.uiBuilt) return;
     const researchPlace = document.getElementById("researchplace");
@@ -1462,6 +1473,16 @@ function syncAchievementsAfterLoad() {
     evaluateAchievements({ silent: true });
     achievementState.firstEvaluationDone = true;
     refreshAchievementsUI();
+
+    // A loaded save that already used DayDream keeps the Habits tree as the
+    // selected research sub-tab, as it was before achievements existed.
+    const habitsResearchTab = document.getElementById("researchhabits");
+    const achievementsTab = document.getElementById("researchachievements");
+    if (player && player.hasDayDreamed === true
+        && habitsResearchTab && achievementsTab
+        && achievementsTab.classList.contains("active")) {
+        habitsResearchTab.click();
+    }
 }
 
 // Build the tab, panel and tree as soon as this script is parsed. All data

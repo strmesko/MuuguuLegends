@@ -3505,7 +3505,7 @@ function refreshTabVisibility() {
     if (showSpoilers === true) {
         [
             "researchtab", "maptab", "habitstab", "crafttab", "buildtab",
-            "researchknowledge",
+            "researchknowledge", "researchhabits",
         ].forEach(function (id) {
             setTabElementHidden(id, false);
         });
@@ -3523,12 +3523,16 @@ function refreshTabVisibility() {
         return;
     }
 
-    // Research is hidden until DayDream has actually been used at least once.
-    const researchVisible = player.hasDayDreamed === true;
-    setTabElementHidden("researchtab", !researchVisible);
-    if (!researchVisible && isPrimaryTabActive("researchtab")) {
-        const actionButton = document.getElementById("actiontab");
-        if (actionButton) actionButton.click();
+    // The Research tab is available from the very start because the
+    // Achievements sub-tab must be reachable before DayDream. The Habits tree
+    // keeps its DayDream gate so research cannot be started early.
+    setTabElementHidden("researchtab", false);
+    const habitsResearchVisible = player.hasDayDreamed === true
+        || !document.getElementById("researchachievements");
+    setTabElementHidden("researchhabits", !habitsResearchVisible);
+    if (!habitsResearchVisible
+        && typeof syncAchievementsResearchTab === "function") {
+        syncAchievementsResearchTab();
     }
 
     // Knowledge is the advanced research sub-tab.
