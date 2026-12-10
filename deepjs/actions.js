@@ -2115,6 +2115,11 @@ function getActionDescription(action, iconOnly) {
         ? '<br><span class="actiontooltip-tags">Tags: '
             + tags.join(", ") + "</span>"
         : "";
+    // Only actions that got an achievement node produce this line; production
+    // and generated actions have none.
+    const achievementHint = typeof getAchievementTooltipHintHtml === "function"
+        ? getAchievementTooltipHintHtml("action", action && action.id)
+        : "";
 
     // Icon-only buttons hide the on-screen label, so the tooltip carries the
     // action name and its tags on the first lines before the description.
@@ -2126,10 +2131,11 @@ function getActionDescription(action, iconOnly) {
                 ? '<br><span class="actiontooltip-tags">'
                     + escapeActionTooltipText(tags.join(", ")) + "</span>"
                 : "")
-            + (description ? "<br>" + String(description) : "");
+            + (description ? "<br>" + String(description) : "")
+            + achievementHint;
     }
 
-    return String(description || "") + tagsLine;
+    return String(description || "") + tagsLine + achievementHint;
 }
 
 function escapeActionTooltipText(value) {

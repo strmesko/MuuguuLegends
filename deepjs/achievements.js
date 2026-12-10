@@ -1191,6 +1191,22 @@ function getAchievementTooltipHtml(definition) {
         + (done ? "Completed." : "In progress (" + escapeAchievementText(progress) + ").");
 }
 
+// Shared by the Stats & Skills rows and the action buttons below: both append
+// exactly one line naming the matching achievement and repeating its own
+// condition text, so the two tooltips can never drift apart. Core stats,
+// production actions and runtime-generated actions have no node, so the
+// lookup simply returns an empty string for them.
+function getAchievementTooltipHintHtml(kind, key) {
+    if (!kind || key === undefined || key === null || key === "") return "";
+    getAchievementDefinitions();
+    const byId = achievementState.definitionsById;
+    const definition = byId ? byId[kind + "-" + String(key)] : null;
+    if (!definition) return "";
+    return '<br><span class="achievement-tooltip-hint">Achievement: <b>'
+        + escapeAchievementText(definition.name) + "</b> - "
+        + escapeAchievementText(definition.conditionText) + "</span>";
+}
+
 function getAchievementCategoryTooltipHtml(category, completedCount) {
     return "<b>" + escapeAchievementText(category.name) + "</b>"
         + "<br>" + escapeAchievementText(category.description)

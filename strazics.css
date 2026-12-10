@@ -955,6 +955,12 @@ body{font-size:max(6px,1em);}
   .actiontooltip-title {
     font-weight: bold;
   }
+  .achievement-tooltip-hint {
+    color: #6b4c00;
+  }
+  body.theme-dark .achievement-tooltip-hint {
+    color: #e2cd72;
+  }
   .optionsbutton.active {
     background-color: #f5e663;
     border-color: rgb(190, 170, 40);

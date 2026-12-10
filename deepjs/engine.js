@@ -1475,10 +1475,16 @@ function updateSkillGUI(skillName, lvl, exp, description, potential) {
     const maxPotential = round2(getMaxPotential());
     const minPotential = round2(getMinPotential());
     const potentialLabel = currentPotential + "% / " + maxPotential + "%";
+    // Learnable skills have a matching achievement node; stats do not, and the
+    // helper returns nothing for them.
+    const achievementHint = typeof getAchievementTooltipHintHtml === "function"
+        ? getAchievementTooltipHintHtml("skill", skillKey)
+        : "";
     const tooltip = description + "<br> LVL:" + lvl + " EXP remain:" + round2(exp)
         + "<br>Potential: " + potentialLabel
         + "<br>Minimum potential: " + minPotential + "%"
-        + (clothingBonuses ? "<br>" + clothingBonuses : "");
+        + (clothingBonuses ? "<br>" + clothingBonuses : "")
+        + achievementHint;
     place.setAttribute('data-tooltip', tooltip);
 // $('#skillsbar' + skillname).contents()[0].nodeValue = skillname + " LVL:" + lvl + " EXP remain:" + exp;
 //    document.getElementById('skillsbar'+ skillname).= skillname + " LVL:" + lvl + " EXP remain:" + exp;
