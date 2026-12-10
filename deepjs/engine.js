@@ -2797,7 +2797,8 @@ function runCommuneWithNatureProduction(diff) {
         }
     }
 
-    // Level 20: fairies may appear on a tile with trees, at most three.
+    // Level 20: fairies may appear on a tile with trees. The base limit is
+    // three; Fairy swarms raises it by one per level.
     if (level >= 20
         && getCallOfNatureTileTreeCount(tile) > 0
         && typeof getNpcsAtTile === "function"
@@ -2806,7 +2807,10 @@ function runCommuneWithNatureProduction(diff) {
         const fairies = getNpcsAtTile(tile.x, tile.y).filter(function (npc) {
             return npc && npc.type === NPC_TYPE_IDS.FAIRY;
         }).length;
-        if (fairies < CALL_OF_NATURE_MAX_FAIRIES) {
+        const fairyLimit = typeof getFairyTileLimit === "function"
+            ? getFairyTileLimit()
+            : CALL_OF_NATURE_MAX_FAIRIES;
+        if (fairies < fairyLimit) {
             spawnNpc(NPC_TYPE_IDS.FAIRY, tile.x, tile.y);
             logMessage("A Fairy appears among the trees.");
         }

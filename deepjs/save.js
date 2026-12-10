@@ -255,6 +255,14 @@
             ascensionPoints: typeof ascensionPoints !== "undefined"
                 ? Math.max(0, Number(ascensionPoints) || 0)
                 : 0,
+            ascensionFriendPoints: typeof ascensionFriendPoints !== "undefined"
+                ? Math.max(0, Math.floor(Number(ascensionFriendPoints) || 0))
+                : 0,
+            ascensionFriendshipSelection:
+                typeof ascensionFriendshipSelection !== "undefined"
+                    && Array.isArray(ascensionFriendshipSelection)
+                    ? ascensionFriendshipSelection.slice()
+                    : [],
             ascensionSkillPercent: typeof ascensionSkillPercent !== "undefined"
                 ? Math.max(0, Number(ascensionSkillPercent) || 0)
                 : 0,
@@ -267,6 +275,7 @@
             // Pending rebirth state lives in separate localStorage keys. Keep
             // the raw strings so a save file can move them to another browser.
             smuggledItem: readStorageString("muuguu_smuggled_item"),
+            transferredNpcs: readStorageString("muuguu_transferred_npcs"),
             nextWorldSeed: readStorageString("muuguu_next_seed"),
             autoSaveEnabled: autoSaveEnabled === true,
             autoSaveIntervalMinutes: clampAutoSaveIntervalMinutes(
@@ -297,6 +306,8 @@
 
     function restoreAscensionState(saved) {
         if (saved.ascensionPoints == null
+            && saved.ascensionFriendPoints == null
+            && saved.ascensionFriendshipSelection == null
             && saved.ascensionSkillPercent == null
             && saved.ascensionStatPercent == null
             && saved.ascensionUpgrades == null) {
@@ -307,6 +318,17 @@
         ascensionPoints = Math.max(0, Math.floor(
             Number(saved.ascensionPoints) || 0
         ));
+        if (saved.ascensionFriendPoints != null) {
+            ascensionFriendPoints = Math.max(0, Math.floor(
+                Number(saved.ascensionFriendPoints) || 0
+            ));
+        }
+        if (Array.isArray(saved.ascensionFriendshipSelection)
+            && typeof normalizeFriendshipSelection === "function") {
+            ascensionFriendshipSelection = normalizeFriendshipSelection(
+                saved.ascensionFriendshipSelection
+            );
+        }
         // Growth bonuses only increase; an older save must not roll them back.
         ascensionSkillPercent = Math.max(
             ascensionSkillPercent,
@@ -601,10 +623,14 @@
             // null means the save predates ascension persistence; loading it
             // must keep the local Limbo progress instead of wiping it.
             ascensionPoints: saveData.ascensionPoints ?? null,
+            ascensionFriendPoints: saveData.ascensionFriendPoints ?? null,
+            ascensionFriendshipSelection:
+                saveData.ascensionFriendshipSelection ?? null,
             ascensionSkillPercent: saveData.ascensionSkillPercent ?? null,
             ascensionStatPercent: saveData.ascensionStatPercent ?? null,
             ascensionUpgrades: saveData.ascensionUpgrades ?? null,
             smuggledItem: saveData.smuggledItem ?? null,
+            transferredNpcs: saveData.transferredNpcs ?? null,
             nextWorldSeed: saveData.nextWorldSeed ?? null,
             autoSaveEnabled: saveData.autoSaveEnabled !== false,
             autoSaveIntervalMinutes: clampAutoSaveIntervalMinutes(
@@ -945,6 +971,12 @@
         // an old save and must not delete an item already queued locally.
         if (saved.smuggledItem) {
             writeStorageString("muuguu_smuggled_item", saved.smuggledItem);
+        }
+        if (saved.transferredNpcs) {
+            writeStorageString(
+                "muuguu_transferred_npcs",
+                saved.transferredNpcs
+            );
         }
         if (saved.nextWorldSeed) {
             writeStorageString("muuguu_next_seed", saved.nextWorldSeed);

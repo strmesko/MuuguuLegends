@@ -2865,9 +2865,15 @@ var levelUpLogOwner = null;
 
 function addNpcSkillExperience(npc, skill, amount) {
     if (!npc || !skill || typeof skill.addexp !== "function") return;
+    let gain = amount;
+    // Friends power multiplies only NPC progression, never the player's.
+    if (Number.isFinite(gain) && gain > 0
+        && typeof getFriendsPowerMultiplier === "function") {
+        gain *= getFriendsPowerMultiplier();
+    }
     levelUpLogOwner = npc;
     try {
-        skill.addexp(amount);
+        skill.addexp(gain);
     } finally {
         levelUpLogOwner = null;
     }

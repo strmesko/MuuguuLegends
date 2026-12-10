@@ -3183,6 +3183,48 @@ ul.resource-tree li a:before {
   margin-top: 2px;
   color: #bfa4dd;
 }
+/* Compact Ethernal friendship picker: level-sorted chips, newest first. */
+.limbo-friendship {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(139, 92, 246, 0.45);
+}
+.limbo-friendship-counter {
+  color: #e9d5ff;
+  font: max(6px, 0.72em) "SimSun", serif;
+}
+.limbo-friendship-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 96px;
+  margin-top: 5px;
+  overflow-y: auto;
+}
+.limbo-friend-chip {
+  max-width: 160px;
+  padding: 2px 8px;
+  overflow: hidden;
+  color: #d8b4fe;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgba(28, 8, 42, 0.82);
+  border: 1px solid #8b5cf6;
+  border-radius: 999px;
+  cursor: pointer;
+  font: max(6px, 0.72em) "SimSun", serif;
+}
+.limbo-friend-chip:hover,
+.limbo-friend-chip.selected {
+  color: #ffffff;
+  border-color: #f59e0b;
+  background: #12051f;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.75);
+}
+.limbo-friendship-empty {
+  color: #bfa4dd;
+  font: max(6px, 0.72em) "SimSun", serif;
+}
 .limbo-upgrade-footer {
   display: flex;
   align-items: center;

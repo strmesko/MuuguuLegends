@@ -42,7 +42,9 @@ const ASCENSION_UPGRADE_DEFS = Object.freeze([
     Object.freeze({
         id: "ethernalSmuggling",
         name: "Item smuggler",
-        description: "Smuggle one item per level from the old world into the new one. Each level raises the number of items you can carry over.",
+        // There is deliberately no maximum level: the picker always allows
+        // exactly one item per purchased level.
+        description: "Smuggle one item per level from the old world into the new one. Each level raises the number of items you can carry over. No maximum level.",
         baseCost: 2026,
         costGrowth: 5,
     }),
@@ -53,11 +55,42 @@ const ASCENSION_UPGRADE_DEFS = Object.freeze([
         baseCost: 500,
         costGrowth: 2,
     }),
+    Object.freeze({
+        id: "fairySwarms",
+        name: "Fairy swarms",
+        description: "Raises the Fairy limit on every tile by 1 per level. No maximum level.",
+        baseCost: 1000,
+        costGrowth: 1.5,
+        friendBaseCost: 10,
+        friendCostGrowth: 1.5,
+    }),
+    Object.freeze({
+        id: "ethernalFriendship",
+        name: "Ethernal friendship",
+        description: "Carry one NPC friend per level into the new world. They appear on your starting tile. No maximum level.",
+        baseCost: 220000,
+        costGrowth: 4,
+        friendBaseCost: 100,
+        friendCostGrowth: 4,
+    }),
+    Object.freeze({
+        id: "friendsPower",
+        name: "Friends power",
+        description: "NPC stat and skill experience gain +10% per level. No maximum level.",
+        baseCost: 10,
+        costGrowth: 1.1,
+        friendBaseCost: 1,
+        friendCostGrowth: 1.1,
+    }),
 ]);
 
 var ascensionSkillPercent = 0;
 var ascensionStatPercent = 0;
 var ascensionPoints = 0;
+// Earned once per NPC whose favor is above 10000 when a run ends.
+var ascensionFriendPoints = 0;
+// NPC uids selected for Ethernal friendship in the current Limbo screen.
+var ascensionFriendshipSelection = [];
 var ascensionUpgrades = {
     dankNullSpace: 0,
     megagrid: 0,
@@ -66,8 +99,24 @@ var ascensionUpgrades = {
     spookyTravel: 0,
     ethernalSmuggling: 0,
     holyWallet: 0,
+    fairySwarms: 0,
+    ethernalFriendship: 0,
+    friendsPower: 0,
 };
 var playerDeathInProgress = false;
+
+function normalizeFriendshipSelection(source) {
+    if (!Array.isArray(source)) return [];
+    const seen = new Set();
+    const result = [];
+    source.forEach(function (value) {
+        const uid = Math.floor(Number(value));
+        if (!Number.isInteger(uid) || uid <= 0 || seen.has(uid)) return;
+        seen.add(uid);
+        result.push(uid);
+    });
+    return result;
+}
 
 function loadAscensionProgress() {
     try {
@@ -77,6 +126,13 @@ function loadAscensionProgress() {
         ascensionSkillPercent = Math.max(0, Number(saved.skillPercent) || 0);
         ascensionStatPercent = Math.max(0, Number(saved.statPercent) || 0);
         ascensionPoints = Math.max(0, Math.floor(Number(saved.points) || 0));
+        ascensionFriendPoints = Math.max(
+            0,
+            Math.floor(Number(saved.friendPoints) || 0)
+        );
+        ascensionFriendshipSelection = normalizeFriendshipSelection(
+            saved.friendshipSelection
+        );
         const upgrades = saved.upgrades && typeof saved.upgrades === "object"
             ? saved.upgrades
             : {};
@@ -88,11 +144,16 @@ function loadAscensionProgress() {
             spookyTravel: Math.max(0, Math.floor(Number(upgrades.spookyTravel) || 0)),
             ethernalSmuggling: Math.max(0, Math.floor(Number(upgrades.ethernalSmuggling) || 0)),
             holyWallet: Math.max(0, Math.floor(Number(upgrades.holyWallet) || 0)),
+            fairySwarms: Math.max(0, Math.floor(Number(upgrades.fairySwarms) || 0)),
+            ethernalFriendship: Math.max(0, Math.floor(Number(upgrades.ethernalFriendship) || 0)),
+            friendsPower: Math.max(0, Math.floor(Number(upgrades.friendsPower) || 0)),
         };
     } catch (error) {
         ascensionSkillPercent = 0;
         ascensionStatPercent = 0;
         ascensionPoints = 0;
+        ascensionFriendPoints = 0;
+        ascensionFriendshipSelection = [];
         ascensionUpgrades = {
             dankNullSpace: 0,
             megagrid: 0,
@@ -101,6 +162,9 @@ function loadAscensionProgress() {
             spookyTravel: 0,
             ethernalSmuggling: 0,
             holyWallet: 0,
+            fairySwarms: 0,
+            ethernalFriendship: 0,
+            friendsPower: 0,
         };
     }
 }
@@ -111,6 +175,8 @@ function saveAscensionProgress() {
             skillPercent: ascensionSkillPercent,
             statPercent: ascensionStatPercent,
             points: ascensionPoints,
+            friendPoints: ascensionFriendPoints,
+            friendshipSelection: ascensionFriendshipSelection.slice(),
             upgrades: Object.assign({}, ascensionUpgrades),
         }));
     } catch (error) {
@@ -222,8 +288,116 @@ function getSpookyTravelMobLevelMultiplier() {
     return 1 + getSpookyTravelLevel();
 }
 
+function getFairySwarmsLevel() {
+    return getAscensionUpgradeLevel("fairySwarms");
+}
+
+// Base forest Fairy population of Call of Nature plus one per Fairy swarms
+// level. The upgrade has no maximum level.
+function getFairyTileLimit() {
+    const base = typeof CALL_OF_NATURE_MAX_FAIRIES !== "undefined"
+        ? Math.max(0, Number(CALL_OF_NATURE_MAX_FAIRIES) || 0)
+        : 3;
+    return base + getFairySwarmsLevel();
+}
+
+function getFriendsPowerLevel() {
+    return getAscensionUpgradeLevel("friendsPower");
+}
+
+// NPC experience speed: +10% per Friends power level.
+function getFriendsPowerMultiplier() {
+    return 1 + getFriendsPowerLevel() * 0.1;
+}
+
+// An NPC must have strictly more than this much favor to grant a Friend point.
+const FRIEND_POINT_FAVOR_THRESHOLD = 10000;
+
+function getRebirthFriendPointCount() {
+    if (typeof npcs === "undefined" || !Array.isArray(npcs)) return 0;
+    return npcs.reduce(function (count, npc) {
+        if (!npc) return count;
+        return Number(npc.favor) > FRIEND_POINT_FAVOR_THRESHOLD
+            ? count + 1
+            : count;
+    }, 0);
+}
+
 const SMUGGLED_ITEM_STORAGE_KEY = "muuguu_smuggled_item";
+const TRANSFERRED_NPC_STORAGE_KEY = "muuguu_transferred_npcs";
 const NEXT_WORLD_SEED_KEY = "muuguu_next_seed";
+
+// Ethernal friendship: store the chosen NPCs for the next world. They are
+// restored on the starting tile when the new map is ready.
+function queueTransferredNpcs(selectedNpcs) {
+    try {
+        if (!Array.isArray(selectedNpcs) || !selectedNpcs.length
+            || typeof serializeNpcs !== "function") {
+            localStorage.removeItem(TRANSFERRED_NPC_STORAGE_KEY);
+            return false;
+        }
+
+        const selectedUids = new Set(selectedNpcs.map(function (npc) {
+            return npc && npc.uid;
+        }));
+        const payload = serializeNpcs().filter(function (entry) {
+            return entry && selectedUids.has(entry.uid);
+        });
+        if (!payload.length) {
+            localStorage.removeItem(TRANSFERRED_NPC_STORAGE_KEY);
+            return false;
+        }
+
+        localStorage.setItem(
+            TRANSFERRED_NPC_STORAGE_KEY,
+            JSON.stringify(payload)
+        );
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function applyTransferredNpcs() {
+    try {
+        const raw = localStorage.getItem(TRANSFERRED_NPC_STORAGE_KEY);
+        if (!raw) return 0;
+        localStorage.removeItem(TRANSFERRED_NPC_STORAGE_KEY);
+
+        const saved = JSON.parse(raw);
+        if (!Array.isArray(saved) || !saved.length
+            || typeof restoreNpcFromSavedEntry !== "function"
+            || typeof npcs === "undefined") {
+            return 0;
+        }
+
+        const start = typeof getStartCoordinates === "function"
+            ? getStartCoordinates()
+            : { x: 0, y: 0 };
+        let restored = 0;
+        saved.forEach(function (entry) {
+            const npc = restoreNpcFromSavedEntry(entry);
+            if (!npc) return;
+            npc.x = Math.floor(Number(start.x) || 0);
+            npc.y = Math.floor(Number(start.y) || 0);
+            npcs.push(npc);
+            restored += 1;
+        });
+
+        if (restored > 0) {
+            if (typeof syncNpcPlayActions === "function") syncNpcPlayActions();
+            if (typeof logMessage === "function") {
+                logMessage(restored + " friend"
+                    + (restored === 1 ? "" : "s")
+                    + " found you at your starting tile.");
+            }
+            if (typeof updateGUI === "function") updateGUI();
+        }
+        return restored;
+    } catch (error) {
+        return 0;
+    }
+}
 
 function getInventoryItemEntries() {
     if (!player || !Array.isArray(player.equipinventory)) return [];
@@ -520,16 +694,156 @@ function getAscensionUpgradeCost(id) {
     return Math.ceil(raw - 1e-9);
 }
 
+// Upgrades that cost Friend points as well as Ascension points define
+// friendBaseCost / friendCostGrowth.
+function getAscensionUpgradeFriendCost(id) {
+    const definition = getAscensionUpgradeDefinition(id);
+    if (!definition || definition.friendBaseCost == null) return 0;
+    const level = getAscensionUpgradeLevel(id);
+    const growth = definition.friendCostGrowth != null
+        ? definition.friendCostGrowth
+        : 1;
+    return Math.ceil(
+        definition.friendBaseCost * Math.pow(growth, level) - 1e-9
+    );
+}
+
 function buyAscensionUpgrade(id) {
     const definition = getAscensionUpgradeDefinition(id);
     if (!definition) return false;
     const cost = getAscensionUpgradeCost(id);
-    if (ascensionPoints < cost) return false;
+    const friendCost = getAscensionUpgradeFriendCost(id);
+    if (ascensionPoints < cost || ascensionFriendPoints < friendCost) {
+        return false;
+    }
 
     ascensionPoints -= cost;
+    ascensionFriendPoints -= friendCost;
     ascensionUpgrades[id] = getAscensionUpgradeLevel(id) + 1;
     saveAscensionProgress();
     return true;
+}
+
+function getFriendshipSelectionLimit() {
+    return Math.max(0, getAscensionUpgradeLevel("ethernalFriendship"));
+}
+
+function getNpcsSortedByLevel() {
+    if (typeof npcs === "undefined" || !Array.isArray(npcs)) return [];
+    return npcs.slice().sort(function (a, b) {
+        const levelDiff = (Number(b && b.lvl) || 0)
+            - (Number(a && a.lvl) || 0);
+        if (levelDiff !== 0) return levelDiff;
+        return String(a && a.name || "").localeCompare(
+            String(b && b.name || "")
+        );
+    });
+}
+
+function getSelectedFriendshipNpcs() {
+    const limit = getFriendshipSelectionLimit();
+    if (limit <= 0 || typeof npcs === "undefined" || !Array.isArray(npcs)) {
+        return [];
+    }
+
+    const byUid = new Map();
+    npcs.forEach(function (npc) {
+        if (npc) byUid.set(npc.uid, npc);
+    });
+
+    return normalizeFriendshipSelection(ascensionFriendshipSelection)
+        .map(function (uid) { return byUid.get(uid); })
+        .filter(Boolean)
+        .slice(0, limit);
+}
+
+// The selected count is capped by the Ethernal friendship level: one NPC per
+// level. Selection is persisted with the rest of the ascension state.
+function toggleFriendshipSelection(uid) {
+    const limit = getFriendshipSelectionLimit();
+    const id = Math.floor(Number(uid));
+    if (limit <= 0 || !Number.isInteger(id) || id <= 0) return false;
+
+    const selected = getSelectedFriendshipNpcs().map(function (npc) {
+        return npc.uid;
+    });
+    const index = selected.indexOf(id);
+    if (index !== -1) {
+        selected.splice(index, 1);
+    } else if (selected.length < limit) {
+        selected.push(id);
+    } else {
+        return false;
+    }
+
+    ascensionFriendshipSelection = selected;
+    saveAscensionProgress();
+    return true;
+}
+
+function renderFriendshipSelection(row, limbo) {
+    const limit = getFriendshipSelectionLimit();
+    if (!row || limit <= 0) return;
+
+    const allNpcs = getNpcsSortedByLevel();
+    const panel = document.createElement("div");
+    panel.className = "limbo-friendship";
+
+    const counter = document.createElement("div");
+    counter.className = "limbo-friendship-counter";
+    panel.appendChild(counter);
+
+    const list = document.createElement("div");
+    list.className = "limbo-friendship-list";
+    panel.appendChild(list);
+
+    function renderChips() {
+        const selected = getSelectedFriendshipNpcs();
+        const selectedIds = new Set(selected.map(function (npc) {
+            return npc.uid;
+        }));
+        list.innerHTML = "";
+        counter.innerText = "Transfer NPCs — selected "
+            + selected.length + "/" + limit;
+
+        if (!allNpcs.length) {
+            const empty = document.createElement("div");
+            empty.className = "limbo-friendship-empty";
+            empty.innerText = "No NPCs in this life.";
+            list.appendChild(empty);
+            return;
+        }
+
+        allNpcs.forEach(function (npc) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "limbo-friend-chip";
+            button.classList.toggle("selected", selectedIds.has(npc.uid));
+            button.innerText = npc.name + " · Lv " + npc.lvl;
+            button.title = "Favor " + round2(Number(npc.favor) || 0)
+                + (isNpcFriend(npc) ? " (Friend)" : "");
+            button.addEventListener("click", function () {
+                if (!toggleFriendshipSelection(npc.uid)) return;
+                renderChips();
+            });
+            list.appendChild(button);
+        });
+    }
+
+    renderChips();
+    row.appendChild(panel);
+}
+
+function renderLimboFriendPoints(points) {
+    if (!points) return;
+    points.innerText = "Ascension points: " + ascensionPoints
+        + "  ·  Friend points: " + ascensionFriendPoints;
+}
+
+function formatLimboUpgradePrice(cost, friendCost) {
+    return friendCost > 0
+        ? cost + " AP + " + friendCost + " FP"
+        : cost + " AP";
 }
 
 function renderLimboShop(limbo) {
@@ -538,7 +852,7 @@ function renderLimboShop(limbo) {
     if (oldShop) oldShop.remove();
 
     const points = limbo.querySelector("#limbopoints");
-    if (points) points.innerText = "Ascension points: " + ascensionPoints;
+    renderLimboFriendPoints(points);
 
     const shop = document.createElement("div");
     shop.className = "limbo-shop";
@@ -546,6 +860,7 @@ function renderLimboShop(limbo) {
     ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
         const level = getAscensionUpgradeLevel(definition.id);
         const cost = getAscensionUpgradeCost(definition.id);
+        const friendCost = getAscensionUpgradeFriendCost(definition.id);
         const row = document.createElement("div");
         row.className = "limbo-upgrade";
 
@@ -559,18 +874,23 @@ function renderLimboShop(limbo) {
         description.innerText = definition.description;
         row.appendChild(description);
 
+        if (definition.id === "ethernalFriendship") {
+            renderFriendshipSelection(row, limbo);
+        }
+
         const footer = document.createElement("div");
         footer.className = "limbo-upgrade-footer";
         const price = document.createElement("span");
         price.className = "limbo-upgrade-cost";
-        price.innerText = cost + " AP";
+        price.innerText = formatLimboUpgradePrice(cost, friendCost);
         footer.appendChild(price);
 
         const button = document.createElement("button");
         button.type = "button";
         button.className = "limbo-upgrade-button";
         button.innerText = "Buy";
-        button.disabled = ascensionPoints < cost;
+        button.disabled = ascensionPoints < cost
+            || ascensionFriendPoints < friendCost;
         button.addEventListener("click", function () {
             if (buyAscensionUpgrade(definition.id)) {
                 renderLimboShop(limbo);
@@ -609,7 +929,7 @@ function showLimbo(cause) {
     const points = document.createElement("div");
     points.id = "limbopoints";
     points.className = "limbo-points";
-    points.innerText = "Ascension points: " + ascensionPoints;
+    renderLimboFriendPoints(points);
     limbo.appendChild(points);
 
     const causeText = document.createElement("div");
@@ -631,6 +951,13 @@ function showLimbo(cause) {
     rebornButton.innerText = "reborn";
     rebornButton.addEventListener("click", function () {
         rebornButton.disabled = true;
+        const transferredNpcs = getSelectedFriendshipNpcs();
+        if (transferredNpcs.length
+            && typeof queueTransferredNpcs === "function") {
+            queueTransferredNpcs(transferredNpcs);
+        }
+        ascensionFriendshipSelection = [];
+        saveAscensionProgress();
         if (typeof resetGameTime === "function") resetGameTime();
         queueNextWorldSeed();
         window.location.reload();
@@ -647,12 +974,17 @@ function checkPlayerDeath(cause, options) {
     const totals = recordAscensionFromCurrentRun();
     const pointsEarned = calculateAscensionPoints();
     ascensionPoints += pointsEarned;
+    const friendPointsEarned = getRebirthFriendPointCount();
+    ascensionFriendPoints += friendPointsEarned;
     saveAscensionProgress();
     if (typeof logMessage === "function") {
         logMessage("You died. Your knowledge ascends: +"
             + totals.skillLevels + "% skill growth, +"
             + totals.statLevels + "% stat growth, +"
-            + pointsEarned + " Ascension points.");
+            + pointsEarned + " Ascension points"
+            + (friendPointsEarned > 0
+                ? ", +" + friendPointsEarned + " Friend points."
+                : "."));
     }
     updateAscensionMultiplierDisplay();
     const forceLimbo = !!(options && options.forceLimbo);

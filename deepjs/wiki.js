@@ -376,8 +376,9 @@
 
     addSimplePage("basics-smuggling", "basics", "Smuggling between worlds", function () {
         return "<h1>Smuggling between worlds</h1>"
-            + "<p>When a run ends in Limbo, Ascension can carry a limited number of items into the next world. Ethernal Smuggling sets the limit.</p>"
-            + "<p>The picker includes equipped items and inventory items. Chosen items are stored in <code>muuguu_smuggled_item</code>; on the next run they are worn if a suitable slot is free, otherwise placed in the inventory.</p>";
+            + "<p>When a run ends in Limbo, Ascension can carry a limited number of items into the next world. Ethernal Smuggling sets the limit. Each level adds one item and there is no maximum level.</p>"
+            + "<p>The picker includes equipped items and inventory items. Chosen items are stored in <code>muuguu_smuggled_item</code>; on the next run they are worn if a suitable slot is free, otherwise placed in the inventory.</p>"
+            + "<p>Ethernal friendship also carries NPCs. Each level transfers one selected NPC to your starting tile in the next world; selection is saved in <code>muuguu_transferred_npcs</code>. NPCs with more than 10000 favor award Friend points at rebirth.</p>";
     });
 
     // --- Character ----------------------------------------------------------

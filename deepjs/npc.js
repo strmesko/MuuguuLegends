@@ -940,73 +940,80 @@ function serializeNpcs() {
     });
 }
 
+// Build an NPC from one saved entry without adding it to the world. Used by
+// normal save restore and by the Ethernal friendship transfer.
+function restoreNpcFromSavedEntry(saved) {
+    if (!saved) return null;
+
+    const preset = getNpcPreset(saved.type);
+    if (!preset) return null;
+
+    const level = Math.max(1, Math.floor(Number(saved.level) || 1));
+    const npc = new Npc(
+        preset,
+        level,
+        Number(saved.x) || 0,
+        Number(saved.y) || 0
+    );
+
+    const savedUid = Number(saved.uid);
+    if (Number.isInteger(savedUid) && savedUid > 0) {
+        npc.uid = savedUid;
+        nextNpcUid = Math.max(nextNpcUid, savedUid + 1);
+    }
+    if (typeof saved.name === "string" && saved.name.trim()) {
+        npc.name = saved.name.trim();
+    } else if (npc.type === NPC_TYPE_IDS.FAIRY
+        && typeof window.getRandomFairyName === "function") {
+        npc.name = window.getRandomFairyName();
+    }
+
+    if (saved.mood != null) npc.mood = clampNpcMood(saved.mood);
+    if (saved.favor != null) npc.favor = normalizeNpcFavor(saved.favor);
+    if (saved.boredom != null) {
+        npc.boredom = normalizeNpcBoredom(saved.boredom);
+    }
+    if (saved.happy != null) npc.happy = normalizeNpcHappy(saved.happy);
+    if (saved.angryOmeter != null) {
+        npc.angryOmeter = clampNpcAngryOmeter(saved.angryOmeter);
+    }
+    const savedGiftHour = saved.lastGiftGameHour != null
+        ? Number(saved.lastGiftGameHour)
+        : null;
+    npc.lastGiftGameHour = Number.isFinite(savedGiftHour)
+        ? savedGiftHour
+        : null;
+
+    if (Array.isArray(saved.foodPreferences)) {
+        const validPreferences = [];
+        saved.foodPreferences.forEach(function (resourceId) {
+            const id = Number(resourceId);
+            if (!RESOURCE_DEFS[id]) return;
+            if (validPreferences.indexOf(id) === -1) validPreferences.push(id);
+        });
+        if (validPreferences.length) npc.foodPreferences = validPreferences;
+    }
+    if (saved.stats && typeof saved.stats === "object") {
+        CORE_STAT_NAMES.forEach(function (name) {
+            restoreNpcProgress(npc[name], saved.stats[name]);
+        });
+    }
+    if (saved.skills && typeof saved.skills === "object") {
+        LEARNABLE_SKILL_KEYS.forEach(function (name) {
+            restoreNpcProgress(npc[name], saved.skills[name]);
+        });
+    }
+
+    refreshNpcMoodDescription(npc);
+    return npc;
+}
+
 function restoreNpcs(savedNpcs) {
     clearNpcs();
 
     (Array.isArray(savedNpcs) ? savedNpcs : []).forEach(function (saved) {
-        if (!saved) return;
-
-        const preset = getNpcPreset(saved.type);
-        if (!preset) return;
-
-        const level = Math.max(1, Math.floor(Number(saved.level) || 1));
-        const npc = new Npc(
-            preset,
-            level,
-            Number(saved.x) || 0,
-            Number(saved.y) || 0
-        );
-
-        const savedUid = Number(saved.uid);
-        if (Number.isInteger(savedUid) && savedUid > 0) {
-            npc.uid = savedUid;
-            nextNpcUid = Math.max(nextNpcUid, savedUid + 1);
-        }
-        if (typeof saved.name === "string" && saved.name.trim()) {
-            npc.name = saved.name.trim();
-        } else if (npc.type === NPC_TYPE_IDS.FAIRY
-            && typeof window.getRandomFairyName === "function") {
-            npc.name = window.getRandomFairyName();
-        }
-
-        if (saved.mood != null) npc.mood = clampNpcMood(saved.mood);
-        if (saved.favor != null) npc.favor = normalizeNpcFavor(saved.favor);
-        if (saved.boredom != null) {
-            npc.boredom = normalizeNpcBoredom(saved.boredom);
-        }
-        if (saved.happy != null) npc.happy = normalizeNpcHappy(saved.happy);
-        if (saved.angryOmeter != null) {
-            npc.angryOmeter = clampNpcAngryOmeter(saved.angryOmeter);
-        }
-        const savedGiftHour = saved.lastGiftGameHour != null
-            ? Number(saved.lastGiftGameHour)
-            : null;
-        npc.lastGiftGameHour = Number.isFinite(savedGiftHour)
-            ? savedGiftHour
-            : null;
-
-        if (Array.isArray(saved.foodPreferences)) {
-            const validPreferences = [];
-            saved.foodPreferences.forEach(function (resourceId) {
-                const id = Number(resourceId);
-                if (!RESOURCE_DEFS[id]) return;
-                if (validPreferences.indexOf(id) === -1) validPreferences.push(id);
-            });
-            if (validPreferences.length) npc.foodPreferences = validPreferences;
-        }
-        if (saved.stats && typeof saved.stats === "object") {
-            CORE_STAT_NAMES.forEach(function (name) {
-                restoreNpcProgress(npc[name], saved.stats[name]);
-            });
-        }
-        if (saved.skills && typeof saved.skills === "object") {
-            LEARNABLE_SKILL_KEYS.forEach(function (name) {
-                restoreNpcProgress(npc[name], saved.skills[name]);
-            });
-        }
-
-        refreshNpcMoodDescription(npc);
-        npcs.push(npc);
+        const npc = restoreNpcFromSavedEntry(saved);
+        if (npc) npcs.push(npc);
     });
 
     syncNpcPlayActions();

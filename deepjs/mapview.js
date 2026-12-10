@@ -1373,6 +1373,11 @@ function initMapView() {
     if (typeof ensureStartCoordinates === "function") {
         ensureStartCoordinates();
     }
+    // Ethernal friendship transfers arrive with the fresh world and spawn on
+    // the starting tile before the first discovery refresh.
+    if (typeof applyTransferredNpcs === "function") {
+        applyTransferredNpcs();
+    }
     if (window.mapView && typeof window.mapView.discoverTilesAround === "function"
         && typeof currentTile !== "undefined" && currentTile) {
         window.mapView.discoverTilesAround(currentTile.x, currentTile.y, 10);
