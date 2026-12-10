@@ -99,6 +99,13 @@ let timeShiftRunning = false;
 let autoFocusTimeWarpSkippedSeconds = 0;
 let autoFocusTimeWarpDay = null;
 
+// Ambient chatter checks this while Time Shift advances the clock in chunks:
+// the normal main loop keeps ticking between chunks, and skipped moments must
+// stay out of the log.
+function isTimeShiftRunning() {
+    return timeShiftRunning === true;
+}
+
 function getAutoFocusTimeWarpLimitSeconds() {
     const hours = typeof clampFocusMaxSummaryTimeWarpHours === "function"
         ? clampFocusMaxSummaryTimeWarpHours(focusMaxSummaryTimeWarpHours)

@@ -1689,13 +1689,32 @@ function getNpcAmbientActionId() {
 }
 
 let npcAmbientLogTimer = 0;
+// One ambient line per five in-game minutes (one simulated second is one game
+// minute), no matter how many NPCs share the tile.
+const NPC_AMBIENT_LOG_INTERVAL_SECONDS = 5;
+const NPC_AMBIENT_LOG_CHANCE_PER_NPC = 0.05;
 
-function updateNpcAmbientLines(diff) {
+// Ambient flavour belongs to time the player actually watches pass. Skipped
+// time (Focus, auto-Focus flushes, Time Shift, offline catch-up) and travel
+// stay silent.
+function isNpcAmbientLogSuppressed() {
     if (typeof isOfflineSimulationRunning === "function"
         && isOfflineSimulationRunning()) {
-        return 0;
+        return true;
     }
-    if (typeof isTraveling === "function" && isTraveling()) return 0;
+    if (typeof isTimeSkipSimulationRunning === "function"
+        && isTimeSkipSimulationRunning()) {
+        return true;
+    }
+    if (typeof isTimeShiftRunning === "function" && isTimeShiftRunning()) {
+        return true;
+    }
+    if (typeof isTraveling === "function" && isTraveling()) return true;
+    return false;
+}
+
+function updateNpcAmbientLines(diff) {
+    if (isNpcAmbientLogSuppressed()) return 0;
     if (typeof currentTile === "undefined" || !currentTile) return 0;
     if (typeof getNpcsAtTile !== "function" || typeof logMessage !== "function") {
         return 0;
@@ -1705,40 +1724,42 @@ function updateNpcAmbientLines(diff) {
     if (seconds <= 0) return 0;
 
     npcAmbientLogTimer += seconds;
-    const ticks = Math.min(12, Math.floor(npcAmbientLogTimer / 5));
-    if (ticks <= 0) return 0;
-    npcAmbientLogTimer -= ticks * 5;
+    if (npcAmbientLogTimer < NPC_AMBIENT_LOG_INTERVAL_SECONDS) return 0;
+    // A single attempt per interval, and leftover time is dropped so a burst of
+    // caught-up seconds can never turn into several lines.
+    npcAmbientLogTimer = 0;
 
     const npcsHere = getNpcsAtTile(currentTile.x, currentTile.y);
     if (!npcsHere.length) return 0;
 
-    let logged = 0;
-    for (let tick = 0; tick < ticks; tick++) {
-        const actionId = getNpcAmbientActionId();
-        npcsHere.forEach(function (npc) {
-            if (Math.random() >= 0.05) return;
-            const line = typeof getKanojoNpcLine === "function"
-                ? getKanojoNpcLine(npc, actionId)
-                : "";
-            if (!line) return;
+    const actionId = getNpcAmbientActionId();
+    // Random start offset so a crowd does not always give the first NPC the
+    // best chance of being the one that speaks.
+    const start = Math.floor(Math.random() * npcsHere.length);
+    for (let offset = 0; offset < npcsHere.length; offset++) {
+        const npc = npcsHere[(start + offset) % npcsHere.length];
+        if (Math.random() >= NPC_AMBIENT_LOG_CHANCE_PER_NPC) continue;
+        const line = typeof getKanojoNpcLine === "function"
+            ? getKanojoNpcLine(npc, actionId)
+            : "";
+        if (!line) continue;
 
-            const style = typeof getKanojoNpcStyle === "function"
-                ? getKanojoNpcStyle(npc)
-                : null;
-            const color = style ? style.border : "#1f8f2f";
-            const background = style ? style.background : "#c8ff9e";
-            const text = npc.name + ": " + line;
-            const html = '<span style="color:' + color
-                + ';background-color:' + background
-                + ';border:1px solid ' + color
-                + ';padding:0 2px;">'
-                + escapeNpcLogText(text)
-                + "</span>";
-            logMessage(text, { html: html });
-            logged += 1;
-        });
+        const style = typeof getKanojoNpcStyle === "function"
+            ? getKanojoNpcStyle(npc)
+            : null;
+        const color = style ? style.border : "#1f8f2f";
+        const background = style ? style.background : "#c8ff9e";
+        const text = npc.name + ": " + line;
+        const html = '<span style="color:' + color
+            + ';background-color:' + background
+            + ';border:1px solid ' + color
+            + ';padding:0 2px;">'
+            + escapeNpcLogText(text)
+            + "</span>";
+        logMessage(text, { html: html });
+        return 1;
     }
-    return logged;
+    return 0;
 }
 
 // --- conversation ---------------------------------------------------------

@@ -1761,33 +1761,45 @@ function getSimulationSliceSeconds(total, hasActiveAction) {
     );
 }
 
+// Skipped time is not watched by the player, so ambient flavour (NPC chatter)
+// must not be written to the log for it. Focus, auto-Focus flushes, Time Shift
+// and offline catch-up all pass through simulateTimePassage, which raises this
+// depth for the whole (possibly chunked) skip.
+var timeSkipSimulationDepth = 0;
+
+function isTimeSkipSimulationRunning() {
+    return timeSkipSimulationDepth > 0;
+}
+
 function simulateTimePassage(seconds, options) {
     const value = Math.max(0, Number(seconds) || 0);
     if (!Number.isFinite(value) || value <= 0) return;
 
     let remaining = value;
-    while (remaining > 0.0001) {
-        const slice = Math.min(
-            remaining,
-            getSimulationSliceSeconds(value, hasAnyActiveTimedAction())
-        );
-        remaining = round2(remaining - slice);
+    timeSkipSimulationDepth += 1;
+    try {
+        while (remaining > 0.0001) {
+            const slice = Math.min(
+                remaining,
+                getSimulationSliceSeconds(value, hasAnyActiveTimedAction())
+            );
+            remaining = round2(remaining - slice);
 
-        updateSleepyness(slice);
-        tryFallAsleep(slice);
-        productionLoop(slice, options);
-        updateAutoHungerEating();
-        updateHungerStarvationTick(slice);
-        if (typeof advanceGameClock === "function") {
-            advanceGameClock(slice, { skipBanner: true });
+            updateSleepyness(slice);
+            tryFallAsleep(slice);
+            productionLoop(slice, options);
+            updateAutoHungerEating();
+            updateHungerStarvationTick(slice);
+            if (typeof advanceGameClock === "function") {
+                advanceGameClock(slice, { skipBanner: true });
+            }
+            if (typeof processAutomaticBuildings === "function") {
+                processAutomaticBuildings();
+            }
+            if (typeof updateDrama === "function") updateDrama(slice);
         }
-        if (typeof processAutomaticBuildings === "function") {
-            processAutomaticBuildings();
-        }
-        if (typeof updateNpcAmbientLines === "function") {
-            updateNpcAmbientLines(slice);
-        }
-        if (typeof updateDrama === "function") updateDrama(slice);
+    } finally {
+        timeSkipSimulationDepth -= 1;
     }
     if (!options || options.skipGUI !== true) {
         updateGUI();
@@ -6883,6 +6895,11 @@ function mainLoop(){
     }
     // DramaMeter grows every second and periodically rolls a world event.
     if (typeof updateDrama === "function") updateDrama(diff);
+    // Ambient NPC chatter is a normal-play flavour line, rate limited to one
+    // line per five in-game minutes and muted for skipped time.
+    if (typeof updateNpcAmbientLines === "function") {
+        updateNpcAmbientLines(diff);
+    }
     // The catch-up tick right after a load is over; level-ups log normally
     // again from the next tick on.
     suppressAutismLevelLogs = false;
