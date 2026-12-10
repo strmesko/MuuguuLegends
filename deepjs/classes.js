@@ -686,6 +686,9 @@ const RESOURCE_IDS = Object.freeze({
     LEATHER: 6132,
     PAPER: 6133,
     SAWDUST: 6134,
+    SCROLL: 6135,
+    BOOK: 6136,
+    TOME: 6137,
 });
 
 const RESOURCE_DEFS = {
@@ -767,6 +770,9 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.LEATHER]: { name: "Leather", weight: 0.4, unitType: "kg", description: "Tanned hide, supple and durable. The foundation of every serious leather project.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
     [RESOURCE_IDS.PAPER]: { name: "Paper", weight: 0.01, unitType: "kg", description: "A clean sheet pressed from soaked sawdust. The first page of every proper book.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, books: true },
     [RESOURCE_IDS.SAWDUST]: { name: "Sawdust", weight: 0.01, unitType: "kg", description: "Fine wooden dust left behind by sawing and planing. Alchemists and papermakers both want it.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
+    [RESOURCE_IDS.SCROLL]: { name: "Scroll", weight: 0.05, unitType: "kg", description: "Paper covered in careful notes and rolled tight. Reading it slowly turns study into instinct.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, books: true },
+    [RESOURCE_IDS.BOOK]: { name: "Book", weight: 0.4, unitType: "kg", description: "Clean paper bound in leather. A proper book is a shelf's worth of knowledge you can carry.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, books: true },
+    [RESOURCE_IDS.TOME]: { name: "Tome", weight: 1, unitType: "kg", description: "A heavy tome bound in gold-trimmed leather. Some of what it teaches refuses to be forgotten.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, books: true },
     [RESOURCE_IDS.QUICK_LIME]: { name: "Quick lime", weight: 1, unitType: "kg", description: "A caustic white powder made by burning limestone. Useful in alchemy, but harsh on the hands and lungs.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
     [RESOURCE_IDS.MYSTERY_MEAT]: { name: "Mystery meat", weight: 0.4, unitType: "kg", description: "A dense cube of unidentified meat. It is still warm and faintly twitching.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 3, meat: true },
     [RESOURCE_IDS.BEEF]: { name: "Beef", weight: 0.5, unitType: "kg", description: "A thick cut of beef from a very strange cow. Rich, red and reassuringly ordinary.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 8, meat: true },
@@ -2647,6 +2653,36 @@ const PAPER_OUTPUT_PER_BATCH = 1;
 const PAPER_STAMINA_PER_BATCH = 3;
 const PAPER_BOOKSCRAFT_EXP = 5;
 const PAPER_INT_EXP = 0.5;
+// Scrolls, books and tomes are bound with mana as well as materials. Each
+// batch converts a fixed pile of inputs into one finished item, so the
+// conversion is kept exact (no equipment yield bonuses). BooksCraft and
+// Intellect drive the work. Tome batches are rare and expensive on purpose.
+const SCROLL_PAPER_PER_BATCH = 10;
+const SCROLL_MANA_PER_BATCH = 100;
+const SCROLL_OUTPUT_PER_BATCH = 1;
+const SCROLL_STAMINA_PER_BATCH = 2;
+const SCROLL_BOOKSCRAFT_EXP = 10;
+const SCROLL_INT_EXP = 1;
+const BOOK_LEATHER_PER_BATCH = 1;
+const BOOK_SCROLLS_PER_BATCH = 100;
+const BOOK_MANA_PER_BATCH = 10000;
+const BOOK_OUTPUT_PER_BATCH = 1;
+const BOOK_STAMINA_PER_BATCH = 5;
+const BOOK_BOOKSCRAFT_EXP = 100;
+const BOOK_INT_EXP = 10;
+const TOME_BOOKS_PER_BATCH = 3;
+const TOME_GOLD_CHAIN_PER_BATCH = 1;
+const TOME_MANA_PER_BATCH = 1000000;
+const TOME_OUTPUT_PER_BATCH = 1;
+const TOME_STAMINA_PER_BATCH = 20;
+const TOME_BOOKSCRAFT_EXP = 1000;
+const TOME_INT_EXP = 100;
+// Stored books quietly teach their owner: each in-game hour every Scroll is
+// worth 0.001 BooksCraft XP, every Book 0.01 and every Tome 0.1. The passive
+// XP is granted to BooksCraft because the new crafting actions train it.
+const SCROLL_KNOWLEDGE_XP_PER_HOUR = 0.001;
+const BOOK_KNOWLEDGE_XP_PER_HOUR = 0.01;
+const TOME_KNOWLEDGE_XP_PER_HOUR = 0.1;
 // "Make Heat Units from Sawdust": 10 Sawdust become 1 Heat Unit per batch.
 // This is a timed Production action with no WorkPower or Smelt multiplier, so
 // the 10:1 ratio is always exact.
@@ -2782,7 +2818,7 @@ class Character {
         this.ropemaking = new Skill("Ropemaking", "Twisting plant fibers into ropes, strings and other useful knots.");
         this.fishing = new Skill("Fishing", "The art of convincing water to give up its secrets.");
         this.tailoring = new Skill("Tailoring", "The art of turning fibers into cloth and other soft things.");
-        this.bookscraft = new Skill("BooksCraft", "The art of pressing sawdust into paper and binding it into books.");
+        this.bookscraft = new Skill("BooksCraft", "The art of pressing sawdust into paper and binding it into scrolls, books and tomes. Stored scrolls, books and tomes quietly teach BooksCraft every hour.");
         this.carpentry = new Skill("Carpentry", "The art of turning sticks into straight shafts and useful wooden parts.");
         this.architecture = new Skill("Architecture", "The art of planning and raising durable buildings.");
         this.gardening = new Skill("Gardening", "The art of tending fruit and nut trees and gathering their harvest.");

@@ -1797,6 +1797,9 @@ function simulateTimePassage(seconds, options) {
             if (typeof processAutomaticBuildings === "function") {
                 processAutomaticBuildings();
             }
+            if (typeof processBookKnowledgeXp === "function") {
+                processBookKnowledgeXp();
+            }
             if (typeof updateDrama === "function") updateDrama(slice);
         }
     } finally {
@@ -2247,6 +2250,9 @@ function simulateOfflineTimePassage(totalSeconds, options) {
     if (typeof syncAutomaticBuildingTimers === "function") {
         syncAutomaticBuildingTimers();
     }
+    if (typeof syncBookKnowledgeXpTimer === "function") {
+        syncBookKnowledgeXpTimer();
+    }
 
     const before = captureOfflineProgressSnapshot();
     simulateTimePassage(OFFLINE_DAY_SECONDS, options);
@@ -2301,6 +2307,9 @@ function simulateOfflineTimePassage(totalSeconds, options) {
     if (typeof syncAutomaticBuildingTimers === "function") {
         syncAutomaticBuildingTimers();
     }
+    if (typeof syncBookKnowledgeXpTimer === "function") {
+        syncBookKnowledgeXpTimer();
+    }
 
     if (leftoverSeconds > 0.5) {
         simulateTimePassage(leftoverSeconds, options);
@@ -2312,6 +2321,62 @@ function simulateOfflineTimePassage(totalSeconds, options) {
             refreshActionButtons(true);
         }
     }
+}
+
+// --- passive book knowledge ------------------------------------------------
+// Stored books teach their owner a little every in-game hour. The hourly tick
+// follows the game-hour index, exactly like automatic buildings, so a time
+// skip awards every elapsed hour at once. Offline bulk replay measures one
+// reference day (including its hourly XP) and copies it for the skipped days;
+// syncBookKnowledgeXpTimer() moves the stamp across those copied days so the
+// same hours are never paid twice.
+const BOOK_KNOWLEDGE_MAX_CATCHUP_HOURS = 24 * 30;
+
+let lastBookKnowledgeXpHour = null;
+
+function getBookKnowledgeHourIndex() {
+    if (typeof gameTime === "undefined"
+        || !Number.isFinite(Number(gameTime.totalMinutes))) {
+        return 0;
+    }
+    return Math.floor(Number(gameTime.totalMinutes) / GAME_MINUTES_PER_HOUR);
+}
+
+function getBookKnowledgeXpPerHour() {
+    if (typeof resources === "undefined" || !resources) return 0;
+    const amountOf = function (resourceId) {
+        const stack = resources[resourceId];
+        return stack ? Math.max(0, Number(stack.amount) || 0) : 0;
+    };
+    return amountOf(RESOURCE_IDS.SCROLL) * SCROLL_KNOWLEDGE_XP_PER_HOUR
+        + amountOf(RESOURCE_IDS.BOOK) * BOOK_KNOWLEDGE_XP_PER_HOUR
+        + amountOf(RESOURCE_IDS.TOME) * TOME_KNOWLEDGE_XP_PER_HOUR;
+}
+
+function processBookKnowledgeXp() {
+    const nowHour = getBookKnowledgeHourIndex();
+    if (lastBookKnowledgeXpHour === null) {
+        lastBookKnowledgeXpHour = nowHour;
+        return;
+    }
+    if (nowHour <= lastBookKnowledgeXpHour) return;
+
+    const hours = Math.min(
+        nowHour - lastBookKnowledgeXpHour,
+        BOOK_KNOWLEDGE_MAX_CATCHUP_HOURS
+    );
+    lastBookKnowledgeXpHour = nowHour;
+
+    const perHour = getBookKnowledgeXpPerHour();
+    if (!(perHour > 0)) return;
+    if (player && player.bookscraft
+        && typeof player.bookscraft.addexp === "function") {
+        player.bookscraft.addexp(perHour * hours);
+    }
+}
+
+function syncBookKnowledgeXpTimer() {
+    lastBookKnowledgeXpHour = getBookKnowledgeHourIndex();
 }
 
 function runExploreProduction(diff) {
@@ -3006,6 +3071,10 @@ function getMakeFibersQuality() {
     );
 }
 
+// Fractional batch work for whole-item crafts, keyed by action id. Values stay
+// below one batch and are never saved.
+const discreteBatchProgress = Object.create(null);
+
 // Shared Production action loop. A recipe only describes its inputs, outputs,
 // stamina cost, skill/stat formula and experience rewards.
 function runBatchProduction(diff, recipe) {
@@ -3070,22 +3139,49 @@ function runBatchProduction(diff, recipe) {
 
     const staminaPerBatch = Math.max(0, Number(recipe.staminaPerBatch) || 0);
     const healthPerBatch = Math.max(0, Number(recipe.healthPerBatch) || 0);
-    const limits = [effectiveness * seconds];
+    const manaPerBatch = Math.max(0, Number(recipe.manaPerBatch) || 0);
+    const speedBatches = effectiveness * seconds;
+    const otherLimits = [];
 
     if (staminaPerBatch > 0) {
-        limits.push(player.stamina / staminaPerBatch);
+        otherLimits.push(player.stamina / staminaPerBatch);
     }
     if (healthPerBatch > 0) {
-        limits.push(player.hp / healthPerBatch);
+        otherLimits.push(player.hp / healthPerBatch);
+    }
+    if (manaPerBatch > 0) {
+        otherLimits.push((Number(player.mana) || 0) / manaPerBatch);
     }
 
     inputs.forEach(function (input) {
         const perBatch = (Number(input.requirement.amountPerBatch) || 0)
             * costMultiplier;
-        if (perBatch > 0) limits.push(input.stack.amount / perBatch);
+        if (perBatch > 0) otherLimits.push(input.stack.amount / perBatch);
     });
 
-    const batches = Math.min.apply(Math, limits);
+    const otherLimit = otherLimits.length
+        ? Math.min.apply(Math, otherLimits)
+        : Infinity;
+    let batches = Math.min(speedBatches, otherLimit);
+
+    // Whole-item crafts (scrolls, books, tomes) keep the fractional work of a
+    // tick instead of dropping it. A craft slower than one batch per second
+    // would otherwise floor to zero forever; the carry makes the next tick
+    // finish the item. Inputs, stamina and mana still gate completed batches.
+    if (recipe.integerBatches === true) {
+        const progressKey = recipe.actionId;
+        const stored = Math.max(
+            0,
+            Number(discreteBatchProgress[progressKey]) || 0
+        );
+        const accumulated = otherLimit >= 1 ? stored + speedBatches : stored;
+        const workBatches = Math.floor(accumulated + 1e-9);
+        discreteBatchProgress[progressKey] = accumulated - workBatches;
+        const wholeOtherLimit = otherLimit === Infinity
+            ? Infinity
+            : Math.floor(otherLimit + 1e-9);
+        batches = Math.min(workBatches, wholeOtherLimit);
+    }
 
     if (batches <= 0) {
         if (staminaPerBatch > 0 && player.stamina < staminaPerBatch) {
@@ -3175,6 +3271,15 @@ function runBatchProduction(diff, recipe) {
         player.hp = round2(Math.max(
             0,
             player.hp - appliedBatches * healthPerBatch
+        ));
+    }
+
+    // Mana is spent only for batches that actually completed. When mana is
+    // short nothing is consumed and the action simply waits for regeneration.
+    if (manaPerBatch > 0 && appliedBatches > 0) {
+        player.mana = round2(Math.max(
+            0,
+            (Number(player.mana) || 0) - appliedBatches * manaPerBatch
         ));
     }
 
@@ -3714,6 +3819,110 @@ const PRODUCTION_RECIPES = Object.freeze({
         precision: 4,
         roundConsumed: true,
     }),
+    // Scrolls, books and tomes are bound with mana and exact material piles.
+    // Each completed batch produces one item; insufficient mana only pauses
+    // the action until the next regeneration tick.
+    bindscroll: Object.freeze({
+        actionId: "bindscroll",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.PAPER,
+                amountPerBatch: SCROLL_PAPER_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.SCROLL,
+                amountPerBatch: SCROLL_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        manaPerBatch: SCROLL_MANA_PER_BATCH,
+        staminaPerBatch: SCROLL_STAMINA_PER_BATCH,
+        getEffectiveness: getBindScrollEffectiveness,
+        getQuality: getBindScrollQuality,
+        experience: Object.freeze([
+            Object.freeze({
+                key: "bookscraft",
+                amountPerBatch: SCROLL_BOOKSCRAFT_EXP,
+            }),
+            Object.freeze({ key: "int", amountPerBatch: SCROLL_INT_EXP }),
+        ]),
+        tiredMessage: "You are too tired to bind scrolls",
+        fixedRatio: true,
+        integerBatches: true,
+        precision: 4,
+        roundConsumed: true,
+    }),
+    bindbook: Object.freeze({
+        actionId: "bindbook",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.LEATHER,
+                amountPerBatch: BOOK_LEATHER_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: RESOURCE_IDS.SCROLL,
+                amountPerBatch: BOOK_SCROLLS_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.BOOK,
+                amountPerBatch: BOOK_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        manaPerBatch: BOOK_MANA_PER_BATCH,
+        staminaPerBatch: BOOK_STAMINA_PER_BATCH,
+        getEffectiveness: getBindBookEffectiveness,
+        getQuality: getBindBookQuality,
+        experience: Object.freeze([
+            Object.freeze({
+                key: "bookscraft",
+                amountPerBatch: BOOK_BOOKSCRAFT_EXP,
+            }),
+            Object.freeze({ key: "int", amountPerBatch: BOOK_INT_EXP }),
+        ]),
+        tiredMessage: "You are too tired to bind books",
+        fixedRatio: true,
+        integerBatches: true,
+        precision: 4,
+        roundConsumed: true,
+    }),
+    bindtome: Object.freeze({
+        actionId: "bindtome",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.BOOK,
+                amountPerBatch: TOME_BOOKS_PER_BATCH,
+            }),
+            Object.freeze({
+                resourceId: RESOURCE_IDS.GOLD_CHAIN,
+                amountPerBatch: TOME_GOLD_CHAIN_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.TOME,
+                amountPerBatch: TOME_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        manaPerBatch: TOME_MANA_PER_BATCH,
+        staminaPerBatch: TOME_STAMINA_PER_BATCH,
+        getEffectiveness: getBindTomeEffectiveness,
+        getQuality: getBindTomeQuality,
+        experience: Object.freeze([
+            Object.freeze({
+                key: "bookscraft",
+                amountPerBatch: TOME_BOOKSCRAFT_EXP,
+            }),
+            Object.freeze({ key: "int", amountPerBatch: TOME_INT_EXP }),
+        ]),
+        tiredMessage: "You are too tired to bind tomes",
+        fixedRatio: true,
+        integerBatches: true,
+        precision: 4,
+        roundConsumed: true,
+    }),
 });
 
 function runProductionRecipe(diff, recipeId) {
@@ -4148,6 +4357,94 @@ function isSawdustHeatComplete() {
 
 function runSawdustHeatProduction(diff) {
     runProductionRecipe(diff, "makesawdustheat");
+}
+
+// "Bind Scroll": 10 Paper and 100 mana become one Scroll per completed batch.
+// BooksCraft and Intellect drive the work; quality blends the skill with the
+// paper's own quality.
+function getBindScrollEffectiveness() {
+    return getCraftingEffectiveness("int", "bookscraft");
+}
+
+function getBindScrollQuality() {
+    return getProductionQuality(["bookscraft"], [RESOURCE_IDS.PAPER]);
+}
+
+function canBindScroll() {
+    return getEffectiveLevel("bookscraft") >= 1
+        && !!resources[RESOURCE_IDS.PAPER]
+        && resources[RESOURCE_IDS.PAPER].amount >= SCROLL_PAPER_PER_BATCH;
+}
+
+function isBindScrollComplete() {
+    return !resources[RESOURCE_IDS.PAPER]
+        || resources[RESOURCE_IDS.PAPER].amount < SCROLL_PAPER_PER_BATCH;
+}
+
+function runBindScrollProduction(diff) {
+    runProductionRecipe(diff, "bindscroll");
+}
+
+// "Bind Book": 1 Leather, 100 Scrolls and 10000 mana become one Book.
+function getBindBookEffectiveness() {
+    return getCraftingEffectiveness("int", "bookscraft");
+}
+
+function getBindBookQuality() {
+    return getProductionQuality(
+        ["bookscraft"],
+        [RESOURCE_IDS.LEATHER, RESOURCE_IDS.SCROLL]
+    );
+}
+
+function canBindBook() {
+    return getEffectiveLevel("bookscraft") >= 1
+        && !!resources[RESOURCE_IDS.LEATHER]
+        && resources[RESOURCE_IDS.LEATHER].amount >= BOOK_LEATHER_PER_BATCH
+        && !!resources[RESOURCE_IDS.SCROLL]
+        && resources[RESOURCE_IDS.SCROLL].amount >= BOOK_SCROLLS_PER_BATCH;
+}
+
+function isBindBookComplete() {
+    return !resources[RESOURCE_IDS.LEATHER]
+        || resources[RESOURCE_IDS.LEATHER].amount < BOOK_LEATHER_PER_BATCH
+        || !resources[RESOURCE_IDS.SCROLL]
+        || resources[RESOURCE_IDS.SCROLL].amount < BOOK_SCROLLS_PER_BATCH;
+}
+
+function runBindBookProduction(diff) {
+    runProductionRecipe(diff, "bindbook");
+}
+
+// "Bind Tome": 3 Books, 1 Gold chain and 1000000 mana become one Tome.
+function getBindTomeEffectiveness() {
+    return getCraftingEffectiveness("int", "bookscraft");
+}
+
+function getBindTomeQuality() {
+    return getProductionQuality(
+        ["bookscraft"],
+        [RESOURCE_IDS.BOOK, RESOURCE_IDS.GOLD_CHAIN]
+    );
+}
+
+function canBindTome() {
+    return getEffectiveLevel("bookscraft") >= 1
+        && !!resources[RESOURCE_IDS.BOOK]
+        && resources[RESOURCE_IDS.BOOK].amount >= TOME_BOOKS_PER_BATCH
+        && !!resources[RESOURCE_IDS.GOLD_CHAIN]
+        && resources[RESOURCE_IDS.GOLD_CHAIN].amount >= TOME_GOLD_CHAIN_PER_BATCH;
+}
+
+function isBindTomeComplete() {
+    return !resources[RESOURCE_IDS.BOOK]
+        || resources[RESOURCE_IDS.BOOK].amount < TOME_BOOKS_PER_BATCH
+        || !resources[RESOURCE_IDS.GOLD_CHAIN]
+        || resources[RESOURCE_IDS.GOLD_CHAIN].amount < TOME_GOLD_CHAIN_PER_BATCH;
+}
+
+function runBindTomeProduction(diff) {
+    runProductionRecipe(diff, "bindtome");
 }
 
 // "Smelt ore" actions: Vitality, Smithing and the current tile's Smelt power
@@ -7036,6 +7333,9 @@ function mainLoop(){
     if (typeof advanceGameClock === "function") advanceGameClock(diff);
     if (typeof processAutomaticBuildings === "function") {
         processAutomaticBuildings();
+    }
+    if (typeof processBookKnowledgeXp === "function") {
+        processBookKnowledgeXp();
     }
     // DramaMeter grows every second and periodically rolls a world event.
     if (typeof updateDrama === "function") updateDrama(diff);

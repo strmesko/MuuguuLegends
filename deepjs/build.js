@@ -1119,6 +1119,7 @@ const BUILDING_DEFS = Object.freeze({
         resources: Object.freeze([
             Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 6 }),
             Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 20 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.BOOK, amount: 100 }),
         ]),
         workPoints: 8000,
         roomSpace: 2,
