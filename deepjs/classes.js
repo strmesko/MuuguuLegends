@@ -684,6 +684,8 @@ const RESOURCE_IDS = Object.freeze({
     ASS_HIDE: 6130,
     DRY_ASS_HIDE: 6131,
     LEATHER: 6132,
+    PAPER: 6133,
+    SAWDUST: 6134,
 });
 
 const RESOURCE_DEFS = {
@@ -763,6 +765,8 @@ const RESOURCE_DEFS = {
     [RESOURCE_IDS.ASS_HIDE]: { name: "AssHide", weight: 1, unitType: "kg", description: "A raw strip of hide cut from the rear of something that had the misfortune to carry it.", category: RESOURCE_CATEGORIES.Raw },
     [RESOURCE_IDS.DRY_ASS_HIDE]: { name: "DryAssHide", weight: 0.6, unitType: "kg", description: "AssHide stretched and dried until it is stiff, light and ready for the tanning tub.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
     [RESOURCE_IDS.LEATHER]: { name: "Leather", weight: 0.4, unitType: "kg", description: "Tanned hide, supple and durable. The foundation of every serious leather project.", category: RESOURCE_CATEGORIES.Intermediate, tailoring: true },
+    [RESOURCE_IDS.PAPER]: { name: "Paper", weight: 0.01, unitType: "kg", description: "A clean sheet pressed from soaked sawdust. The first page of every proper book.", category: RESOURCE_CATEGORIES.Intermediate, wizardy: true, books: true },
+    [RESOURCE_IDS.SAWDUST]: { name: "Sawdust", weight: 0.01, unitType: "kg", description: "Fine wooden dust left behind by sawing and planing. Alchemists and papermakers both want it.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
     [RESOURCE_IDS.QUICK_LIME]: { name: "Quick lime", weight: 1, unitType: "kg", description: "A caustic white powder made by burning limestone. Useful in alchemy, but harsh on the hands and lungs.", category: RESOURCE_CATEGORIES.Intermediate, alchemy: true },
     [RESOURCE_IDS.MYSTERY_MEAT]: { name: "Mystery meat", weight: 0.4, unitType: "kg", description: "A dense cube of unidentified meat. It is still warm and faintly twitching.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 3, meat: true },
     [RESOURCE_IDS.BEEF]: { name: "Beef", weight: 0.5, unitType: "kg", description: "A thick cut of beef from a very strange cow. Rich, red and reassuringly ordinary.", category: RESOURCE_CATEGORIES.Food, Tastymeter: 8, meat: true },
@@ -2256,7 +2260,7 @@ function getResourceMultiplier(tile, resourceId) {
 const PERCENT = 100;
 const CORE_STAT_COUNT = 10;
 const CORE_STAT_NAMES = ["str", "agi", "vit", "per", "int", "ins", "sou", "cha", "luck", "speed"];
-const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "clockworks", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking", "callofnature"];
+const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "bookscraft", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "clockworks", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking", "callofnature"];
 
 // Stats & Skills categories. Every learnable skill belongs to exactly one
 // category, and the order inside a category follows LEARNED_SKILLS (engine.js)
@@ -2315,7 +2319,10 @@ const SKILL_CATEGORIES = Object.freeze([
     {
         id: "crafting",
         name: "Crafting",
-        skills: ["ropemaking", "tailoring", "jewerly", "cooking", "milling"],
+        skills: [
+            "ropemaking", "tailoring", "bookscraft", "jewerly", "cooking",
+            "milling",
+        ],
     },
     {
         id: "social",
@@ -2626,6 +2633,26 @@ const GEAR_STAMINA_PER_BATCH = 30;
 const GEAR_CARPENTRY_EXP = 5;
 const GEAR_AGI_EXP = 0.5;
 const GEAR_CHOPPING_POWER_SPEED = 0.1;
+// Every batch of a woodworking recipe leaves Sawdust behind: 10% of the wood
+// resource consumed by that batch (fractional amounts are allowed).
+const SAWDUST_BYPRODUCT_RATE = 0.1;
+// Sawdust is much finer than a plank, so it keeps six decimals instead of the
+// recipe's own output precision. This preserves the exact 10% ratio even when
+// a batch consumes 0.01 logs.
+const SAWDUST_BYPRODUCT_PRECISION = 6;
+// "Process paper": 100 Sawdust plus water and a Campfire become 1 Paper per
+// effectiveness unit. Intellect and BooksCraft drive the work.
+const PAPER_SAWDUST_PER_BATCH = 100;
+const PAPER_OUTPUT_PER_BATCH = 1;
+const PAPER_STAMINA_PER_BATCH = 3;
+const PAPER_BOOKSCRAFT_EXP = 5;
+const PAPER_INT_EXP = 0.5;
+// "Make Heat Units from Sawdust": 10 Sawdust become 1 Heat Unit per batch.
+// This is a timed Production action with no WorkPower or Smelt multiplier, so
+// the 10:1 ratio is always exact.
+const SAWDUST_HEAT_INPUT_PER_BATCH = 10;
+const SAWDUST_HEAT_OUTPUT_PER_BATCH = 1;
+const SAWDUST_HEAT_STAMINA_PER_BATCH = 1;
 // "Make Mortar" action: each effectiveness unit consumes 20 Sand and 20 Clay
 // and produces 1 Mortar. Agility and Alchemy drive the work.
 const MORTAR_SAND_PER_BATCH = 20;
@@ -2755,6 +2782,7 @@ class Character {
         this.ropemaking = new Skill("Ropemaking", "Twisting plant fibers into ropes, strings and other useful knots.");
         this.fishing = new Skill("Fishing", "The art of convincing water to give up its secrets.");
         this.tailoring = new Skill("Tailoring", "The art of turning fibers into cloth and other soft things.");
+        this.bookscraft = new Skill("BooksCraft", "The art of pressing sawdust into paper and binding it into books.");
         this.carpentry = new Skill("Carpentry", "The art of turning sticks into straight shafts and useful wooden parts.");
         this.architecture = new Skill("Architecture", "The art of planning and raising durable buildings.");
         this.gardening = new Skill("Gardening", "The art of tending fruit and nut trees and gathering their harvest.");

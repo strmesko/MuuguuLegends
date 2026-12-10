@@ -21,6 +21,7 @@ const LEARNED_SKILLS = [
     { barId: 'skillsplacesurvival', key: 'survival', label: 'Survival', descriptionKey: 'survival' },
     { barId: 'skillsplaceropemaking', key: 'ropemaking', label: 'Ropemaking', descriptionKey: 'ropemaking' },
     { barId: 'skillsplacetailoring', key: 'tailoring', label: 'Tailoring', descriptionKey: 'tailoring' },
+    { barId: 'skillsplacebookscraft', key: 'bookscraft', label: 'BooksCraft', descriptionKey: 'bookscraft' },
     { barId: 'skillsplacefishing', key: 'fishing', label: 'Fishing', descriptionKey: 'fishing' },
     { barId: 'skillsplacefarming', key: 'farming', label: 'Farming', descriptionKey: 'farming' },
     { barId: 'skillsplacesocial', key: 'social', label: 'Social', descriptionKey: 'social' },
@@ -3021,7 +3022,12 @@ function runBatchProduction(diff, recipe) {
         if (action) stopTimedAction(action);
     };
 
-    const rawCostMultiplier = typeof getActionInputCostMultiplier === "function"
+    // Fixed-ratio conversions (Sawdust -> Heat Units, Sawdust -> Paper) must
+    // keep their exact input/output amounts, so equipment that discounts
+    // inputs or boosts production yield does not apply to them.
+    const fixedRatio = recipe.fixedRatio === true;
+    const rawCostMultiplier = !fixedRatio
+        && typeof getActionInputCostMultiplier === "function"
         ? Number(getActionInputCostMultiplier(actionId))
         : 1;
     const costMultiplier = Number.isFinite(rawCostMultiplier)
@@ -3099,6 +3105,7 @@ function runBatchProduction(diff, recipe) {
         return Math.round(value * factor) / factor;
     };
 
+    let sawdustProduced = 0;
     inputs.forEach(function (input) {
         const rawConsumed = batches * input.requirement.amountPerBatch
             * costMultiplier;
@@ -3108,6 +3115,14 @@ function runBatchProduction(diff, recipe) {
         input.stack.amount = recipe.roundConsumed
             ? Math.max(0, input.stack.amount - consumed)
             : roundAmount(Math.max(0, input.stack.amount - consumed));
+
+        // Woodworking recipes drop Sawdust equal to 10% of the wood they
+        // actually consumed. The player's stat/output bonuses do not change
+        // this byproduct, so it always mirrors the real input.
+        if (recipe.sawdustSourceResourceId != null
+            && input.requirement.resourceId === recipe.sawdustSourceResourceId) {
+            sawdustProduced += rawConsumed * SAWDUST_BYPRODUCT_RATE;
+        }
     });
 
     // Optional inputs run alongside the main recipe. They never gate the
@@ -3166,7 +3181,9 @@ function runBatchProduction(diff, recipe) {
     const quality = typeof recipe.getQuality === "function"
         ? recipe.getQuality()
         : RESOURCE_DEFAULT_QUALITY;
-    const outputMultiplier = getActionResourceAmountMultiplier(actionId);
+    const outputMultiplier = fixedRatio
+        ? 1
+        : getActionResourceAmountMultiplier(actionId);
 
     (recipe.outputs || []).forEach(function (output) {
         addResource(
@@ -3175,6 +3192,13 @@ function runBatchProduction(diff, recipe) {
             quality
         );
     });
+
+    const sawdustFactor = Math.pow(10, SAWDUST_BYPRODUCT_PRECISION);
+    const sawdustAmount = Math.round(sawdustProduced * sawdustFactor)
+        / sawdustFactor;
+    if (sawdustAmount > 0) {
+        addResource(RESOURCE_IDS.SAWDUST, sawdustAmount, quality);
+    }
 
     optionalBatches.forEach(function (entry) {
         addResource(
@@ -3428,6 +3452,7 @@ const PRODUCTION_RECIPES = Object.freeze({
                 amountPerBatch: SHAFT_OUTPUT_PER_BATCH,
             }),
         ]),
+        sawdustSourceResourceId: RESOURCE_IDS.STICKS,
         staminaPerBatch: SHAFT_STAMINA_PER_BATCH,
         getEffectiveness: getMakeShaftsEffectiveness,
         getQuality: getMakeShaftsQuality,
@@ -3452,6 +3477,7 @@ const PRODUCTION_RECIPES = Object.freeze({
                 amountPerBatch: HANDLE_OUTPUT_PER_BATCH,
             }),
         ]),
+        sawdustSourceResourceId: RESOURCE_IDS.SHAFTS,
         staminaPerBatch: HANDLE_STAMINA_PER_BATCH,
         getEffectiveness: getMakeHandlesEffectiveness,
         getQuality: getMakeHandlesQuality,
@@ -3476,6 +3502,7 @@ const PRODUCTION_RECIPES = Object.freeze({
                 amountPerBatch: PLANK_OUTPUT_PER_BATCH,
             }),
         ]),
+        sawdustSourceResourceId: RESOURCE_IDS.WOODEN_LOGS,
         staminaPerBatch: PLANK_STAMINA_PER_BATCH,
         getEffectiveness: getMakePlanksEffectiveness,
         getQuality: getMakePlanksQuality,
@@ -3501,6 +3528,7 @@ const PRODUCTION_RECIPES = Object.freeze({
                 amountPerBatch: BEAM_OUTPUT_PER_BATCH,
             }),
         ]),
+        sawdustSourceResourceId: RESOURCE_IDS.WOODEN_LOGS,
         staminaPerBatch: BEAM_STAMINA_PER_BATCH,
         getEffectiveness: getMakeWoodenBeamsEffectiveness,
         getQuality: getMakeWoodenBeamsQuality,
@@ -3526,6 +3554,7 @@ const PRODUCTION_RECIPES = Object.freeze({
                 amountPerBatch: GEAR_OUTPUT_PER_BATCH,
             }),
         ]),
+        sawdustSourceResourceId: RESOURCE_IDS.WOODEN_PLANK,
         staminaPerBatch: GEAR_STAMINA_PER_BATCH,
         getEffectiveness: getMakeWoodenGearsEffectiveness,
         getQuality: getMakeWoodenGearsQuality,
@@ -3624,6 +3653,64 @@ const PRODUCTION_RECIPES = Object.freeze({
         ]),
         validate: getMakeSugarGrindingError,
         tiredMessage: "You are too tired to make sugar",
+        precision: 4,
+        roundConsumed: true,
+    }),
+    // Process paper needs water and a campfire on the tile. Intellect and
+    // BooksCraft drive the work; 100 Sawdust become 1 Paper per batch.
+    processpaper: Object.freeze({
+        actionId: "processpaper",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.SAWDUST,
+                amountPerBatch: PAPER_SAWDUST_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.PAPER,
+                amountPerBatch: PAPER_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: PAPER_STAMINA_PER_BATCH,
+        getEffectiveness: getProcessPaperEffectiveness,
+        getQuality: getProcessPaperQuality,
+        experience: Object.freeze([
+            Object.freeze({
+                key: "bookscraft",
+                amountPerBatch: PAPER_BOOKSCRAFT_EXP,
+            }),
+            Object.freeze({ key: "int", amountPerBatch: PAPER_INT_EXP }),
+        ]),
+        validate: getProcessPaperStationError,
+        tiredMessage: "You are too tired to process paper",
+        fixedRatio: true,
+        precision: 4,
+        roundConsumed: true,
+    }),
+    // Heat from Sawdust is a plain timed Production action: 10 Sawdust become
+    // 1 Heat Unit per batch, with no WorkPower or Smelt multiplier, so the
+    // conversion stays exactly 10:1 at every level.
+    makesawdustheat: Object.freeze({
+        actionId: "makesawdustheat",
+        inputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.SAWDUST,
+                amountPerBatch: SAWDUST_HEAT_INPUT_PER_BATCH,
+            }),
+        ]),
+        outputs: Object.freeze([
+            Object.freeze({
+                resourceId: RESOURCE_IDS.HEAT_UNITS,
+                amountPerBatch: SAWDUST_HEAT_OUTPUT_PER_BATCH,
+            }),
+        ]),
+        staminaPerBatch: SAWDUST_HEAT_STAMINA_PER_BATCH,
+        getEffectiveness: function () { return 1; },
+        getQuality: getSawdustHeatQuality,
+        experience: Object.freeze([]),
+        tiredMessage: "You are too tired to burn sawdust",
+        fixedRatio: true,
         precision: 4,
         roundConsumed: true,
     }),
@@ -4004,6 +4091,63 @@ function runMakeSugarFromSugarcaneProduction(diff) {
 
 function runMakeSugarFromBeetrootProduction(diff) {
     runProductionRecipe(diff, "makesugarfrombeetroot");
+}
+
+// "Process paper": water and a campfire turn 100 Sawdust into 1 Paper per
+// effectiveness unit. Intellect and BooksCraft drive the work.
+function getProcessPaperEffectiveness() {
+    return getCraftingEffectiveness("int", "bookscraft");
+}
+
+function getProcessPaperQuality() {
+    return getProductionQuality(["bookscraft"], [RESOURCE_IDS.SAWDUST]);
+}
+
+function getProcessPaperStationError() {
+    if (typeof hasWaterOnCurrentTile !== "function"
+        || !hasWaterOnCurrentTile()) {
+        return "You need water to process paper";
+    }
+    if (typeof hasCampfireOnCurrentTile !== "function"
+        || !hasCampfireOnCurrentTile()) {
+        return "You need a campfire to process paper";
+    }
+    return null;
+}
+
+function canProcessPaper() {
+    return getProcessPaperStationError() === null
+        && getEffectiveLevel("bookscraft") >= 1
+        && !!resources[RESOURCE_IDS.SAWDUST]
+        && resources[RESOURCE_IDS.SAWDUST].amount >= PAPER_SAWDUST_PER_BATCH
+        && player.stamina >= PAPER_STAMINA_PER_BATCH;
+}
+
+function isProcessPaperComplete() {
+    return !canProcessPaper();
+}
+
+function runProcessPaperProduction(diff) {
+    runProductionRecipe(diff, "processpaper");
+}
+
+// Heat Units from Sawdust keep the exact 10:1 conversion.
+function getSawdustHeatQuality() {
+    return getProductionQuality([], [RESOURCE_IDS.SAWDUST]);
+}
+
+function canMakeSawdustHeat() {
+    return !!resources[RESOURCE_IDS.SAWDUST]
+        && resources[RESOURCE_IDS.SAWDUST].amount >= SAWDUST_HEAT_INPUT_PER_BATCH
+        && player.stamina >= SAWDUST_HEAT_STAMINA_PER_BATCH;
+}
+
+function isSawdustHeatComplete() {
+    return !canMakeSawdustHeat();
+}
+
+function runSawdustHeatProduction(diff) {
+    runProductionRecipe(diff, "makesawdustheat");
 }
 
 // "Smelt ore" actions: Vitality, Smithing and the current tile's Smelt power

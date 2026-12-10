@@ -1029,6 +1029,10 @@
       ensureResourceBranch('intermediate-resources-items', 'wizardy', 'Wizardy', 'Arcane and spirit remains');
       ensureResourceBranch('wizardy-items', 'mob-spirit', 'Mob spirit', 'Spirit drops from slain mobs');
       ensureResourceBranch('wizardy-items', 'chrono', 'Chrono', 'Clockwork gears and time distilled from skipped moments');
+      ensureResourceBranch('wizardy-items', 'books', 'Books', 'Paper and other bookmaking materials');
+      if (resource && RESOURCE_DEFS[resource.id] && RESOURCE_DEFS[resource.id].books) {
+        return document.getElementById('books-items');
+      }
       if (resource && RESOURCE_DEFS[resource.id] && RESOURCE_DEFS[resource.id].chrono) {
         return document.getElementById('chrono-items');
       }
@@ -1064,8 +1068,9 @@
       }
       if (resource && (resource.id === RESOURCE_IDS.ASH
         || resource.id === RESOURCE_IDS.SPIRIT_ASPIC
-        || resource.id === RESOURCE_IDS.QUICK_LIME)) {
-        return ensureResourceBranch('intermediate-resources-items', 'alchemy', 'alchemy', 'Ash and other alchemical materials');
+        || resource.id === RESOURCE_IDS.QUICK_LIME
+        || resource.id === RESOURCE_IDS.SAWDUST)) {
+        return ensureResourceBranch('intermediate-resources-items', 'alchemy', 'alchemy', 'Ash, sawdust and other alchemical materials');
       }
       ensureResourceBranch('intermediate-resources-items', 'herbs', 'herbs', 'Alchemical and magical herbs gathered with Forage');
       ensureResourceBranch('herbs-items', 'herbs-alchemy', 'alchemy', 'Alchemical and magical herb reagents');
@@ -1101,6 +1106,11 @@
       // two-decimal resource counter would hide the whole first hour.
       if (resource && resource.id === RESOURCE_IDS.TEMPUS) {
         return String(Math.round(amount * 1000) / 1000);
+      }
+      // Sawdust trickles in by fractions of a plank; a two-decimal counter
+      // would show zero until a noticeable pile has built up.
+      if (resource && resource.id === RESOURCE_IDS.SAWDUST) {
+        return String(Math.round(amount * 10000) / 10000);
       }
       return String(round2(amount));
     }
@@ -1555,6 +1565,7 @@ const SKILL_DISPLAY_NAMES = Object.freeze({
     hacking: "Hacking",
     fishing: "Fishing",
     farming: "Farming",
+    bookscraft: "BooksCraft",
     social: "Social",
     jewerly: "Jewelry",
     wizardy: "Wizardy",
