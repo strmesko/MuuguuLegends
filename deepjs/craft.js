@@ -59,6 +59,7 @@ const CRAFT_GROUP_NAMES = Object.freeze({
     "leaf-clothing": "Leaf clothing",
     "linen-clothing": "Linen clothing",
     "gilded-clothing": "Gilded clothing",
+    "assleather-clothing": "Ass leather clothing",
     containers: "Containers",
     cutlery: "Cutlery",
     pots: "Pots",
@@ -793,6 +794,50 @@ const GILDED_CLOTHING_RECIPES = Object.freeze([
     createGildedClothingRecipe("leggings", ITEM_IDS.GILDED_LEGGINGS, 5),
     createGildedClothingRecipe("boots", ITEM_IDS.GILDED_BOOTS, 5),
     createGildedClothingRecipe("anklet-i", ITEM_IDS.GILDED_ANKLET_I, 2),
+]);
+
+// Ass leather clothing mirrors the linen recipe layout but uses tanned leather
+// instead of linen cloth. Amounts per slot match the linen cloth costs: heavy
+// pieces take more leather, small accessories take less. One Fiber still binds
+// the seams, exactly like the linen recipes.
+function createAssLeatherClothingRecipe(id, itemId, leatherAmount) {
+    const amount = Number.isFinite(leatherAmount) && leatherAmount > 0
+        ? leatherAmount
+        : 3;
+    const group = (id === "pouch" || id === "basket-backpack")
+        ? "containers"
+        : "assleather-clothing";
+
+    return Object.freeze({
+        id: "assleather-" + id,
+        category: "common",
+        itemId: itemId,
+        skill: "tailoring",
+        group: group,
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.LEATHER, amount: amount }),
+            Object.freeze({ resourceId: RESOURCE_IDS.FIBERS, amount: 1 }),
+        ]),
+    });
+}
+
+const ASSLEATHER_CLOTHING_RECIPES = Object.freeze([
+    createAssLeatherClothingRecipe("pants", ITEM_IDS.ASSLEATHER_PANTS, 6),
+    createAssLeatherClothingRecipe("hood", ITEM_IDS.ASSLEATHER_HOOD, 4),
+    createAssLeatherClothingRecipe("mask", ITEM_IDS.ASSLEATHER_MASK, 3),
+    createAssLeatherClothingRecipe("necklace", ITEM_IDS.ASSLEATHER_NECKLACE, 2),
+    createAssLeatherClothingRecipe("shirt", ITEM_IDS.ASSLEATHER_SHIRT, 6),
+    createAssLeatherClothingRecipe("shoulderpads", ITEM_IDS.ASSLEATHER_SHOULDERPADS, 4),
+    createAssLeatherClothingRecipe("cloak", ITEM_IDS.ASSLEATHER_CLOAK, 7),
+    createAssLeatherClothingRecipe("belt", ITEM_IDS.ASSLEATHER_BELT, 3),
+    createAssLeatherClothingRecipe("pouch", ITEM_IDS.ASSLEATHER_POUCH, 5),
+    createAssLeatherClothingRecipe("basket-backpack", ITEM_IDS.ASSLEATHER_BASKET_BACKPACK, 8),
+    createAssLeatherClothingRecipe("glove-i", ITEM_IDS.ASSLEATHER_GLOVE_I, 2),
+    createAssLeatherClothingRecipe("wristband-i", ITEM_IDS.ASSLEATHER_WRISTBAND_I, 2),
+    createAssLeatherClothingRecipe("trousers", ITEM_IDS.ASSLEATHER_TROUSERS, 5),
+    createAssLeatherClothingRecipe("leggings", ITEM_IDS.ASSLEATHER_LEGGINGS, 5),
+    createAssLeatherClothingRecipe("boots", ITEM_IDS.ASSLEATHER_BOOTS, 5),
+    createAssLeatherClothingRecipe("anklet-i", ITEM_IDS.ASSLEATHER_ANKLET_I, 2),
 ]);
 
 const KEBOB_INGREDIENT_IDS = Object.freeze(
@@ -2775,6 +2820,7 @@ const BASE_CRAFT_RECIPES = Object.freeze([
     createLeafClothingRecipe("anklet-i", ITEM_IDS.LEAF_ANKLET_I),
     ...LINEN_CLOTHING_RECIPES,
     ...GILDED_CLOTHING_RECIPES,
+    ...ASSLEATHER_CLOTHING_RECIPES,
     ...SAUCE_RECIPES,
     ...ASIAN_SAUCE_RECIPES,
     ...ARABIC_SAUCE_RECIPES,

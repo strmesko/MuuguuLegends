@@ -364,6 +364,24 @@ const ITEM_IDS = Object.freeze({
     GILDED_LEGGINGS: ITEM_ID_BASE + 613,
     GILDED_BOOTS: ITEM_ID_BASE + 614,
     GILDED_ANKLET_I: ITEM_ID_BASE + 615,
+    // Ass leather clothing mirrors the linen/gilded slot list. It restores
+    // twice the linen bonus and every piece adds a flat attack speed bonus.
+    ASSLEATHER_PANTS: ITEM_ID_BASE + 466,
+    ASSLEATHER_HOOD: ITEM_ID_BASE + 467,
+    ASSLEATHER_MASK: ITEM_ID_BASE + 468,
+    ASSLEATHER_NECKLACE: ITEM_ID_BASE + 469,
+    ASSLEATHER_SHIRT: ITEM_ID_BASE + 470,
+    ASSLEATHER_SHOULDERPADS: ITEM_ID_BASE + 471,
+    ASSLEATHER_CLOAK: ITEM_ID_BASE + 472,
+    ASSLEATHER_BELT: ITEM_ID_BASE + 473,
+    ASSLEATHER_POUCH: ITEM_ID_BASE + 474,
+    ASSLEATHER_BASKET_BACKPACK: ITEM_ID_BASE + 475,
+    ASSLEATHER_GLOVE_I: ITEM_ID_BASE + 476,
+    ASSLEATHER_WRISTBAND_I: ITEM_ID_BASE + 477,
+    ASSLEATHER_TROUSERS: ITEM_ID_BASE + 478,
+    ASSLEATHER_LEGGINGS: ITEM_ID_BASE + 479,
+    ASSLEATHER_BOOTS: ITEM_ID_BASE + 480,
+    ASSLEATHER_ANKLET_I: ITEM_ID_BASE + 481,
 });
 
 const ITEM_KINDS = Object.freeze({
@@ -1048,8 +1066,14 @@ function createLinenClothingDefinition(id, name, slot, icon, equipSlots, descrip
     });
 }
 
-// Gilded clothing mirrors the linen set but is four times sturdier and carries
-// the flat luck bonus of gold without multiplying it with the other stats.
+// Gilded clothing's flat luck bonus. It is twice the luck a gold tool grants;
+// GOLD_LUCK_BONUS is declared later in this file and stays at 10 for metal
+// variants, so gilded clothes need their own constant instead of reusing it.
+const GILDED_LUCK_BONUS = 20;
+
+// Gilded clothing mirrors the linen set but is four times sturdier than linen
+// (twice the old gilded value) and carries a doubled flat luck bonus of gold
+// without multiplying it with the other stats.
 function createGildedClothingDefinition(id, name, slot, icon, equipSlots, description) {
     const allowedSlots = Array.isArray(equipSlots) && equipSlots.length
         ? equipSlots.slice()
@@ -1068,11 +1092,47 @@ function createGildedClothingDefinition(id, name, slot, icon, equipSlots, descri
         durability: 10,
         icon: icon,
         stats: Object.freeze({ defence: 1 }),
-        bonusStats: Object.freeze({ luck: GOLD_LUCK_BONUS }),
-        statMultiplier: 12,
-        propertyMultiplier: 12,
+        bonusStats: Object.freeze({ luck: GILDED_LUCK_BONUS }),
+        statMultiplier: 24,
+        propertyMultiplier: 24,
         description: description
             || "Gilded cloth clothing. Four times sturdier than linen, and gold thread brings luck.",
+    });
+}
+
+// Attack speed granted by every AssLeather piece, in percentage points (2 =
+// +2%). It is a flat bonus so item quality, rarity and variance never scale it,
+// and the combat loop divides the attack interval by (1 + total / 100).
+const ASSLEATHER_ATTACK_SPEED_BONUS = 2;
+
+// Ass leather clothing copies the linen set's slots and behaviour, but every
+// fixed stat and every random property is twice as strong as linen. On top of
+// that, every piece carries the same flat attack speed bonus.
+function createAssLeatherClothingDefinition(id, name, slot, icon, equipSlots, description) {
+    const allowedSlots = Array.isArray(equipSlots) && equipSlots.length
+        ? equipSlots.slice()
+        : [slot];
+
+    return Object.freeze({
+        id: id,
+        name: name,
+        kind: ITEM_KINDS.Equipment,
+        slot: slot,
+        equipSlots: Object.freeze(allowedSlots),
+        stackable: false,
+        weight: 0.05,
+        rarity: ITEM_RARITIES.Common,
+        quality: 1,
+        durability: 10,
+        icon: icon,
+        stats: Object.freeze({ defence: 1 }),
+        bonusStats: Object.freeze({
+            attackSpeed: ASSLEATHER_ATTACK_SPEED_BONUS,
+        }),
+        statMultiplier: 6,
+        propertyMultiplier: 6,
+        description: description
+            || "Cured ass leather clothing. Twice as sturdy as linen, and cut for quicker strikes.",
     });
 }
 
@@ -2717,6 +2777,60 @@ const ITEM_DEFS = Object.freeze({
         ITEM_IDS.GILDED_ANKLET_I, "Gilded Anklet I", "ankle1", "gildedankleti",
         ["ankle1", "ankle2"]
     ),
+    [ITEM_IDS.ASSLEATHER_PANTS]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_PANTS, "Ass Leather Pants", "pants", "assleatherpants"
+    ),
+    [ITEM_IDS.ASSLEATHER_HOOD]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_HOOD, "Ass Leather Hood", "head", "assleatherhood"
+    ),
+    [ITEM_IDS.ASSLEATHER_MASK]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_MASK, "Ass Leather Mask", "face", "assleathermask"
+    ),
+    [ITEM_IDS.ASSLEATHER_NECKLACE]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_NECKLACE, "Ass Leather Necklace", "neck", "assleathernecklace"
+    ),
+    [ITEM_IDS.ASSLEATHER_SHIRT]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_SHIRT, "Ass Leather Shirt", "torso", "assleathershirt"
+    ),
+    [ITEM_IDS.ASSLEATHER_SHOULDERPADS]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_SHOULDERPADS, "Ass Leather Shoulderpads", "shoulders",
+        "assleathershoulderpads"
+    ),
+    [ITEM_IDS.ASSLEATHER_CLOAK]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_CLOAK, "Ass Leather Cloak", "back", "assleathercloak"
+    ),
+    [ITEM_IDS.ASSLEATHER_BELT]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_BELT, "Ass Leather Belt", "belt", "assleatherbelt"
+    ),
+    [ITEM_IDS.ASSLEATHER_POUCH]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_POUCH, "Ass Leather Pouch", "pounch", "assleatherpouch"
+    ),
+    [ITEM_IDS.ASSLEATHER_BASKET_BACKPACK]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_BASKET_BACKPACK, "Ass Leather Basket Backpack", "backpack",
+        "assleatherbasketbackpack", null,
+        "A sturdy ass leather bag for carrying equipment."
+    ),
+    [ITEM_IDS.ASSLEATHER_GLOVE_I]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_GLOVE_I, "Ass Leather Glove I", "glove1", "assleatherglovei",
+        ["glove1", "glove2"]
+    ),
+    [ITEM_IDS.ASSLEATHER_WRISTBAND_I]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_WRISTBAND_I, "Ass Leather Wristband I", "wrist1",
+        "assleatherwristbandi", ["wrist1", "wrist2"]
+    ),
+    [ITEM_IDS.ASSLEATHER_TROUSERS]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_TROUSERS, "Ass Leather Trousers", "pants", "assleathertrousers"
+    ),
+    [ITEM_IDS.ASSLEATHER_LEGGINGS]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_LEGGINGS, "Ass Leather Leggings", "legs", "assleatherleggings"
+    ),
+    [ITEM_IDS.ASSLEATHER_BOOTS]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_BOOTS, "Ass Leather Boots", "feet", "assleatherboots"
+    ),
+    [ITEM_IDS.ASSLEATHER_ANKLET_I]: createAssLeatherClothingDefinition(
+        ITEM_IDS.ASSLEATHER_ANKLET_I, "Ass Leather Anklet I", "ankle1", "assleatherankleti",
+        ["ankle1", "ankle2"]
+    ),
     ...METAL_VARIANT_ITEM_DEFS,
     ...METAL_POT_ITEM_DEFS,
     ...METAL_PAN_ITEM_DEFS,
@@ -2758,6 +2872,10 @@ const ITEM_STAT_DEFS = Object.freeze({
     flee: Object.freeze({
         label: "Flee",
         kind: "flat",
+    }),
+    attackSpeed: Object.freeze({
+        label: "Attack speed",
+        kind: "percentStat",
     }),
     critChance: Object.freeze({
         label: "Crit chance",

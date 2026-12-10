@@ -854,7 +854,13 @@ function getCombatAttackIntervalMs(combatant) {
         ? getEquippedWeaponAttackSpeedMultiplier()
         : 1;
     const speedSkillMultiplier = Math.max(0.01, speed / 100);
-    const totalSpeedMultiplier = Math.max(0.01, weaponSpeed * speedSkillMultiplier);
+    // Flat attack speed from equipped gear (AssLeather set) is stored in
+    // percentage points and stacks additively across pieces.
+    const gearSpeedMultiplier = 1 + getCombatGearStat("attackSpeed") / 100;
+    const totalSpeedMultiplier = Math.max(
+        0.01,
+        weaponSpeed * speedSkillMultiplier * gearSpeedMultiplier
+    );
     return Math.max(10, baseInterval / totalSpeedMultiplier);
 }
 
