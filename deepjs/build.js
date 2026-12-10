@@ -3243,6 +3243,11 @@ function runBuildingProduction(building, diff) {
         building.workPoints = 0;
         building.completed = true;
         markBuildingsChanged();
+        if (typeof noteAchievementEvent === "function") {
+            noteAchievementEvent("buildingCompleted", {
+                buildingId: building.defId,
+            });
+        }
         applyBuildingCompletion(building);
         if (typeof refreshBuildingInstanceRows === "function") {
             refreshBuildingInstanceRows();

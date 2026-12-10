@@ -6853,6 +6853,13 @@ function mainLoop(){
     );
     mainLoopRemainderMilliseconds -= diff * MILLISECONDS_PER_SECOND;
 
+    // Achievements are evaluated before automatic behavior can start a new
+    // action on this tick, so the 30-second idle achievement is not stolen by
+    // the DayDream auto-start. The tracker throttles its own heavy checks.
+    if (typeof updateAchievements === "function") {
+        updateAchievements(elapsedMilliseconds);
+    }
+
     // Count actions before production may finish or cancel them: sleep builds
     // up for the actions that were running during this interval.
     updateSleepyness(diff);

@@ -3464,6 +3464,13 @@ function updateTechnologyVisibility() {
     const buttons = document.querySelectorAll(".habit-node > .habit-skill");
     Array.prototype.forEach.call(buttons, function (button) {
         const node = button.parentElement;
+        // Achievement nodes are not technologies: their visibility never
+        // depends on a parent research level. They are managed by
+        // deepjs/achievements.js.
+        if (button.closest && button.closest(".achievement-tree")) {
+            if (node) node.hidden = false;
+            return;
+        }
         const parentList = node ? node.parentElement : null;
         if (!node || !parentList
             || !parentList.classList.contains("habit-children")) {

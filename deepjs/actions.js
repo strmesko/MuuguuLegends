@@ -2720,6 +2720,9 @@ function startTimedAction(action, options) {
     }
     if (typeof action.onStart === "function") action.onStart();
     actionStates[action.id] = Activity.Active;
+    if (typeof noteAchievementActivity === "function") {
+        noteAchievementActivity(action.id);
+    }
     // Restoration actions are recovery, never something to auto-resume.
     // Remember every started action so several can be resumed together.
     if ((!options || options.remember !== false)
@@ -3458,6 +3461,9 @@ function runTravelProduction(diff) {
 }
 
 function performAction(action) {
+    if (typeof noteAchievementActivity === "function") {
+        noteAchievementActivity(action.id);
+    }
     if (typeof isCombatActive === "function" && isCombatActive()) {
         logMessage("All actions are blocked during combat.");
         return;
@@ -3872,6 +3878,9 @@ function refreshActionButtons(silent) {
         if (visible && !wasVisible && !silent && action.availableMessage && getActionState(action.id) === Activity.Done) {
             logMessage(action.availableMessage);
             actionStates[action.id] = Activity.Idle;
+        }
+        if (visible && !wasVisible && typeof noteAchievementEvent === "function") {
+            noteAchievementEvent("actionUnlocked", { actionId: action.id });
         }
         actionVisibility[action.id] = visible;
 

@@ -1892,6 +1892,64 @@ ul.resource-tree li a:before {
     border-color: #d9c94a;
     color: #3d3300;
   }
+  /* Achievements use a golden trophy-board variant of the research tree. */
+  #achievementplace {
+    background-color: #fff3c4;
+    border: 1px solid rgb(211, 178, 74);
+  }
+  .achievement-tree {
+    background-color: #fff3c4;
+    background-image:
+      linear-gradient(rgba(180, 140, 30, .10) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180, 140, 30, .10) 1px, transparent 1px),
+      radial-gradient(circle at 50% 0%, rgba(255, 219, 110, .48), transparent 62%);
+    background-size: 24px 24px, 24px 24px, 100% 100%;
+    --habit-branch-color: #c9a227;
+    --habit-branch-glow: rgba(180, 140, 30, .60);
+  }
+  #achievementplace .habit-skill {
+    background-color: #ffe6a0;
+    border-color: #c9a227;
+    color: #4a3500;
+  }
+  #achievementplace .habit-skill .research-node-icon {
+    background: transparent;
+    color: #4a3500;
+  }
+  #achievementplace .habit-skill::after,
+  #achievementplace .achievement-node::after,
+  #achievementplace .achievement-category::after {
+    content: attr(data-progress);
+    background: #6b4d00;
+    border-color: #e8c65a;
+    color: #fff5c4;
+    box-shadow: 0 1px 3px rgba(70, 50, 0, .35);
+  }
+  #achievementplace .achievement-category {
+    background-color: #f6d878;
+    border-color: #b78f1f;
+    font-weight: bold;
+  }
+  #achievementplace .achievement-root {
+    background-color: #ffd75e;
+    border-color: #9a6b00;
+  }
+  #achievementplace .achievement-node.achievement-undiscovered {
+    filter: grayscale(.72);
+    opacity: .62;
+  }
+  #achievementplace .achievement-node.achievement-completed {
+    background-color: #b9ef83;
+    border-color: #5c8f24;
+    color: #173d08;
+    filter: none;
+    opacity: 1;
+  }
+  #achievementplace .achievement-node.achievement-completed::after {
+    background: #2f5a12;
+    border-color: #8fce58;
+    color: #eaffd6;
+  }
   .craftlist {
     position: absolute;
     left: 2px;
@@ -3639,6 +3697,32 @@ body.theme-dark .habit-tree {
 body.theme-dark #knowledgeplace,
 body.theme-dark #knowledgetree {
     background-color: #1b2431;
+}
+body.theme-dark #achievementplace,
+body.theme-dark #achievementtree {
+    background-color: #2b2616;
+}
+body.theme-dark #achievementplace .habit-skill {
+    background-color: #4a3d1f;
+    color: #f4e6b0;
+    border-color: #8c742f;
+}
+body.theme-dark #achievementplace .habit-skill::after,
+body.theme-dark #achievementplace .achievement-node::after,
+body.theme-dark #achievementplace .achievement-category::after {
+    background: #3b2f12;
+    color: #f0df9a;
+    border-color: #8c742f;
+}
+body.theme-dark #achievementplace .achievement-node.achievement-completed {
+    background-color: #3d5a25;
+    color: #eaffd0;
+    border-color: #7fa84d;
+}
+body.theme-dark #achievementplace .achievement-node.achievement-completed::after {
+    background: #22380d;
+    color: #d8f0bd;
+    border-color: #5f8a36;
 }
 body.theme-dark .habitcategorytitle,
 body.theme-dark .skillcategorytitle,

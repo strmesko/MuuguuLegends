@@ -218,6 +218,9 @@
             researchAutoStartBlocked: researchAutoStartBlocked === true,
             researchQueue: researchQueue.map(function (technology) { return technology.name; }),
             technologies: collectTechnologyData(),
+            achievements: typeof collectAchievementSaveData === "function"
+                ? collectAchievementSaveData()
+                : null,
             searchOpened: searchOpened,
             focusPoints: focusPoints,
             minPotentialBonusPercent: minPotentialBonusPercent,
@@ -565,6 +568,9 @@
             researchAutoStartBlocked: saveData.researchAutoStartBlocked === true,
             researchQueue: saveData.researchQueue ?? [],
             technologies: saveData.technologies ?? [],
+            // Old saves have no achievement block: restoreAchievementSaveData
+            // treats null as "nothing completed yet".
+            achievements: saveData.achievements ?? null,
             searchOpened: saveData.searchOpened ?? saveData.searchopened,
             focusPoints: saveData.focusPoints ?? 0,
             minPotentialBonusPercent: saveData.minPotentialBonusPercent ?? null,
@@ -869,6 +875,9 @@
             restoreAssPoison(saved.assPoisonStacks, saved.assPoisonRemaining);
         }
         restoreTechnologies(saved.technologies);
+        if (typeof restoreAchievementSaveData === "function") {
+            restoreAchievementSaveData(saved.achievements);
+        }
         minPotentialBonusPercent = saved.minPotentialBonusPercent
             ?? (NOT_SO_WORTHLESS_TECHNOLOGY.level * MIN_POTENTIAL_BONUS_PER_LEVEL);
         if (typeof clampAllPotentials === "function") {
@@ -1418,6 +1427,12 @@
             if (typeof renderBuildPanels === "function") renderBuildPanels();
             if (typeof refreshUnlockedContent === "function") {
                 refreshUnlockedContent();
+            }
+            // Old saves have no achievement ids. Re-evaluate them silently
+            // after the whole player/technology/building state is restored so
+            // already-earned milestones appear without a log flood.
+            if (typeof syncAchievementsAfterLoad === "function") {
+                syncAchievementsAfterLoad();
             }
             if (typeof renderGameClock === "function") renderGameClock();
         } finally {

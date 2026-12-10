@@ -1754,6 +1754,9 @@ function addResource(resourceId, amount, quality) {
     if (Number.isFinite(amount) && amount > 0) {
         stack.modify(amount, batchQuality);
         stack.amount += amount;
+        if (typeof noteAchievementEvent === "function") {
+            noteAchievementEvent("resourceGained", { resourceId: resourceId });
+        }
     }
     return true;
 }

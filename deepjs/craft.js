@@ -4485,12 +4485,22 @@ function canCraftOutputFit(recipe) {
 function addCraftedItem(item) {
     if (!player || !Array.isArray(player.equipinventory)) return false;
 
+    const noteCraft = function () {
+        if (typeof noteAchievementEvent === "function") {
+            noteAchievementEvent("craftedItem", {
+                itemId: item.itemId,
+                rarityId: item.rarityId,
+            });
+        }
+    };
+
     // Food stacks into an existing matching pile without using another slot.
     const stackIndex = getInventoryStackIndexForItem(item.itemId, item);
     if (stackIndex !== -1) {
         const stack = player.equipinventory[stackIndex];
         stack.count = Math.max(1, Math.floor(stack.count || 1))
             + Math.max(1, Math.floor(item.count || 1));
+        noteCraft();
         return true;
     }
 
@@ -4502,6 +4512,7 @@ function addCraftedItem(item) {
     for (let index = 0; index < slotCount; index++) {
         if (!player.equipinventory[index]) {
             player.equipinventory[index] = item;
+            noteCraft();
             return true;
         }
     }

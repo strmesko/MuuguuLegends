@@ -4086,7 +4086,7 @@ function restoreItemInstance(savedItem) {
 // created and equipped as soon as the slot is free. Called on a new game,
 // after loading a save and on every equipment render (which covers removing
 // the previous leaf by drag and drop).
-function ensurePantsEquipped(targetPlayer) {
+function ensurePantsEquipped(targetPlayer, options) {
     const character = targetPlayer || (typeof player !== "undefined" ? player : null);
     if (!character || !character.equipment) return null;
     if (character.equipment.pants) return null;
@@ -4095,5 +4095,15 @@ function ensurePantsEquipped(targetPlayer) {
         rarity: getRandomRarityId(),
     });
     character.equipment.pants = leaf;
+    // Removing the pants slot is the game's way of handing out a new Leaf of
+    // Nature. The achievement tracker only listens to the equipment render
+    // path, so loading an old save with an empty slot does not count as an
+    // intentional unequip. See deepjs/achievements.js.
+    if (options && options.achievementEvent === true
+        && typeof noteAchievementEvent === "function") {
+        noteAchievementEvent("leafOfNatureRefreshed", {
+            rarityId: leaf.rarityId,
+        });
+    }
     return leaf;
 }

@@ -3056,6 +3056,12 @@ class Technology {
         this.level += 1;
         this.grantRewards(player);
         if (typeof this.onComplete === "function") this.onComplete(player, this);
+        if (typeof noteAchievementEvent === "function") {
+            noteAchievementEvent("technologyResearched", {
+                technologyName: this.name,
+                level: this.level,
+            });
+        }
 
         if (this.level >= this.maxLevel) {
             this.status = TechnologyStatus.Completed;
@@ -3264,6 +3270,9 @@ const SKILL_EXPERIENCE_OPTIONS = Object.freeze({
             && entry.potential
             && LEARNABLE_SKILL_KEYS.includes(key)) {
             createSkillBar(key);
+            if (typeof noteAchievementEvent === "function") {
+                noteAchievementEvent("skillUnlocked", { skillKey: key });
+            }
         }
     },
     shouldLogLevelUp: function (entry, key) {

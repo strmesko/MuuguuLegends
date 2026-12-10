@@ -1259,7 +1259,9 @@ function updatePounchSlotVisibility() {
 function renderEquipmentItems() {
     if (typeof player === "undefined" || !player || !player.equipment) return;
 
-    if (typeof ensurePantsEquipped === "function") ensurePantsEquipped(player);
+    if (typeof ensurePantsEquipped === "function") {
+        ensurePantsEquipped(player, { achievementEvent: true });
+    }
 
     EQUIPMENT_SLOT_IDS.forEach(function (slotId) {
         const slot = document.getElementById("equipslot-" + slotId);
