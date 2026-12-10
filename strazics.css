@@ -1956,6 +1956,34 @@ ul.resource-tree li a:before {
     border-color: #8fce58;
     color: #eaffd6;
   }
+  /* Achievement names live in the tooltips, so every node is just the 32x32
+     icon inside the golden frame. Square nodes keep the tree compact and make
+     the connectors line up with the icon grid. */
+  #achievementplace .habit-skill {
+    flex: 0 0 auto;
+    width: 42px;
+    min-width: 42px;
+    max-width: 42px;
+    height: 42px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border-radius: 5px;
+  }
+  #achievementplace .habit-skill > .research-node-label {
+    display: none;
+  }
+  /* Category and root nodes use Font Awesome glyphs instead of 32px images,
+     so enlarge them to fill the same square. */
+  #achievementplace .habit-skill > .research-node-icon .fa {
+    font-size: 20px;
+  }
+  #achievementplace .habit-skill::after {
+    top: -8px;
+    right: -8px;
+    padding: 1px 4px;
+    font-size: 8px;
+  }
   .craftlist {
     position: absolute;
     left: 2px;
@@ -3712,6 +3740,12 @@ body.theme-dark #achievementplace .habit-skill {
     background-color: #4a3d1f;
     color: #f4e6b0;
     border-color: #8c742f;
+}
+body.theme-dark #achievementplace .habit-skill .research-node-icon {
+    color: #f4e6b0;
+}
+body.theme-dark #achievementplace .achievement-node.achievement-completed .research-node-icon {
+    color: #eaffd0;
 }
 body.theme-dark #achievementplace .habit-skill::after,
 body.theme-dark #achievementplace .achievement-node::after,

@@ -1011,6 +1011,9 @@ function createAchievementCategoryNode(category) {
     button.dataset.achievementCategory = category.id;
     button.dataset.progress = "0/" + category.achievements.length;
     button.setAttribute("aria-expanded", "true");
+    // The node is icon-only, so its name lives in the tooltip and the
+    // accessible label instead of visible text.
+    button.setAttribute("aria-label", category.name);
 
     const icon = document.createElement("span");
     icon.className = "research-node-icon";
@@ -1018,12 +1021,7 @@ function createAchievementCategoryNode(category) {
     glyph.className = "fa " + (category.iconClass || "fa-trophy");
     icon.appendChild(glyph);
 
-    const label = document.createElement("span");
-    label.className = "research-node-label";
-    label.textContent = category.name;
-
     button.appendChild(icon);
-    button.appendChild(label);
 
     button.addEventListener("click", function (event) {
         event.preventDefault();
@@ -1051,6 +1049,8 @@ function createAchievementNode(definition) {
     button.className = "habit-skill achievement-node achievement-undiscovered";
     button.dataset.achievementId = definition.id;
     button.dataset.progress = "0/1";
+    // Icon-only node: the full name, flavour and condition are in the tooltip.
+    button.setAttribute("aria-label", definition.name);
 
     const icon = document.createElement("span");
     icon.className = "research-node-icon";
@@ -1069,12 +1069,7 @@ function createAchievementNode(definition) {
     });
     icon.appendChild(image);
 
-    const label = document.createElement("span");
-    label.className = "research-node-label";
-    label.textContent = definition.name;
-
     button.appendChild(icon);
-    button.appendChild(label);
     node.appendChild(button);
     definition.element = button;
 
@@ -1094,17 +1089,13 @@ function createAchievementRootNode() {
     button.className = "habit-skill achievement-category achievement-root";
     button.dataset.progress = "0/0";
     button.setAttribute("aria-expanded", "true");
+    button.setAttribute("aria-label", "Trophy Cabinet");
 
     const icon = document.createElement("span");
     icon.className = "research-node-icon";
     icon.innerHTML = '<i class="fa fa-trophy"></i>';
 
-    const label = document.createElement("span");
-    label.className = "research-node-label";
-    label.textContent = "Trophy Cabinet";
-
     button.appendChild(icon);
-    button.appendChild(label);
     button.addEventListener("click", function (event) {
         event.preventDefault();
         const open = !node.classList.contains("open");
