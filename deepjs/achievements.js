@@ -22,6 +22,15 @@
 //     (the primary resource of each set; AssLeather clothes use Leather).
 //   * Old saves have no achievement block: nothing is pre-completed, then the
 //     first post-load evaluation silently backfills milestones already met.
+//   * Skill Issue condition text names the concrete first-XP source from the
+//     live addexp() call sites. Two skills have no call site in this build:
+//     nothing ever calls critomancy.addexp() or spiritspeak.addexp(), so their
+//     nodes honestly say the achievement is currently locked. Call of Nature
+//     completes when its 50th Spirit Speak use unlocks the skill, even before
+//     the first Commune with nature tick.
+//   * Action Figure condition text copies the real isVisible() checks (tool
+//     power, tile space, skills, technologies, buildings, combat/travel state)
+//     instead of paraphrasing them. Production actions stay excluded.
 
 const ACHIEVEMENT_IDLE_SECONDS = 30;
 const ACHIEVEMENT_EVALUATION_INTERVAL_MS = 500;
@@ -196,6 +205,102 @@ const ACHIEVEMENT_ACTION_NAMES = Object.freeze({
     south: "South Park Fan",
     east: "East of Eden",
     west: "Go West, Young Man",
+});
+
+// Concrete first-experience source for every learnable skill, keyed by the
+// LEARNABLE_SKILL_KEYS property name. Each text follows the matching addexp()
+// call site in classes.js / engine.js / actions.js / build.js / craft.js /
+// combat.js / npc.js. Skills a future patch adds fall back to the generic
+// condition text in the builder below.
+const ACHIEVEMENT_SKILL_FIRST_XP = Object.freeze({
+    exploration: "Use Explore on a tile that is not fully revealed, or Search on a revealed tile: both add 1 Exploration XP per second. Explore stays visible until the current tile is 100% revealed.",
+    forage: "Use Forage on a tile with hidden stuff: each batch adds Forage XP. The action becomes visible once effective Exploration is above 5 and Search has left hidden stuff on the tile.",
+    rest: "Use Rest while stamina is below maximum: the stamina restored by resting becomes Rest XP (and a tenth of it becomes Vitality XP).",
+    athletics: "Regain stamina through any regeneration (resting, idling or any other source): every restored stamina point adds that much Athletics XP.",
+    focus: "Use Focus while another action besides Rest or Sleep is running: the skipped seconds are added as Focus XP (at least 1). Requires enough mana for the skip.",
+    meditation: "Regenerate mana while below maximum (every tick, including idle, Rest and Sleep): each mana regeneration tick adds Meditation XP.",
+    wizardy: "Spend mana on Focus or Time shift: every point of mana actually spent adds 1 Wizardy XP.",
+    alchemy: "Use Make Mortar (20 Sand + 20 Clay on a water tile) or Make quick lime (3 Limestone on a water tile): each batch trains Alchemy. Both only require the starting Alchemy level 1.",
+    masonry: "Complete a building whose skill is Masonry (Smelter, Big Grinding stone, Stone road, Stone shed or Stone house): construction WorkPoints become Masonry XP. The Smelter is the earliest practical one.",
+    pottery: "Craft a Clay Pot (20 Clay in Craft -> Cultery) or complete the Clay House: the craft or construction grants Pottery XP.",
+    regeneration: "Regain HP while below maximum (natural HP regeneration every tick, including Rest and Sleep): each restored HP adds Regeneration XP.",
+    autism: "Use DayDream: it unlocks after 30 seconds with no timed action running, and each second adds Autism XP based on the average of INT, INS and SOU (INT must be above 1).",
+    science: "Research any technology: every research point applied to it also adds that much Science XP.",
+    traveling: "Travel to an adjacent tile with a movement button: each second of travel adds 1 Traveling XP. Movement buttons appear once the current tile is 100% explored.",
+    dreammastery: "Use Sleep: each second asleep adds DreamMastery XP. Sleep becomes visible once Sleepyness rises above 750 - DreamMastery.",
+    survival: "Craft any tool (for example a Handy Stick from 1 Stick) or complete a Survival building: the craft or construction grants Survival XP.",
+    ropemaking: "Use Make fibers (Survival 5 plus Survival 101 level 1, with Grass, Hemp, Cotton or Flax): each batch grants 3 Ropemaking XP.",
+    tailoring: "Use Make fibers (Survival 5 plus Survival 101 level 1) or craft leaf clothing (Survival 101 level 4+): both grant Tailoring XP.",
+    fishing: "Use Fish on a fresh- or salt-water tile while carrying a tool with at least 1 Fishing power (Flint Spear or Simple fishing pole): every caught fish grants Fishing XP.",
+    carpentry: "Use Make shafts (1 Stick) or craft cutlery: each batch grants Carpentry XP. Constructing carpentry buildings such as the WorkBench also trains it.",
+    architecture: "Complete or improve any building: non-Architecture projects also grant Architecture XP for the same WorkPoints, so the first finished building unlocks it.",
+    gardening: "Use Trees Harvest on a tile with a fruit or nut tree: each second grants Gardening XP. The action unlocks after the character experiences hunger once.",
+    farming: "Use Harvest crops on a ripe Farm crop field or planted tree: each harvest grants Farming XP. Improve crops also trains it from Farming 10.",
+    social: "Talk to an NPC on the current tile and finish the conversation: the Favor gained is added as Social XP.",
+    jewerly: "Cut a raw gemstone with Carve gemstone in Craft -> Jewelry, or craft a ring from a gemstone: the craft grants Jewelry XP. Raw gemstones drop from Mining at level 50+.",
+    digging: "Use Dig on a tile with diggable space (EmptySpace, Grass, Bushes, Moss, Sand, Clay, FertileLand, Swamp or Tar): each batch grants Digging XP. The starting Handy Stick already gives Digging power 1.",
+    lumberjack: "Use Cut Tree on a tile with trees while carrying a tool with at least 1 Chopping power (Stone Axe or better): each second grants Lumberjack XP.",
+    mining: "Use Mining on a tile with mineable space (Rock, Ice, Iron, Copper, Gold, Marble, Obsidian/Magma, Coral or Tin) while carrying a tool with at least 1 Mining power (Flint Pickaxe or metal pickaxe): each batch grants Mining XP.",
+    smithing: "Smelt Copper, Tin, Iron or Gold ore, or make metal parts, at a completed Smelter: each batch grants Smithing XP. The Smelter supplies the required Smelt power.",
+    clockworks: "Make clock gears at a completed Smelter from metal bars, plates and nails: the action needs Clockworks level 1 and grants Clockworks XP.",
+    cooking: "Cook any affordable dish in the Craft tab (for example Flat bread from 1 flour on a water tile) or press oil at an Oil press: both grant Cooking XP.",
+    milling: "Use Grind Flour at a completed Big Grinding stone with seeds in the inventory: each batch grants Milling XP.",
+    tactics: "Fight a mob: every landed hit grants 1 Tactics XP and winning the fight grants 5 more.",
+    anatomy: "Fight a mob: every landed hit grants 1 Anatomy XP and winning the fight grants 5 more.",
+    dodging: "Let a mob miss you in combat: each miss grants 1 Dodging XP, and winning a fight grants 2 more.",
+    bullseye: "Land a critical hit (2 Bullseye XP) or win a fight (2 XP). Critical chance comes from Luck, Tactics, Bullseye and gear.",
+    axechopping: "Land a hit while holding an axe or pickaxe: the damage dealt becomes Axe chopping XP (double if both hands use the same skill).",
+    swordsswingin: "Land a hit while holding a sword: the damage dealt becomes Swords swingin XP (double if both hands use the same skill).",
+    knifesstabbing: "Land a hit while holding a knife (Flint Knife): the damage dealt becomes Knifes stabbing XP.",
+    spearsspooning: "Land a hit while holding a spear (Flint Spear) or the starting Handy Stick, which uses the same skill: the damage dealt becomes Spears spooning XP.",
+    brawlbaps: "Land a hit with both hands empty: the damage dealt becomes Brawl Baps XP.",
+    hammerscrushworks: "Land a hit while holding a hammer or shovel (Stone Hammer): the damage dealt becomes Hammers crushworks XP.",
+    dodgedancing: "Let a mob miss you in combat: each miss grants Dodge dancing XP equal to the attacker's base hit chance.",
+    critomancy: "No experience source exists in this build: nothing calls critomancy.addexp(), and critical hits train Bullseye instead. The achievement remains locked until a source is added.",
+    spiritspeak: "No experience source exists in this build: casting Spirit Speak only counts spiritSpeakUses and never calls spiritspeak.addexp(). The achievement remains locked until a source is added.",
+    digestomancy: "Eat any food: Digestomancy gains XP equal to the hunger actually added after multipliers and the hunger cap.",
+    manaspanking: "Spend mana into negative values so mana overspend damage is dealt (Focus and Time shift can do this): ManaSpanking gains XP equal to the damage taken.",
+    hacking: "Deal damage in combat: each point of damage grants 5 Hacking XP, plus extra for armour-ignoring damage. Critical hits and the Hacking minimum damage both count as armour-ignoring.",
+    callofnature: "Cast Spirit Speak 50 times (in or out of combat) to unlock Call of Nature, then use Commune with nature: each second grants Call of Nature XP. The 50th cast alone also completes this achievement.",
+});
+
+// Real visibility conditions for every Action Figure node, keyed by action id.
+// Each entry mirrors the action's isVisible() in actions.js (plus the helper
+// predicates it calls) and deliberately leaves out enabled/stamina details
+// that only decide whether the visible button can be pressed right now.
+const ACHIEVEMENT_ACTION_UNLOCK_TEXT = Object.freeze({
+    focus: "Always visible on the action bar (its visibility check returns true). It is only usable while another action besides Rest or Sleep is running and enough mana is available.",
+    timeshift: "Visible once one Focus skip covers at least 24 in-game hours: sqrt(INT * Focus) * action effectiveness / 10 * focus-timeskip bonus must reach 1440 seconds.",
+    spiritspeak: "Visible whenever no combat is active. It is usable outside combat with missing HP and after its 3-second cooldown; the in-combat version is a separate skill button.",
+    forcesleep: "Visible once effective DreamMastery is above 100 (skill level plus equipment bonuses).",
+    caloriesbooster: "Visible once effective Digestomancy reaches level 10.",
+    vitaminsrush: "Visible once effective Digestomancy reaches level 5.",
+    manadigestion: "Visible once effective Digestomancy reaches level 40.",
+    entercombat: "Visible at character level 2 or higher while not traveling and not already in combat.",
+    trainwithdummy: "Visible while standing on a tile with a completed Target dummy building, and not traveling or in combat.",
+    talktonpc: "Visible while standing on a tile that has at least one NPC, and not traveling, in combat or already in a dialogue.",
+    gift: "Visible while standing on a tile with an NPC, not traveling, in combat or in a dialogue. It only becomes clickable when you carry a giftable item.",
+    explore: "Visible while the current tile is less than 100% revealed.",
+    search: "Visible while the current tile is more than 1% revealed and investigated is lower than revealed.",
+    forage: "Visible once effective Exploration is above 5 and the current tile has hidden stuff left (Search produces it).",
+    fish: "Visible on a tile with fresh or salt water (Water/SaltWater space, a river or a Lake/Ocean/Sea tile) when a carried tool gives at least 1 Fishing power (Flint Spear, Simple fishing pole, ...) and stamina is at least 1.",
+    treesharvest: "Visible after the character has experienced hunger at least once and the current tile has a harvestable fruit or nut tree.",
+    harvestcrops: "Visible when the current tile has at least one ripe Farm crop field or ripe planted tree.",
+    improvecrops: "Visible at effective Farming 10+ when the current tile has at least one completed Farm crop field.",
+    improvetrees: "Visible at effective Farming 10+ when the current tile has at least one completed planted tree.",
+    cuttree: "Visible when the current tile has cuttable trees, the tile allows cutting and a carried tool gives at least 1 Chopping power (Stone Axe or better).",
+    treebender: "Visible when the current tile has cuttable trees and effective Call of Nature is 30+ and Lumberjack is 20+.",
+    dig: "Visible when stamina covers the Dig cost, a carried tool gives at least 1 Digging power (the starting Handy Stick does) and the tile contains diggable space (EmptySpace, Grass, Bushes, Moss, Sand, Clay, FertileLand, Swamp or Tar).",
+    mining: "Visible when stamina covers the Mining cost, a carried tool gives at least 1 Mining power (Flint Pickaxe or a metal pickaxe) and the tile contains mineable space (Rock, Ice, Iron, Copper, Gold, Marble, Obsidian/Magma, Coral or Tin).",
+    research: "Visible after research has been started at least once: selecting a technology in the Research tab calls beginResearch(), which sets researchUnlocked. The first technology, Lazy basics, needs Autism level 1.",
+    rest: "Visible while stamina is below maximum, or at Meditation 10+ while mana is below maximum.",
+    sleep: "Visible once Sleepyness rises above the Sleep threshold of 750 - DreamMastery, or while already sleeping.",
+    daydream: "Visible after 30 seconds with no timed action running; the idle timer resets whenever any timed action is active.",
+    communewithnature: "Visible after Call of Nature is unlocked by casting Spirit Speak 50 times (in or out of combat). The unlock flag stays set permanently, so the action then stays visible.",
+    north: "Visible once the current tile is 100% explored (movement requires currentTile.revealed >= 100).",
+    south: "Visible once the current tile is 100% explored (movement requires currentTile.revealed >= 100).",
+    east: "Visible once the current tile is 100% explored (movement requires currentTile.revealed >= 100).",
+    west: "Visible once the current tile is 100% explored (movement requires currentTile.revealed >= 100).",
 });
 
 const ACHIEVEMENT_TECH_NAMES = Object.freeze({
@@ -818,8 +923,9 @@ function buildAchievementDefinitions() {
                 category: "skills",
                 name: ACHIEVEMENT_SKILL_NAMES[skillKey]
                     || ("Skillful: " + displayName),
-                conditionText: "Unlock the " + displayName
-                    + " skill by gaining its first experience point.",
+                conditionText: ACHIEVEMENT_SKILL_FIRST_XP[skillKey]
+                    || ("Unlock the " + displayName
+                        + " skill by gaining its first experience point."),
                 flavor: skillKey === "autism"
                     ? "Hyperfocus has entered the chat. The Autism skill bar exists now."
                     : "",
@@ -850,8 +956,9 @@ function buildAchievementDefinitions() {
                 category: "actions",
                 name: ACHIEVEMENT_ACTION_NAMES[actionId]
                     || ("Budget Hero: " + label),
-                conditionText: "Unlock the \"" + label
-                    + "\" action by meeting its visibility requirement.",
+                conditionText: ACHIEVEMENT_ACTION_UNLOCK_TEXT[actionId]
+                    || ("Unlock the \"" + label
+                        + "\" action by meeting its visibility requirement."),
                 condition: function () {
                     return isAchievementActionKnown(actionId);
                 },
