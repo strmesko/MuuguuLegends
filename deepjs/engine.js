@@ -2563,10 +2563,18 @@ function getCallOfNatureManaCostPerSecond() {
     return getCallOfNatureActionPower() * CALL_OF_NATURE_MANA_FRACTION;
 }
 
-function rollScaledChance(chancePerSecond, seconds) {
+// One random check per event per production tick. A successful check returns
+// a uniform 0..1 value that the caller uses to pick the outcome, so an event
+// such as the HP/mana restore or the terrain shift never needs a second roll
+// in the same tick. Returns null when the event does not happen.
+function rollCallOfNatureEvent(chancePerSecond, seconds) {
     const chance = Math.max(0, Math.min(1, Number(chancePerSecond) || 0));
     const duration = Math.max(0, Number(seconds) || 0);
-    return Math.random() < (1 - Math.pow(1 - chance, duration));
+    const eventChance = 1 - Math.pow(1 - chance, duration);
+    if (!(eventChance > 0)) return null;
+    const roll = Math.random();
+    if (roll >= eventChance) return null;
+    return roll / eventChance;
 }
 
 function getCallOfNatureTileTreeCount(tile) {
@@ -2595,8 +2603,9 @@ function restoreCallOfNatureSearchUnits(tile) {
 }
 
 // One randomly chosen vegetation step. The number of converted objects grows
-// with every 50 levels above 50.
-function convertCallOfNatureTerrain(tile, level) {
+// with every 50 levels above 50. The step comes from the event roll instead of
+// a second random check, so one tick never rolls the terrain event twice.
+function convertCallOfNatureTerrain(tile, level, eventRoll) {
     if (!tile || !tile.space) return null;
 
     const steps = [
@@ -2608,7 +2617,8 @@ function convertCallOfNatureTerrain(tile, level) {
     });
     if (steps.length === 0) return null;
 
-    const step = steps[Math.floor(Math.random() * steps.length)];
+    const outcome = Math.max(0, Math.min(1, Number(eventRoll) || 0));
+    const step = steps[Math.min(steps.length - 1, Math.floor(outcome * steps.length))];
     const requested = 1 + Math.floor(
         Math.max(0, Number(level) - 50) / 50
     );
@@ -2669,10 +2679,13 @@ function runCommuneWithNatureProduction(diff) {
     const tile = typeof currentTile !== "undefined" ? currentTile : null;
     if (!tile) return;
 
-    // Level 10: restore a little HP or mana.
-    if (level >= 10
-        && rollScaledChance(CALL_OF_NATURE_HP_MANA_CHANCE, seconds)) {
-        const useMana = Math.random() < 0.5;
+    // Level 10: restore a little HP or mana. One roll decides both whether
+    // the event happens and which resource it restores.
+    const hpManaRoll = level >= 10
+        ? rollCallOfNatureEvent(CALL_OF_NATURE_HP_MANA_CHANCE, seconds)
+        : null;
+    if (hpManaRoll !== null) {
+        const useMana = hpManaRoll < 0.5;
         if (useMana) {
             const maxMana = Math.max(0, Number(player.maxmana) || 0);
             const before = Math.max(0, Number(player.mana) || 0);
@@ -2703,9 +2716,9 @@ function runCommuneWithNatureProduction(diff) {
     // Level 20: fairies may appear on a tile with trees, at most three.
     if (level >= 20
         && getCallOfNatureTileTreeCount(tile) > 0
-        && rollScaledChance(CALL_OF_NATURE_FAIRY_CHANCE, seconds)
         && typeof getNpcsAtTile === "function"
-        && typeof spawnNpc === "function") {
+        && typeof spawnNpc === "function"
+        && rollCallOfNatureEvent(CALL_OF_NATURE_FAIRY_CHANCE, seconds) !== null) {
         const fairies = getNpcsAtTile(tile.x, tile.y).filter(function (npc) {
             return npc && npc.type === NPC_TYPE_IDS.FAIRY;
         }).length;
@@ -2715,9 +2728,15 @@ function runCommuneWithNatureProduction(diff) {
         }
     }
 
-    // Level 50: recover search units and slowly reshape the land.
+    // Level 50: recover search units and slowly reshape the land. Each event
+    // makes its own single check per tick; the terrain check also picks the
+    // vegetation step from the same roll.
     if (level >= 50) {
-        if (rollScaledChance(CALL_OF_NATURE_SEARCH_CHANCE, seconds)) {
+        const searchRoll = rollCallOfNatureEvent(
+            CALL_OF_NATURE_SEARCH_CHANCE,
+            seconds
+        );
+        if (searchRoll !== null) {
             const restored = restoreCallOfNatureSearchUnits(tile);
             if (restored > 0) {
                 logMessage("The land reveals " + round2(restored)
@@ -2725,8 +2744,12 @@ function runCommuneWithNatureProduction(diff) {
             }
         }
 
-        if (rollScaledChance(CALL_OF_NATURE_TERRAIN_CHANCE, seconds)) {
-            const change = convertCallOfNatureTerrain(tile, level);
+        const terrainRoll = rollCallOfNatureEvent(
+            CALL_OF_NATURE_TERRAIN_CHANCE,
+            seconds
+        );
+        if (terrainRoll !== null) {
+            const change = convertCallOfNatureTerrain(tile, level, terrainRoll);
             if (change) {
                 logMessage("Nature shifts " + change.amount + " "
                     + change.from + " into " + change.to + ".");
