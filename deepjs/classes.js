@@ -2258,6 +2258,72 @@ const CORE_STAT_COUNT = 10;
 const CORE_STAT_NAMES = ["str", "agi", "vit", "per", "int", "ins", "sou", "cha", "luck", "speed"];
 const LEARNABLE_SKILL_KEYS = ["exploration", "forage", "rest", "athletics", "focus", "meditation", "wizardy", "alchemy", "masonry", "pottery", "regeneration", "autism", "science", "traveling", "dreammastery", "survival", "ropemaking", "tailoring", "fishing", "carpentry", "architecture", "gardening", "farming", "social", "jewerly", "digging", "lumberjack", "mining", "smithing", "clockworks", "cooking", "milling", "tactics", "anatomy", "dodging", "bullseye", "axechopping", "swordsswingin", "knifesstabbing", "spearsspooning", "brawlbaps", "hammerscrushworks", "dodgedancing", "critomancy", "spiritspeak", "digestomancy", "manaspanking", "hacking", "callofnature"];
 
+// Stats & Skills categories. Every learnable skill belongs to exactly one
+// category, and the order inside a category follows LEARNED_SKILLS (engine.js)
+// so the panel keeps its original ordering. This is data only: the panel in
+// elements.js builds it lazily, so adding a skill here is enough to show it in
+// the right section (an unknown key falls back to an "Other" section).
+//
+//   Combat    - fighting, weapons, criticals and armour breaking
+//   Knowledge - mind, learning and research
+//   Labor     - gathering raw materials, building and heavy crafting
+//   Magic     - mana, spirits, sleep and arcane crafts
+//   Survival  - staying alive, moving and feeding yourself
+//   Crafting  - fine goods, clothes, food processing
+//   Social    - dealing with other people
+const SKILL_CATEGORIES = Object.freeze([
+    {
+        id: "combat",
+        name: "Combat",
+        skills: [
+            "tactics", "anatomy", "dodging", "bullseye",
+            "axechopping", "swordsswingin", "knifesstabbing",
+            "spearsspooning", "brawlbaps", "hammerscrushworks",
+            "dodgedancing", "critomancy", "hacking",
+        ],
+    },
+    {
+        id: "knowledge",
+        name: "Knowledge",
+        skills: ["focus", "autism", "science"],
+    },
+    {
+        id: "labor",
+        name: "Labor",
+        skills: [
+            "masonry", "pottery", "carpentry", "architecture",
+            "digging", "lumberjack", "mining", "smithing", "clockworks",
+        ],
+    },
+    {
+        id: "magic",
+        name: "Magic",
+        skills: [
+            "meditation", "wizardy", "alchemy", "dreammastery",
+            "spiritspeak", "callofnature", "manaspanking",
+        ],
+    },
+    {
+        id: "survival",
+        name: "Survival",
+        skills: [
+            "exploration", "forage", "rest", "regeneration", "athletics",
+            "traveling", "survival", "fishing", "farming", "gardening",
+            "digestomancy",
+        ],
+    },
+    {
+        id: "crafting",
+        name: "Crafting",
+        skills: ["ropemaking", "tailoring", "jewerly", "cooking", "milling"],
+    },
+    {
+        id: "social",
+        name: "Social",
+        skills: ["social"],
+    },
+]);
+
 // Every edible resource is bound to one core stat for the whole playthrough.
 // The binding is rolled once when a new game starts and is stored in saves.
 // Herbs use the same binding even when they are not edible (medical, spice,

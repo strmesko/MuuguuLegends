@@ -1343,6 +1343,10 @@ function getSkillBarKey(skillName){
     const aliases = {
         Vitality: "vit",
         Perception: "per",
+        // The displayed name of the `jewerly` skill uses the other spelling;
+        // without this alias updateSkillGUI would create a duplicate bar.
+        Jewelry: "jewerly",
+        Jewerly: "jewerly",
     };
     return aliases[skillName] || String(skillName).toLowerCase().replace(/\s+/g, "");
 }
@@ -1365,10 +1369,167 @@ function ensureSkillsDivider(){
     divider.className = 'skills-divider';
     divider.innerText = '꧁≋⌇〜⋆⌁⤳✧⌁〜〜⌁⤳〜⋆≋⌇꧂';
 
+    // Categories wrap every skill row, so the divider sits before the whole
+    // category block; fall back to the first loose skill row for old states.
+    const categories = document.getElementById('skillcategories');
+    if (categories) {
+        skillsTab.insertBefore(divider, categories);
+        return;
+    }
     const firstSkill = Array.from(skillsTab.children).find(function (element) {
         return element.dataset.skillGroup === "skill";
     });
     skillsTab.insertBefore(divider, firstSkill || null);
+}
+
+// Skill categories live in deepjs/classes.js (SKILL_CATEGORIES). Keys missing
+// from the map land in a trailing "Other" section instead of disappearing.
+const SKILL_FALLBACK_CATEGORY = Object.freeze({
+    id: "other",
+    name: "Other",
+    skills: [],
+});
+
+function getSkillCategoryDefinition(skillKey) {
+    if (typeof SKILL_CATEGORIES !== "undefined") {
+        for (let index = 0; index < SKILL_CATEGORIES.length; index++) {
+            const category = SKILL_CATEGORIES[index];
+            if (category.skills.indexOf(skillKey) !== -1) return category;
+        }
+    }
+    return SKILL_FALLBACK_CATEGORY;
+}
+
+function getSkillCategoryIndex(skillKey) {
+    const category = getSkillCategoryDefinition(skillKey);
+    if (!category || !category.skills) return -1;
+    return category.skills.indexOf(skillKey);
+}
+
+const collapsedSkillCategories = Object.create(null);
+
+function applySkillCategoryCollapsed(section, title, key, name, collapsed) {
+    collapsedSkillCategories[key] = !!collapsed;
+    section.classList.toggle('collapsed', !!collapsed);
+    title.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    title.setAttribute('data-tooltip',
+        'Click to hide/show ' + name + ' skills.');
+}
+
+function createSkillCategoryTitle(section, category) {
+    const title = document.createElement('div');
+    title.className = 'skillcategorytitle skillcollapsible';
+    title.innerText = category.name;
+    title.setAttribute('role', 'button');
+    title.setAttribute('tabindex', '0');
+
+    const toggle = function () {
+        applySkillCategoryCollapsed(
+            section,
+            title,
+            category.id,
+            category.name,
+            !section.classList.contains('collapsed')
+        );
+    };
+
+    title.addEventListener('click', toggle);
+    title.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        toggle();
+    });
+
+    applySkillCategoryCollapsed(
+        section,
+        title,
+        category.id,
+        category.name,
+        !!collapsedSkillCategories[category.id]
+    );
+    return title;
+}
+
+function createSkillCategorySection(category) {
+    const section = document.createElement('div');
+    section.className = 'skillcategory';
+    section.id = 'skillcategory-' + category.id;
+    // Categories stay out of the layout until a skill is actually shown in
+    // them, so a fresh character does not see empty headings.
+    section.hidden = true;
+
+    section.appendChild(createSkillCategoryTitle(section, category));
+
+    const content = document.createElement('div');
+    content.className = 'skillcategorycontent';
+    content.id = 'skillcategorycontent-' + category.id;
+    section.appendChild(content);
+    return section;
+}
+
+function ensureSkillCategories() {
+    let container = document.getElementById('skillcategories');
+    if (container) return container;
+
+    container = document.createElement('div');
+    container.className = 'skillcategories';
+    container.id = 'skillcategories';
+    skillsTab.appendChild(container);
+
+    if (typeof SKILL_CATEGORIES !== 'undefined') {
+        SKILL_CATEGORIES.forEach(function (category) {
+            container.appendChild(createSkillCategorySection(category));
+        });
+    }
+    return container;
+}
+
+function getSkillCategoryContent(skillKey) {
+    const category = getSkillCategoryDefinition(skillKey);
+    if (!category) return null;
+
+    const container = ensureSkillCategories();
+    let section = document.getElementById('skillcategory-' + category.id);
+    if (!section) {
+        // Unknown skills (or a future category added late) go last.
+        section = createSkillCategorySection(category);
+        container.appendChild(section);
+    }
+    section.hidden = false;
+    return document.getElementById('skillcategorycontent-' + category.id);
+}
+
+function getSkillRowKey(row) {
+    return String(row && row.id ? row.id : '').replace(/^skillsplace/, '');
+}
+
+// Bars can be created in any order (level-ups, save restores, old saves), so
+// every insertion keeps the original within-category order from the map.
+function insertSkillBarInCategory(content, skillPlace, skillKey) {
+    const newIndex = getSkillCategoryIndex(skillKey);
+    if (newIndex < 0) {
+        content.appendChild(skillPlace);
+        return;
+    }
+
+    const rows = Array.prototype.slice.call(content.querySelectorAll('.skillsbar'));
+    for (let index = 0; index < rows.length; index++) {
+        const row = rows[index];
+        const rowIndex = getSkillCategoryIndex(getSkillRowKey(row));
+        if (rowIndex === -1 || rowIndex > newIndex) {
+            content.insertBefore(skillPlace, row);
+            return;
+        }
+    }
+    content.appendChild(skillPlace);
+}
+
+function refreshSkillCategoryStripes(content) {
+    if (!content) return;
+    Array.prototype.forEach.call(content.querySelectorAll('.skillsbar'), function (row, index) {
+        row.classList.remove('skillsbar-skill-even', 'skillsbar-skill-odd');
+        row.classList.add(index % 2 === 0 ? 'skillsbar-skill-even' : 'skillsbar-skill-odd');
+    });
 }
 
 const SKILL_DISPLAY_NAMES = Object.freeze({
@@ -1430,10 +1591,20 @@ function createSkillBar(skillName){
     skillBar.id = 'skillbar' + skillKey;
     skillPlace.innerText = displayName;
     skillBar.innerHTML = "\200";
+    const skillParent = skillGroup === "skill"
+        ? getSkillCategoryContent(skillKey)
+        : null;
     if (skillGroup === "skill") ensureSkillsDivider();
-    skillsTab.appendChild(skillPlace);
+    if (skillParent) {
+        insertSkillBarInCategory(skillParent, skillPlace, skillKey);
+    } else {
+        skillsTab.appendChild(skillPlace);
+    }
     skillPlace.appendChild(skillBarBackground);
     skillBarBackground.appendChild(skillBar);
+    // Stripe rows by their position inside the category, no matter in which
+    // order the bars were created (level-ups, save restore, old saves).
+    refreshSkillCategoryStripes(skillParent);
     // Power sections always stay at the bottom, below every skill.
     moveToolPowersToEnd();
 }

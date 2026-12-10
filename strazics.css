@@ -1040,6 +1040,51 @@ body{font-size:max(6px,1em);}
   user-select: none;
   pointer-events: none;
 }
+/* Collapsible skill categories in the Stats & Skills panel. The header
+   deliberately reuses the exact font family and size of the skill rows:
+   `.skillsbar` inherits `max(6px, 0.7em) "SimSun"` from `.lefttabs`. */
+.skillcategories {
+  width: 100%;
+  box-sizing: border-box;
+}
+.skillcategory {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 2px 0;
+  border: 1px solid #9ec4ff;
+  border-radius: 4px;
+  background-color: #f2f8ff;
+  overflow: hidden;
+}
+.skillcategory[hidden] {
+  display: none;
+}
+.skillcategorytitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  font: inherit;
+  color: #23406b;
+  background-color: #cfe2ff;
+  border-bottom: 1px solid #9ec4ff;
+  cursor: pointer;
+  user-select: none;
+}
+.skillcategorytitle.skillcollapsible::before {
+  content: "\25BC";
+  font-size: 0.75em;
+  line-height: 1;
+}
+.skillcategory.collapsed > .skillcategorytitle.skillcollapsible::before {
+  content: "\25B6";
+}
+.skillcategory.collapsed > .skillcategorycontent {
+  display: none;
+}
+.skillcategorycontent {
+  width: 100%;
+}
 .toolpowers-title,
 .housepowers-title {
   margin: 3px 2px 1px;
@@ -3562,6 +3607,8 @@ body.theme-dark .skillsbar-odd,
 body.theme-dark .skillsbar-skill-even,
 body.theme-dark .skillsbar-skill-odd,
 body.theme-dark .statprogress,
+body.theme-dark .skillcategory,
+body.theme-dark .skillcategorycontent,
 body.theme-dark .toolpower-row,
 body.theme-dark .housepower-row,
 body.theme-dark .habitsplace,
@@ -3594,6 +3641,7 @@ body.theme-dark #knowledgetree {
     background-color: #1b2431;
 }
 body.theme-dark .habitcategorytitle,
+body.theme-dark .skillcategorytitle,
 body.theme-dark .equipheader,
 body.theme-dark .equipgrouptitle {
     background-color: #2a3a2a;
