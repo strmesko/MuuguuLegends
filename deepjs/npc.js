@@ -843,6 +843,30 @@ function performNpcFairyForage(npc) {
     return batchesTotal > 0;
 }
 
+// The noon pass is the daily social-impact update: every NPC gains potential
+// in all learnable skills and friendly fairies forage on their tile. Fairy
+// foraging is by far the expensive part (dozens of forage rolls, map refresh
+// and GUI updates per day), so it is the deterministic signal used by the
+// clock banner. A single day without foraging stays silent, while a multi-day
+// catch-up counts as slow because every day repeats the whole pass. The page
+// is single threaded, so the banner cannot be based on measured duration
+// without blocking first.
+function isNpcDailySocialImpactSlow(days) {
+    const dayCount = Math.max(0, Math.floor(Number(days) || 0));
+    if (dayCount <= 0 || !npcs.length) return false;
+    if (dayCount > 1) return true;
+
+    return npcs.some(function (npc) {
+        if (!npc || !isNpcFriend(npc) || npc.type !== NPC_TYPE_IDS.FAIRY) {
+            return false;
+        }
+        const tile = getNpcWorldTile(npc);
+        return !!tile
+            && Number(tile.hiddenstuff) > 0
+            && getNpcForagePower(npc, tile) > 0;
+    });
+}
+
 function processNpcDailyNoon(days) {
     const dayCount = Math.max(0, Math.floor(Number(days) || 0));
     if (dayCount <= 0) return 0;

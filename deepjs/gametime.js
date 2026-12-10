@@ -582,8 +582,15 @@ function advanceGameClock(seconds, options) {
     if (currentNoonDay > previousNoonDay
         && typeof processNpcDailyNoon === "function") {
         const elapsedDays = currentNoonDay - previousNoonDay;
+        // Skip the workload probe when no banner will be shown (time skips
+        // and offline catch-up run the task directly).
+        const slowSocialImpact = !shouldSkipCalcBanner({ skipBanner: skipBanner })
+            && typeof isNpcDailySocialImpactSlow === "function"
+            && isNpcDailySocialImpactSlow(elapsedDays);
         queueCalcTask(
-            "Calculating daily calculation",
+            slowSocialImpact
+                ? "Calculating social impacts"
+                : "Calculating daily calculation",
             function () {
                 processNpcDailyNoon(elapsedDays);
             },
