@@ -1293,6 +1293,8 @@ const ACTIONS = [
         isVisible: function () {
             return typeof hasCuttableTrees === "function"
                 && hasCuttableTrees()
+                && (typeof isCutTreeAllowedOnTile !== "function"
+                    || isCutTreeAllowedOnTile())
                 && typeof getCharacterToolPower === "function"
                 && getCharacterToolPower("chopping") >= 1;
         },

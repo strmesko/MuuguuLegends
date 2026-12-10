@@ -5735,6 +5735,15 @@ function runCutTreeProduction(diff) {
     const tile = getCutTreeTile();
     if (!tile || !hasCuttableTrees(tile)) return;
 
+    // Elven Forest forbids felling its trees. This guard also covers an action
+    // that was already running when the player arrived on the tile.
+    if (typeof isCutTreeAllowedOnTile === "function"
+        && !isCutTreeAllowedOnTile(tile)) {
+        logMessage("The elves do not allow cutting trees in their forest.");
+        stopTimedAction(getAction("cuttree"));
+        return;
+    }
+
     if (typeof getCharacterToolPower !== "function"
         || getCharacterToolPower("chopping") < 1) {
         logMessage("You need at least 1 Chopping power to cut trees");

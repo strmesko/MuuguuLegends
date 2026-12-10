@@ -39,6 +39,7 @@ const BUILDING_IDS = Object.freeze({
     TANNING_TUB: "tanning-tub",
     WATER_WHEEL: "water-wheel",
     WIND_WHEEL: "wind-wheel",
+    A_TREE_HOUSE: "a-tree-house",
 });
 
 const BUILDING_CATEGORY = Object.freeze({
@@ -799,6 +800,33 @@ const BUILDING_DEFS = Object.freeze({
         iconClass: "fa-home",
         effectText: "Provides 15 RoomSpace.",
     }),
+    // Tree house: an Elven Forest dwelling grown from the living trees.
+    // "Call of Nature" is a skill, not an item, so its 80-point build
+    // requirement is a skill-level requirement. It also drives construction
+    // speed and experience, matching the nature-magic theme. 10000 mana is
+    // charged once when construction starts. The house does not consume the
+    // five trees and costs no construction EmptySpace, so completion is a
+    // clean +10 EmptySpace as requested.
+    [BUILDING_IDS.A_TREE_HOUSE]: Object.freeze({
+        id: BUILDING_IDS.A_TREE_HOUSE,
+        name: "A tree house",
+        category: HOUSES_CATEGORY.id,
+        description: "A living home coaxed out of the forest canopy. It needs five trees on the tile, rich soil and a great deal of mana. Completing it adds 10 EmptySpace to this tile.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.FERTILE_SOIL, amount: 2000 }),
+        ]),
+        workPoints: 50000,
+        manaCost: 10000,
+        requiredCallOfNatureLevel: 80,
+        // Counted with getTileTreeCount, so generic Tree and named fruit/nut
+        // species both satisfy the requirement.
+        requiredTreeCount: 5,
+        completionEmptySpace: 10,
+        skill: "callofnature",
+        effects: Object.freeze([]),
+        iconClass: "fa-tree",
+        effectText: "Provides 10 EmptySpace on completion. Grow more rooms adds +5 EmptySpace per level.",
+    }),
     [BUILDING_IDS.FARM_CROP]: Object.freeze({
         id: BUILDING_IDS.FARM_CROP,
         name: "Farm crop",
@@ -1284,6 +1312,7 @@ const BUILDING_UPGRADE_IDS = Object.freeze({
     ESTABLISH_BASEMENT: "establish-basement",
     EXPAND_BASEMENT: "expand-basement",
     ADD_FLOOR: "add-floor",
+    GROW_MORE_ROOMS: "grow-more-rooms",
 });
 
 const BUILDING_UPGRADE_DEFAULT_ID = BUILDING_UPGRADE_IDS.IMPROVE_QUALITY;
@@ -1292,11 +1321,17 @@ const BUILDING_UPGRADE_NAMES = Object.freeze({
     [BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT]: "Establish basement",
     [BUILDING_UPGRADE_IDS.EXPAND_BASEMENT]: "Expand basement",
     [BUILDING_UPGRADE_IDS.ADD_FLOOR]: "Add one more Floor",
+    [BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS]: "Grow more rooms",
 });
 const EXPAND_BASEMENT_BASE_DIGGING = 20;
 const EXPAND_BASEMENT_COST_FACTOR = 1.2;
 const ADD_FLOOR_BASE_ARCHITECTURE = 10;
 const ADD_FLOOR_COST_FACTOR = 2;
+// Grow more rooms is a tree-house-only upgrade. Its "100 Call of Nature"
+// requirement is a skill-level requirement that grows by 20% per level.
+const GROW_MORE_ROOMS_BASE_CALL_OF_NATURE = 100;
+const GROW_MORE_ROOMS_REQUIREMENT_FACTOR = 1.2;
+const GROW_MORE_ROOMS_EMPTY_SPACE_GAIN = 5;
 
 function isEstablishBasementApplicable(def) {
     return !!def
@@ -1316,6 +1351,10 @@ function isAddFloorApplicable(def) {
         && def.id !== BUILDING_IDS.DUGOUT_HOUSE;
 }
 
+function isGrowMoreRoomsApplicable(def) {
+    return !!def && def.id === BUILDING_IDS.A_TREE_HOUSE;
+}
+
 function isBuildingUpgradeApplicableToDef(def, upgradeId) {
     if (!def) return false;
     if (upgradeId === BUILDING_UPGRADE_IDS.IMPROVE_QUALITY) return true;
@@ -1327,6 +1366,9 @@ function isBuildingUpgradeApplicableToDef(def, upgradeId) {
     }
     if (upgradeId === BUILDING_UPGRADE_IDS.ADD_FLOOR) {
         return isAddFloorApplicable(def);
+    }
+    if (upgradeId === BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS) {
+        return isGrowMoreRoomsApplicable(def);
     }
     return false;
 }
@@ -1341,6 +1383,9 @@ function getBuildingUpgradeOptions(def) {
     }
     if (isAddFloorApplicable(def)) {
         optionIds.push(BUILDING_UPGRADE_IDS.ADD_FLOOR);
+    }
+    if (isGrowMoreRoomsApplicable(def)) {
+        optionIds.push(BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS);
     }
     return optionIds.map(function (upgradeId) {
         return { id: upgradeId, name: BUILDING_UPGRADE_NAMES[upgradeId] };
@@ -1384,6 +1429,7 @@ function normalizeBuildingUpgradeLevels(raw, def) {
         BUILDING_UPGRADE_IDS.ESTABLISH_BASEMENT,
         BUILDING_UPGRADE_IDS.EXPAND_BASEMENT,
         BUILDING_UPGRADE_IDS.ADD_FLOOR,
+        BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS,
     ].forEach(function (upgradeId) {
         levels[upgradeId] = isBuildingUpgradeApplicableToDef(def, upgradeId)
             ? clampBuildingUpgradeLevel(upgradeId, source[upgradeId])
@@ -1494,6 +1540,12 @@ function getBuildingUpgradeCost(building, upgradeId) {
         };
     }
 
+    if (upgradeId === BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS) {
+        // The whole cost is the scaling Call Of Nature requirement, handled by
+        // getBuildingUpgradeSkillRequirement. No items or WorkPoints are spent.
+        return { workPoints: 0, resources: [] };
+    }
+
     // Add one more Floor: every construction material plus 20 beams and 10
     // metal sheets is multiplied by the building's base RoomSpace and by 2
     // for each floor already added.
@@ -1545,6 +1597,17 @@ function getBuildingUpgradeRoomSpaceGain(building, upgradeId) {
     return 0;
 }
 
+// Grow more rooms is the one upgrade that grants EmptySpace instead of
+// RoomSpace, so the apply path checks this before the RoomSpace gain.
+function getBuildingUpgradeEmptySpaceGain(building, upgradeId) {
+    if (upgradeId !== BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS) return 0;
+    const def = building && building.defId
+        ? getBuildingDefinition(building.defId)
+        : getBuildingDefinition(building);
+    if (!isGrowMoreRoomsApplicable(def)) return 0;
+    return GROW_MORE_ROOMS_EMPTY_SPACE_GAIN;
+}
+
 function getBuildingUpgradeSkillRequirement(building, upgradeId) {
     const level = getBuildingUpgradeLevel(building, upgradeId);
     if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) {
@@ -1561,6 +1624,14 @@ function getBuildingUpgradeSkillRequirement(building, upgradeId) {
             label: "Architecture",
             level: round2(ADD_FLOOR_BASE_ARCHITECTURE
                 * Math.pow(ADD_FLOOR_COST_FACTOR, level)),
+        };
+    }
+    if (upgradeId === BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS) {
+        return {
+            skill: "callofnature",
+            label: "Call Of Nature",
+            level: round2(GROW_MORE_ROOMS_BASE_CALL_OF_NATURE
+                * Math.pow(GROW_MORE_ROOMS_REQUIREMENT_FACTOR, level)),
         };
     }
     return null;
@@ -1718,6 +1789,17 @@ function addCurrentTileRoomSpace(amount) {
     );
 }
 
+function addCurrentTileEmptySpace(amount) {
+    const value = Math.max(0, Number(amount) || 0);
+    if (!currentTile || value <= 0) return;
+    if (!currentTile.space) {
+        currentTile.space = { EmptySpace: 1000, RoomSpace: 0 };
+    }
+    currentTile.space.EmptySpace = round2(
+        (Number(currentTile.space.EmptySpace) || 0) + value
+    );
+}
+
 function getSelectedBuildingDefinition() {
     return getBuildingDefinition(selectedBuildingId);
 }
@@ -1791,6 +1873,14 @@ function getCurrentTileSpaceElementAmount(elementName) {
             ? sum + Math.max(0, Number(currentTile.space[key]) || 0)
             : sum;
     }, 0);
+}
+
+function getCurrentTileTreeCount() {
+    if (!currentTile) return 0;
+    if (typeof getTileTreeCount === "function") {
+        return Math.max(0, Number(getTileTreeCount(currentTile)) || 0);
+    }
+    return getCurrentTileSpaceElementAmount("Tree");
 }
 
 function consumeCurrentTileSpaceElement(elementName, amount) {
@@ -2615,6 +2705,17 @@ function canBuildBuilding(def) {
         && getEffectiveLevel("digging") < def.requiredDiggingLevel) {
         return false;
     }
+    if ((Number(def.requiredCallOfNatureLevel) || 0) > 0
+        && getEffectiveLevel("callofnature") < def.requiredCallOfNatureLevel) {
+        return false;
+    }
+    if ((Number(def.manaCost) || 0) > (Number(player && player.mana) || 0)) {
+        return false;
+    }
+    if ((Number(def.requiredTreeCount) || 0) > 0
+        && getCurrentTileTreeCount() < def.requiredTreeCount) {
+        return false;
+    }
 
     if (Array.isArray(def.spaceElementRequirements)
         && def.spaceElementRequirements.some(function (requirement) {
@@ -3298,6 +3399,8 @@ function serializeBuildings() {
                     getBuildingUpgradeLevel(building, BUILDING_UPGRADE_IDS.EXPAND_BASEMENT),
                 [BUILDING_UPGRADE_IDS.ADD_FLOOR]:
                     getBuildingUpgradeLevel(building, BUILDING_UPGRADE_IDS.ADD_FLOOR),
+                [BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS]:
+                    getBuildingUpgradeLevel(building, BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS),
             },
             selectedUpgrade: getBuildingSelectedUpgradeId(building),
             selectedUpgradeMetalSheetId: getBuildingUpgradeMetalSheetId(building),
@@ -3529,7 +3632,19 @@ function createBuildValueRow(label, value, dataKey) {
 
 const BUILDING_TILE_TYPE_LABELS = Object.freeze({
     89: "Autumn Forest",
+    90: "Elven Forest",
 });
+
+// Elven Forest is worldgen tile type 90. The elves only permit their own
+// canopy homes there: every other HOUSE is blocked, along with the listed
+// infrastructure projects that would cut into the forest floor or the wind.
+const ELVEN_FOREST_TILE_TYPE_ID = 90;
+const ELVEN_FOREST_FORBIDDEN_BUILDING_IDS = Object.freeze([
+    BUILDING_IDS.WIND_WHEEL,
+    BUILDING_IDS.WATER_WHEEL,
+    BUILDING_IDS.PREPARE_FOUNDATIONS,
+    BUILDING_IDS.FARM_CROP,
+]);
 
 function getBuildingRequiredTileLabel(def) {
     if (!def || !Array.isArray(def.requiredTileTypeIds)) return "";
@@ -3539,8 +3654,34 @@ function getBuildingRequiredTileLabel(def) {
     }).join(" / ");
 }
 
+function isElvenForestTile(tile) {
+    const target = tile || (typeof currentTile !== "undefined" ? currentTile : null);
+    return !!target && Number(target.type) === ELVEN_FOREST_TILE_TYPE_ID;
+}
+
+// Cut Tree is forbidden on Elven Forest for manual, automatic and behaviour
+// starts. Engine.js and behavior.js call this shared gate at runtime.
+function isCutTreeAllowedOnTile(tile) {
+    return !isElvenForestTile(tile);
+}
+
+function getElvenForestBuildingRestriction(def, tile) {
+    if (!isElvenForestTile(tile)) return "";
+    if (!def) return "Only A tree house can be built on Elven Forest.";
+    if (def.category === HOUSES_CATEGORY.id
+        && def.id !== BUILDING_IDS.A_TREE_HOUSE) {
+        return "Only A tree house can be built on Elven Forest.";
+    }
+    if (ELVEN_FOREST_FORBIDDEN_BUILDING_IDS.indexOf(def.id) !== -1) {
+        return def.name + " cannot be built on Elven Forest.";
+    }
+    return "";
+}
+
 function isCurrentTileAllowedForBuilding(def) {
-    if (!def || !Array.isArray(def.requiredTileTypeIds)
+    if (!def) return true;
+    if (getElvenForestBuildingRestriction(def, currentTile)) return false;
+    if (!Array.isArray(def.requiredTileTypeIds)
         || !def.requiredTileTypeIds.length) {
         return true;
     }
@@ -4316,6 +4457,15 @@ function renderBuildingsDetails() {
     if ((Number(def.requiredDiggingPower) || 0) > 0) {
         summaryParts.push("Digging power: " + def.requiredDiggingPower);
     }
+    if ((Number(def.requiredCallOfNatureLevel) || 0) > 0) {
+        summaryParts.push("Call Of Nature: " + def.requiredCallOfNatureLevel);
+    }
+    if ((Number(def.manaCost) || 0) > 0) {
+        summaryParts.push("Mana: " + def.manaCost);
+    }
+    if ((Number(def.requiredTreeCount) || 0) > 0) {
+        summaryParts.push("Trees on tile: " + def.requiredTreeCount);
+    }
     if (Array.isArray(def.spaceElementRequirements)) {
         def.spaceElementRequirements.forEach(function (requirement) {
             summaryParts.push("Space: " + requirement.element + " " + requirement.amount);
@@ -4605,6 +4755,43 @@ function renderHousesResources() {
         container.appendChild(levelRow);
     }
 
+    if ((Number(def.requiredCallOfNatureLevel) || 0) > 0) {
+        const callOfNature = getEffectiveLevel("callofnature");
+        const levelRow = createBuildValueRow(
+            "Call Of Nature",
+            round2(callOfNature) + " / " + def.requiredCallOfNatureLevel,
+            "callOfNature"
+        );
+        levelRow.classList.add(
+            callOfNature >= def.requiredCallOfNatureLevel ? "enough" : "missing"
+        );
+        container.appendChild(levelRow);
+    }
+
+    if ((Number(def.manaCost) || 0) > 0) {
+        const mana = Math.max(0, Number(player && player.mana) || 0);
+        const manaRow = createBuildValueRow(
+            "Mana",
+            round2(mana) + " / " + def.manaCost,
+            "mana"
+        );
+        manaRow.classList.add(mana >= def.manaCost ? "enough" : "missing");
+        container.appendChild(manaRow);
+    }
+
+    if ((Number(def.requiredTreeCount) || 0) > 0) {
+        const trees = getCurrentTileTreeCount();
+        const treeRow = createBuildValueRow(
+            "Trees on tile",
+            round2(trees) + " / " + def.requiredTreeCount,
+            "trees"
+        );
+        treeRow.classList.add(
+            trees >= def.requiredTreeCount ? "enough" : "missing"
+        );
+        container.appendChild(treeRow);
+    }
+
     def.resources.forEach(function (requirement) {
         const row = createBuildResourceRow(def, requirement);
         if (row) container.appendChild(row);
@@ -4772,6 +4959,15 @@ function renderHousesDetails() {
     if ((Number(def.requiredDiggingPower) || 0) > 0) {
         summaryParts.push("Digging power: " + def.requiredDiggingPower);
     }
+    if ((Number(def.requiredCallOfNatureLevel) || 0) > 0) {
+        summaryParts.push("Call Of Nature: " + def.requiredCallOfNatureLevel);
+    }
+    if ((Number(def.manaCost) || 0) > 0) {
+        summaryParts.push("Mana: " + def.manaCost);
+    }
+    if ((Number(def.requiredTreeCount) || 0) > 0) {
+        summaryParts.push("Trees on tile: " + def.requiredTreeCount);
+    }
     if (Array.isArray(def.spaceElementRequirements)) {
         def.spaceElementRequirements.forEach(function (requirement) {
             summaryParts.push("Space: " + requirement.element + " " + requirement.amount);
@@ -4795,6 +4991,14 @@ function renderHousesDetails() {
     description.className = "craftitemdescription";
     description.innerText = def.description;
     info.appendChild(description);
+
+    const restriction = getElvenForestBuildingRestriction(def, currentTile);
+    if (restriction) {
+        const restrictionRow = document.createElement("div");
+        restrictionRow.className = "craftnote missing";
+        restrictionRow.innerText = restriction;
+        info.appendChild(restrictionRow);
+    }
 
     panel.appendChild(info);
 
@@ -4905,6 +5109,61 @@ function refreshHousesAvailability() {
                 spaceRow.classList.toggle("enough", have >= requirement.amount);
                 spaceRow.classList.toggle("missing", have < requirement.amount);
             });
+        }
+
+        if ((Number(def.requiredCallOfNatureLevel) || 0) > 0) {
+            const callOfNature = getEffectiveLevel("callofnature");
+            const levelRow = resourcesPanel.querySelector(
+                '[data-build-requirement="callOfNature"]'
+            );
+            if (levelRow) {
+                const amount = levelRow.querySelector(".craftresource-amount");
+                if (amount) {
+                    amount.innerText = round2(callOfNature)
+                        + " / " + def.requiredCallOfNatureLevel;
+                }
+                levelRow.classList.toggle(
+                    "enough", callOfNature >= def.requiredCallOfNatureLevel
+                );
+                levelRow.classList.toggle(
+                    "missing", callOfNature < def.requiredCallOfNatureLevel
+                );
+            }
+        }
+
+        if ((Number(def.manaCost) || 0) > 0) {
+            const mana = Math.max(0, Number(player && player.mana) || 0);
+            const manaRow = resourcesPanel.querySelector(
+                '[data-build-requirement="mana"]'
+            );
+            if (manaRow) {
+                const amount = manaRow.querySelector(".craftresource-amount");
+                if (amount) {
+                    amount.innerText = round2(mana) + " / " + def.manaCost;
+                }
+                manaRow.classList.toggle("enough", mana >= def.manaCost);
+                manaRow.classList.toggle("missing", mana < def.manaCost);
+            }
+        }
+
+        if ((Number(def.requiredTreeCount) || 0) > 0) {
+            const trees = getCurrentTileTreeCount();
+            const treeRow = resourcesPanel.querySelector(
+                '[data-build-requirement="trees"]'
+            );
+            if (treeRow) {
+                const amount = treeRow.querySelector(".craftresource-amount");
+                if (amount) {
+                    amount.innerText = round2(trees)
+                        + " / " + def.requiredTreeCount;
+                }
+                treeRow.classList.toggle(
+                    "enough", trees >= def.requiredTreeCount
+                );
+                treeRow.classList.toggle(
+                    "missing", trees < def.requiredTreeCount
+                );
+            }
         }
 
         const skillRow = resourcesPanel.querySelector("[data-build-skill]");
@@ -5266,6 +5525,15 @@ function renderFurnitureDetails() {
     }
     if ((Number(def.requiredChoppingPower) || 0) > 0) {
         summaryParts.push("Chopping power: " + def.requiredChoppingPower);
+    }
+    if ((Number(def.requiredCallOfNatureLevel) || 0) > 0) {
+        summaryParts.push("Call Of Nature: " + def.requiredCallOfNatureLevel);
+    }
+    if ((Number(def.manaCost) || 0) > 0) {
+        summaryParts.push("Mana: " + def.manaCost);
+    }
+    if ((Number(def.requiredTreeCount) || 0) > 0) {
+        summaryParts.push("Trees on tile: " + def.requiredTreeCount);
     }
     if (Array.isArray(def.spaceElementRequirements)) {
         def.spaceElementRequirements.forEach(function (requirement) {
@@ -5820,6 +6088,7 @@ function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
 
     const level = state.level;
     const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
+    const emptySpaceGain = getBuildingUpgradeEmptySpaceGain(building, upgradeId);
 
     const container = document.createElement("div");
     container.className = "craftresources";
@@ -5844,8 +6113,8 @@ function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
     }
 
     container.appendChild(createBuildValueRow(
-        "RoomSpace gained",
-        "+" + round2(roomSpaceGain),
+        emptySpaceGain > 0 ? "EmptySpace gained" : "RoomSpace gained",
+        "+" + round2(emptySpaceGain > 0 ? emptySpaceGain : roomSpaceGain),
         "upgradeRoomSpace"
     ));
 
@@ -5891,6 +6160,8 @@ function appendBuildingUpgradeCost(panel, building, def, upgradeId) {
         note.innerText = "Can be established only once.";
     } else if (upgradeId === BUILDING_UPGRADE_IDS.EXPAND_BASEMENT) {
         note.innerText = "Each next level costs 20% more and raises the Digging requirement by 20%.";
+    } else if (upgradeId === BUILDING_UPGRADE_IDS.GROW_MORE_ROOMS) {
+        note.innerText = "Each next level adds 5 EmptySpace and raises the Call Of Nature requirement by 20%.";
     } else {
         note.innerText = "Each next floor doubles the cost and the Architecture requirement.";
     }
@@ -5999,9 +6270,14 @@ function renderImproveDetails() {
     } else {
         const state = document.createElement("div");
         state.className = "craftnote";
+        const upgradeEmptySpaceGain = getBuildingUpgradeEmptySpaceGain(
+            building, upgradeId
+        );
         state.innerText = "Level: " + upgradeState.level
-            + " | RoomSpace per level: +"
-            + round2(getBuildingUpgradeRoomSpaceGain(building, upgradeId))
+            + (upgradeEmptySpaceGain > 0
+                ? " | EmptySpace per level: +" + round2(upgradeEmptySpaceGain)
+                : " | RoomSpace per level: +"
+                    + round2(getBuildingUpgradeRoomSpaceGain(building, upgradeId)))
             + (upgradeState.maxed ? " | Maximum level reached." : "");
         info.appendChild(state);
 
@@ -6270,6 +6546,7 @@ function performBuildingUpgrade(building, upgradeId) {
     const oldLevel = state.level;
     if (oldLevel + 1 > state.maxLevel) return false;
     const roomSpaceGain = getBuildingUpgradeRoomSpaceGain(building, upgradeId);
+    const emptySpaceGain = getBuildingUpgradeEmptySpaceGain(building, upgradeId);
 
     cost.resources.forEach(function (requirement) {
         const stack = resources[requirement.resourceId];
@@ -6278,7 +6555,11 @@ function performBuildingUpgrade(building, upgradeId) {
     });
 
     setBuildingUpgradeLevel(building, upgradeId, oldLevel + 1);
-    addCurrentTileRoomSpace(roomSpaceGain);
+    if (emptySpaceGain > 0) {
+        addCurrentTileEmptySpace(emptySpaceGain);
+    } else {
+        addCurrentTileRoomSpace(roomSpaceGain);
+    }
     markBuildingsChanged();
 
     if (typeof renderResources === "function") renderResources();
@@ -6286,10 +6567,13 @@ function performBuildingUpgrade(building, upgradeId) {
     refreshMapCoordinates(true);
     if (typeof updateGUI === "function") updateGUI();
 
+    const gainedSpace = emptySpaceGain > 0
+        ? round2(emptySpaceGain) + " EmptySpace"
+        : round2(roomSpaceGain) + " RoomSpace";
     logMessage("Upgraded " + def.name + " #" + building.uid
         + ": " + getBuildingUpgradeName(upgradeId)
         + " level " + (oldLevel + 1)
-        + " (+" + round2(roomSpaceGain) + " RoomSpace).");
+        + " (+" + gainedSpace + ").");
     return true;
 }
 
@@ -6374,6 +6658,15 @@ function performBuild(def) {
         if (!stack) return;
         stack.amount = round2(Math.max(0, stack.amount - requirement.amount));
     });
+
+    const manaCost = Math.max(0, Number(def.manaCost) || 0);
+    if (manaCost > 0) {
+        if (typeof spendPlayerMana === "function") {
+            spendPlayerMana(manaCost);
+        } else if (player) {
+            player.mana = round2(Math.max(0, (Number(player.mana) || 0) - manaCost));
+        }
+    }
 
     if ((def.emptySpace || 0) > 0) {
         currentTile.space.EmptySpace = round2(

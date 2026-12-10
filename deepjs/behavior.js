@@ -577,13 +577,21 @@ function tryTileHabitDeforester() {
         || getCharacterToolPower("chopping") < 1) {
         return false;
     }
+    // Elven Forest forbids Cut Tree, so do not start it or travel to a tile
+    // where the action would be unavailable.
+    if (typeof isCutTreeAllowedOnTile === "function"
+        && !isCutTreeAllowedOnTile(tile)) {
+        return false;
+    }
 
     if (hasCuttableTrees(tile)) {
         return startTileHabitTimedAction("cuttree");
     }
 
     const candidates = collectTileHabitCandidates(function (candidate) {
-        return hasCuttableTrees(candidate);
+        return hasCuttableTrees(candidate)
+            && (typeof isCutTreeAllowedOnTile !== "function"
+                || isCutTreeAllowedOnTile(candidate));
     }, 12);
     return travelToNearestTileHabitCandidate(candidates);
 }
@@ -713,7 +721,9 @@ function robRobinTileProvides(tile, option) {
     if (!tile || !option) return false;
     if (option.tree) {
         return typeof hasCuttableTrees === "function"
-            && hasCuttableTrees(tile);
+            && hasCuttableTrees(tile)
+            && (typeof isCutTreeAllowedOnTile !== "function"
+                || isCutTreeAllowedOnTile(tile));
     }
     if (!tile.space || typeof tile.space !== "object") return false;
 
