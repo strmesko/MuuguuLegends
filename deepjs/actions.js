@@ -3004,12 +3004,23 @@ function getTravelPassabilityMultiplier(dx, dy) {
     return getTravelPassabilityForTile(targetX, targetY);
 }
 
+function getEquippedBootsMovementMultiplier() {
+    // Every Boots item grants a deterministic tilesMoveSpeed stat (percentage
+    // points) scaled by its set multiplier. Cap the total at +75% so the
+    // movement bonus stays bounded even if future gear is layered on top.
+    if (typeof getEquippedStatBonus !== "function") return 1;
+    const bonus = Math.max(0, Number(getEquippedStatBonus("tilesMoveSpeed")) || 0);
+    return 1 + Math.min(75, bonus) / 100;
+}
+
 function getTravelBaseDurationSeconds() {
     // Both old travel speed and the newer tiles move speed shorten the time
-    // spent travelling between tiles.
+    // spent travelling between tiles. Boots add their own set-scaled bonus on
+    // top of random travelSpeed/tilesMoveSpeed properties.
     const speed = Math.max(1, getEffectiveLevel("speed"))
         * getGlobalPropertyMultiplier("travelSpeed")
-        * getGlobalPropertyMultiplier("tilesMoveSpeed");
+        * getGlobalPropertyMultiplier("tilesMoveSpeed")
+        * getEquippedBootsMovementMultiplier();
     const baseDuration = BASE_TRAVEL_TIME_SECONDS * STARTING_SPEED_LEVEL / speed;
     // Traveling is applied to the full travel time, so each level takes away
     // exactly 1% of it. Energetic / Snoozy / Sleepy then scale the result.

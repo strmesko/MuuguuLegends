@@ -1136,6 +1136,39 @@ function createAssLeatherClothingDefinition(id, name, slot, icon, equipSlots, de
     });
 }
 
+// Set equipment passives are derived from the set's existing stat/property
+// multiplier (Leaf 1, Linen 3, AssLeather 6, Gilded 24). They are stored as
+// flat `bonusStats` so quality/rarity scaling never turns a late-game pair of
+// boots or gloves into a runaway multiplier.
+//   Boots: +2% tiles movement speed per set multiplier, capped at +50%.
+//   Gloves: +2% global tool power per set multiplier, capped at +50% per glove.
+const SET_BONUS_PERCENT_PER_MULTIPLIER = 2;
+const SET_BONUS_MAX_PERCENT = 50;
+
+function getItemSetMultiplierTier(definition) {
+    const value = Number(definition && definition.statMultiplier);
+    return Number.isFinite(value) && value > 1 ? Math.floor(value) : 1;
+}
+
+// Returns the deterministic stat passives for a set item. Slot bonuses that
+// change equipment capacity live in classes.js (they are integer counts, not
+// stats) and are shown by the same item tooltip.
+function getItemSetBonusStats(definition) {
+    const stats = {};
+    if (!definition) return stats;
+
+    const tier = getItemSetMultiplierTier(definition);
+    const percent = Math.min(SET_BONUS_MAX_PERCENT, tier * SET_BONUS_PERCENT_PER_MULTIPLIER);
+
+    if (definition.slot === "feet") {
+        stats.tilesMoveSpeed = percent;
+    } else if (definition.slot === "glove1" || definition.slot === "glove2") {
+        stats.toolPowerMultiplier = percent;
+    }
+
+    return stats;
+}
+
 // Every tool can be held in either arm. Tools share the same combat stats;
 // only the Handy Stick and knives additionally help with foraging. Individual
 // tools may carry one or several tool power options (cutting, chopping,
@@ -2933,6 +2966,16 @@ const ITEM_STAT_DEFS = Object.freeze({
         label: "Stamina regen hunger resistance",
         kind: "flat",
     }),
+    // Deterministic set passives from getItemSetBonusStats. Values are stored
+    // as percentage points, so 6 means +6%.
+    tilesMoveSpeed: Object.freeze({
+        label: "movement speed between tiles",
+        kind: "percentStat",
+    }),
+    toolPowerMultiplier: Object.freeze({
+        label: "global tool power",
+        kind: "percentStat",
+    }),
 });
 
 function humanizeItemStatName(statName) {
@@ -3140,8 +3183,15 @@ function getEquippedToolPowerMultiplier(type, targetPlayer) {
         getToolPowerPropertyKey(type),
         targetPlayer
     );
+    // Every glove is a global ToolPower multiplier. The set passive is stored
+    // as percentage points, additive across both glove slots, and capped at
+    // +100% so two end-game gloves cannot trivialise tool requirements.
+    const gloveBonus = typeof getEquippedStatBonus === "function"
+        ? Math.max(0, Number(getEquippedStatBonus("toolPowerMultiplier", targetPlayer)) || 0)
+        : 0;
+    const gloveMultiplier = 1 + Math.min(100, gloveBonus) / 100;
 
-    return allToolsMultiplier * specificMultiplier;
+    return allToolsMultiplier * specificMultiplier * gloveMultiplier;
 }
 
 // Character tool power is the best matching item anywhere in the inventory or
@@ -3967,7 +4017,13 @@ class ItemInstance {
 
         // Flat bonuses (for example gold luck) are added after scaling so the
         // metal bonus stays constant regardless of item power or multipliers.
-        const bonusStats = this.definition.bonusStats || {};
+        // Deterministic set passives (boots movement, glove tool power) are
+        // merged here as well so tooltips and stat consumers see them.
+        const bonusStats = Object.assign(
+            {},
+            this.definition.bonusStats || {},
+            getItemSetBonusStats(this.definition)
+        );
         Object.keys(bonusStats).forEach(function (statName) {
             const value = Number(bonusStats[statName]);
             if (Number.isFinite(value)) {
