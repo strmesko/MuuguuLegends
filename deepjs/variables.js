@@ -117,11 +117,18 @@ const HARVEST_THE_YUMMIES_TECHNOLOGY = new Technology(
             && player.gardening.lvl >= 3;
     },
     null,
-    2,
+    4,
     [
         "Adds the Harvest trees habit. When enabled, automatically starts Trees Harvest if fruit or nut trees are available. Enabling costs 2 focus points; disabling refunds them. Trees Harvest is not remembered as a previous action while enabled.",
         "Allows choosing a priority stat in Habits. Trees whose harvested resource is bound to that stat are chosen first.",
-    ]
+        "Adds the Commune with nature habit. When enabled, automatically starts Commune with nature while the current tile has less than 50% of its maximum search units. Enabling costs 3 focus points; disabling refunds them.",
+        "Allows setting the search units threshold for the Commune with nature habit in Habits (percentage of the tile maximum).",
+    ],
+    function () {
+        if (typeof updateHabitVisibility === "function") updateHabitVisibility();
+        if (typeof updateHabitSettings === "function") updateHabitSettings();
+        if (typeof refreshActionButtons === "function") refreshActionButtons();
+    }
 );
 const SCIENTIFIC_PLANS_TECHNOLOGY = new Technology(
     "Scientific plans",
@@ -944,6 +951,11 @@ function setNumberFormat(value) {
 
 installNumberFormatHooks();
 const HARVEST_TREES_FOCUS_COST = 2;
+const HARVEST_COMMUNE_FOCUS_COST = 3;
+const HARVEST_COMMUNE_DEFAULT_THRESHOLD_PERCENT = 50;
+const HARVEST_COMMUNE_MIN_THRESHOLD_PERCENT = 1;
+const HARVEST_COMMUNE_MAX_THRESHOLD_PERCENT = 100;
+var harvestCommuneThresholdPercent = HARVEST_COMMUNE_DEFAULT_THRESHOLD_PERCENT;
 
 function clampDietAutoEatThreshold(value) {
     const numeric = Number(value);
@@ -1001,6 +1013,42 @@ function getHarvestTreePriorityStat() {
 function isHarvestTreesAutomationEnabled() {
     return HARVEST_THE_YUMMIES_TECHNOLOGY.level >= 1
         && isHabitEnabled("harvestTrees");
+}
+
+function clampHarvestCommuneThreshold(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) {
+        return HARVEST_COMMUNE_DEFAULT_THRESHOLD_PERCENT;
+    }
+    return Math.min(
+        HARVEST_COMMUNE_MAX_THRESHOLD_PERCENT,
+        Math.max(
+            HARVEST_COMMUNE_MIN_THRESHOLD_PERCENT,
+            Math.round(numeric)
+        )
+    );
+}
+
+function getHarvestCommuneThresholdPercent() {
+    return HARVEST_THE_YUMMIES_TECHNOLOGY.level >= 4
+        ? clampHarvestCommuneThreshold(harvestCommuneThresholdPercent)
+        : HARVEST_COMMUNE_DEFAULT_THRESHOLD_PERCENT;
+}
+
+function isHarvestCommuneAutomationEnabled() {
+    return HARVEST_THE_YUMMIES_TECHNOLOGY.level >= 3
+        && isHabitEnabled("harvestCommune");
+}
+
+// True while the tile still has less search units than the configured share of
+// its maximum, which is when Commune with nature is worth starting.
+function doesTileNeedHarvestCommune(tile) {
+    if (!tile) return false;
+    const maxSearchUnits = Math.max(0, Number(tile.maxSearchUnits) || 0);
+    if (!(maxSearchUnits > 0)) return false;
+    const currentSearchUnits = Math.max(0, Number(tile.hiddenstuff) || 0);
+    return currentSearchUnits
+        < maxSearchUnits * getHarvestCommuneThresholdPercent() / 100;
 }
 
 maxInventory = DEFAULT_MAX_INVENTORY;
@@ -1226,6 +1274,26 @@ var HABIT_CATEGORIES = [
                 requiredTechnology: "harvestTheYummies",
                 requiredLevel: 2,
                 control: "select",
+            },
+            {
+                id: "harvestCommune",
+                name: "Commune with nature on low search units",
+                description: "Harvest the yummies level 3: automatically start Commune with nature while the current tile has less than 50% of its maximum search units. Enabling costs 3 FP; disabling refunds them.",
+                requiredTechnology: "harvestTheYummies",
+                requiredLevel: 3,
+                defaultEnabled: false,
+                focusCost: HARVEST_COMMUNE_FOCUS_COST,
+            },
+            {
+                id: "harvestCommuneThreshold",
+                name: "Commune search unit threshold",
+                description: "Harvest the yummies level 4: Commune with nature starts while the current tile has less search units than this percentage of its maximum.",
+                requiredTechnology: "harvestTheYummies",
+                requiredLevel: 4,
+                control: "range",
+                min: HARVEST_COMMUNE_MIN_THRESHOLD_PERCENT,
+                max: HARVEST_COMMUNE_MAX_THRESHOLD_PERCENT,
+                step: 1,
             },
         ],
     },

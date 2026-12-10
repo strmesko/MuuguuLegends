@@ -231,6 +231,7 @@
             dietAutoCookCategory: dietAutoCookCategory,
             dietAutoCookExtraDishes: dietAutoCookExtraDishes,
             harvestTreePriorityStat: harvestTreePriorityStat,
+            harvestCommuneThresholdPercent: harvestCommuneThresholdPercent,
             tileHabitModel: tileHabitModel,
             landTotals: landTotals,
             resources: resources,
@@ -582,6 +583,8 @@
             dietAutoCookCategory: saveData.dietAutoCookCategory ?? "",
             dietAutoCookExtraDishes: saveData.dietAutoCookExtraDishes ?? 0,
             harvestTreePriorityStat: saveData.harvestTreePriorityStat ?? "",
+            harvestCommuneThresholdPercent: saveData.harvestCommuneThresholdPercent
+                ?? HARVEST_COMMUNE_DEFAULT_THRESHOLD_PERCENT,
             tileHabitModel: saveData.tileHabitModel ?? "",
             resources: saveData.resources ?? saveData.stocks,
             foodStatBindings: saveData.foodStatBindings ?? null,
@@ -928,6 +931,9 @@
         harvestTreePriorityStat = CORE_STAT_NAMES.includes(saved.harvestTreePriorityStat)
             ? saved.harvestTreePriorityStat
             : "";
+        harvestCommuneThresholdPercent = clampHarvestCommuneThreshold(
+            saved.harvestCommuneThresholdPercent
+        );
         tileHabitModel = "";
         if (saved.tileHabitModel) {
             // The saved current tile is restored below; the home fallback is

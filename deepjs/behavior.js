@@ -6,6 +6,7 @@
 //   1. Sleep
 //   2. Rest
 //   2.5. Auto building (SalemChizo)
+//   2.75. Harvest the Yummies: Commune with nature
 //   3. Harvest trees
 //   4. Quartermaster resource actions
 //   5. TileHabits model
@@ -16,10 +17,13 @@
 // Higher tiers may preempt lower tiers when no action slot is free. Lower
 // tiers only fill free slots and never interrupt a higher tier.
 
+const HARVEST_COMMUNE_BEHAVIOR_RANK = 2.75;
+
 const PLAYER_BEHAVIOR_PRIORITIES = Object.freeze([
     { id: "sleep", name: "Sleep", rank: 1 },
     { id: "rest", name: "Rest", rank: 2 },
     { id: "autobuilding", name: "Auto building", rank: 2.5 },
+    { id: "yummiescommune", name: "Harvest the Yummies (commune)", rank: HARVEST_COMMUNE_BEHAVIOR_RANK },
     { id: "treesharvest", name: "Harvest trees", rank: 3 },
     { id: "quartermaster", name: "Manage resources", rank: 4 },
     { id: "tilehabits", name: "Tile habits", rank: 4.5 },
@@ -125,6 +129,10 @@ function isActionManagedByEnabledHabit(actionId) {
             && typeof isHabitEnabled === "function"
             && isHabitEnabled("daydreamIdle");
     }
+    if (actionId === "communewithnature") {
+        return typeof isHarvestCommuneAutomationEnabled === "function"
+            && isHarvestCommuneAutomationEnabled();
+    }
     const tileHabit = typeof getSelectedTileHabitModel === "function"
         ? getSelectedTileHabitModel()
         : null;
@@ -154,6 +162,11 @@ function getBehaviorRank(actionId) {
     const tileHabit = typeof getSelectedTileHabitModel === "function"
         ? getSelectedTileHabitModel()
         : null;
+    if (actionId === "communewithnature"
+        && typeof isHarvestCommuneAutomationEnabled === "function"
+        && isHarvestCommuneAutomationEnabled()) {
+        return HARVEST_COMMUNE_BEHAVIOR_RANK;
+    }
     if (actionId === "treesharvest") {
         const harvestHabitManaged = typeof HARVEST_THE_YUMMIES_TECHNOLOGY !== "undefined"
             && HARVEST_THE_YUMMIES_TECHNOLOGY.level >= 1
@@ -344,6 +357,68 @@ function tryBehaviorAutoBuilding() {
     }
 
     return false;
+}
+
+// Harvest the Yummies: Commune with nature. Runs above Harvest trees while the
+// current tile still has less search units than the configured share of its
+// maximum. A commune started here is stopped again once the threshold is met so
+// Harvest trees can take over.
+let harvestCommuneAutoStarted = false;
+
+function tryBehaviorHarvestCommune() {
+    if (typeof isActionVisible !== "function"
+        || typeof isActionActive !== "function"
+        || typeof getAction !== "function") {
+        return false;
+    }
+    const enabled = typeof isHarvestCommuneAutomationEnabled === "function"
+        && isHarvestCommuneAutomationEnabled();
+    const action = getAction("communewithnature");
+    const actionActive = !!action && isActionActive(action.id);
+    // An action stopped elsewhere (out of mana, manual stop) is no longer ours.
+    if (!actionActive) harvestCommuneAutoStarted = false;
+
+    // Disabling the habit releases a commune that this behavior started.
+    if (harvestCommuneAutoStarted && !enabled) {
+        harvestCommuneAutoStarted = false;
+        if (actionActive && typeof stopTimedAction === "function") {
+            stopTimedAction(action);
+        }
+    }
+    if (!enabled) return false;
+    if (hasActiveRestorationActionForBehavior()) return false;
+    if (typeof currentTile === "undefined" || !currentTile) return false;
+    if (typeof doesTileNeedHarvestCommune !== "function"
+        || !doesTileNeedHarvestCommune(currentTile)) {
+        if (actionActive && harvestCommuneAutoStarted
+            && typeof stopTimedAction === "function") {
+            harvestCommuneAutoStarted = false;
+            stopTimedAction(action);
+        }
+        return false;
+    }
+
+    if (!action) return false;
+    if (actionActive) return true;
+    if (!isActionVisible(action)) return false;
+    if (typeof action.isComplete === "function" && action.isComplete()) {
+        return false;
+    }
+    // Commune stops itself when it cannot pay its mana cost. Do not restart it
+    // every tick with no mana left.
+    if (typeof getCallOfNatureManaCostPerSecond === "function"
+        && typeof player !== "undefined" && player) {
+        const manaCost = Math.max(0, Number(getCallOfNatureManaCostPerSecond()) || 0);
+        if (manaCost > 0 && (Number(player.mana) || 0) < manaCost) {
+            return false;
+        }
+    }
+    if (!ensureBehaviorSlot(HARVEST_COMMUNE_BEHAVIOR_RANK)) return false;
+    if (typeof startTimedAction !== "function") return false;
+
+    const started = startTimedAction(action, { remember: false });
+    if (started) harvestCommuneAutoStarted = true;
+    return started;
 }
 
 function tryBehaviorHarvestTrees() {
@@ -983,6 +1058,7 @@ function runPlayerBehavior(reason, options) {
         return true;
     }
 
+    tryBehaviorHarvestCommune();
     tryBehaviorHarvestTrees();
     tryBehaviorQuartermaster();
     tryBehaviorTileHabits();

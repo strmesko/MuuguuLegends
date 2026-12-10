@@ -2509,6 +2509,13 @@ function renderStatusIcons() {
             harvestPriority.value = getHarvestTreePriorityStat() || '';
         }
 
+        const communeThreshold = document.getElementById('habitsetting-harvestCommuneThreshold');
+        if (communeThreshold) {
+            communeThreshold.value = getHarvestCommuneThresholdPercent();
+            const valueLabel = document.getElementById('habitsettingvalue-harvestCommuneThreshold');
+            if (valueLabel) valueLabel.innerText = communeThreshold.value + '%';
+        }
+
         const autoCookCategory = document.getElementById('habitsetting-dietAutoCookCategory');
         if (autoCookCategory) {
             autoCookCategory.value = getDietAutoCookCategory() || '';
@@ -3081,6 +3088,8 @@ function renderStatusIcons() {
                     name.className = 'habitname';
                     name.innerText = habit.name;
 
+                    const isHarvestCommuneThreshold = habit.id === 'harvestCommuneThreshold';
+
                     const input = document.createElement('input');
                     input.type = 'range';
                     input.className = 'habitrange';
@@ -3088,7 +3097,9 @@ function renderStatusIcons() {
                     input.min = habit.min;
                     input.max = habit.max;
                     input.step = habit.step || 1;
-                    input.value = getDietAutoEatThresholdPercent();
+                    input.value = isHarvestCommuneThreshold
+                        ? getHarvestCommuneThresholdPercent()
+                        : getDietAutoEatThresholdPercent();
 
                     const valueLabel = document.createElement('span');
                     valueLabel.className = 'habitrangevalue';
@@ -3096,6 +3107,12 @@ function renderStatusIcons() {
                     valueLabel.innerText = input.value + '%';
 
                     input.addEventListener('input', function () {
+                        if (isHarvestCommuneThreshold) {
+                            harvestCommuneThresholdPercent =
+                                clampHarvestCommuneThreshold(input.value);
+                            valueLabel.innerText = harvestCommuneThresholdPercent + '%';
+                            return;
+                        }
                         dietAutoEatThresholdPercent = clampDietAutoEatThreshold(input.value);
                         valueLabel.innerText = dietAutoEatThresholdPercent + '%';
                     });
@@ -3327,6 +3344,13 @@ function renderStatusIcons() {
                                     return actionId !== 'treesharvest';
                                 });
                             }
+                            if (habit.id === 'harvestCommune'
+                                && typeof previousTimedActionIds !== 'undefined'
+                                && Array.isArray(previousTimedActionIds)) {
+                                previousTimedActionIds = previousTimedActionIds.filter(function (actionId) {
+                                    return actionId !== 'communewithnature';
+                                });
+                            }
                             updateFocusPointsDisplay();
                             logMessage(habit.name + ' habit enabled (-'
                                 + focusCost + ' FP).');
@@ -3334,12 +3358,20 @@ function renderStatusIcons() {
                                 && typeof startTreeHarvestIfEnabled === 'function') {
                                 startTreeHarvestIfEnabled();
                             }
+                            if (habit.id === 'harvestCommune'
+                                && typeof runPlayerBehavior === 'function') {
+                                runPlayerBehavior('harvest-the-yummies');
+                            }
                         } else {
                             habitToggles[habit.id] = false;
                             focusPoints += focusCost;
                             updateFocusPointsDisplay();
                             logMessage(habit.name + ' habit disabled (+'
                                 + focusCost + ' FP refunded).');
+                            if (habit.id === 'harvestCommune'
+                                && typeof runPlayerBehavior === 'function') {
+                                runPlayerBehavior('harvest-the-yummies');
+                            }
                         }
                         return;
                     }
