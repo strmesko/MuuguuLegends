@@ -23,6 +23,7 @@ const BUILDING_IDS = Object.freeze({
     HAMMOCK: "hammock",
     STUMP_CHAIR: "stump-chair",
     SMELTER: "smelter",
+    STONE_KILN: "stone-kiln",
     BIG_GRINDING_STONE: "big-grinding-stone",
     AUTO_MILLSTONE: "auto-millstone",
     OIL_PRESS: "oil-press",
@@ -954,6 +955,32 @@ const BUILDING_DEFS = Object.freeze({
         effects: Object.freeze([]),
         iconClass: "fa-industry",
         effectText: "Provides 3 + 1 * BuildingQuality Smelt power and 1 + 0.5 * BuildingQuality Cooking power while you are on this tile.",
+    }),
+    // Stone kiln: a small stone-fired oven for cooking. It uses the shared
+    // "Rocks" resource, which is the game's stone (Stone road and Stone house
+    // are built from it too). WorkPoints sit between the Big Grinding stone
+    // (5000) and the Smelter (20000); Masonry matches the other stone
+    // furniture. Its Cooking power intentionally mirrors the Smelter's
+    // Smelt power (3 + 1 * BuildingQuality) so at equal quality both buildings
+    // grant exactly the same bonus value.
+    [BUILDING_IDS.STONE_KILN]: Object.freeze({
+        id: BUILDING_IDS.STONE_KILN,
+        name: "Stone kiln",
+        category: FURNITURE_CATEGORY.id,
+        description: "A squat stone kiln for baking and roasting. While you stay on its tile, its heat provides Cooking power.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.ROCKS, amount: 100 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.MORTAR, amount: 50 }),
+        ]),
+        workPoints: 8000,
+        emptySpace: 2,
+        skill: "masonry",
+        housePowers: Object.freeze([
+            Object.freeze({ type: "cooking", base: 3, perQuality: 1 }),
+        ]),
+        effects: Object.freeze([]),
+        iconClass: "fa-fire",
+        effectText: "Provides 3 + 1 * BuildingQuality Cooking power while you are on this tile.",
     }),
     [BUILDING_IDS.BIG_GRINDING_STONE]: Object.freeze({
         id: BUILDING_IDS.BIG_GRINDING_STONE,
@@ -3069,8 +3096,8 @@ function getSittingPlaceStaminaRegenMultiplier(tile) {
 
 // House powers come from completed buildings on the current tile. Every
 // matching completed building contributes its base value plus its quality
-// scaling. Smelter and Campfire both supply Cooking power; other buildings may
-// add more types later.
+// scaling. Smelter, Stone kiln and Campfire all supply Cooking power; other
+// buildings may add more types later.
 function getHousePowerTotal(type, tile) {
     const targetTile = tile || currentTile;
     if (!targetTile || !Array.isArray(targetTile.buildings)) return 0;
