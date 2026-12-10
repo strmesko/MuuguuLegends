@@ -45,8 +45,8 @@ const KANOJO_FAIRY = Object.freeze({
             "If you find a shiny thing, can I have it? Please?",
         ],
         forage: [
-            "Berries! Berries! I know all the best berry bushes!",
-            "Plants are the best. They do not ask silly questions.",
+            "Berries! Berries! I know all da best berry bushes!",
+            "Plants are da best. They do not ask silly questions.",
         ],
         fish: [
             "Fish are slippery. Do they like games too?",
@@ -58,7 +58,7 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         harvestcrops: [
             "Veggies! Can we make a little garden hat?",
-            "The carrots are hiding in the dirt. Sneaky carrots!",
+            "The carrots are hiding in da dirt. Sneaky carrots!",
         ],
         improvecrops: [
             "Dig dig dig! The dirt is happy now, right?",
@@ -70,11 +70,11 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         cuttree: [
             "The tree fell down. Is it sleeping? Wake up, tree!",
-            "Timber! That means the tree is tired, right?",
+            "Timber! That means da tree is tired, right?",
         ],
         dig: [
             "Dirt! I love dirt! It squishes between my toes.",
-            "Digging is the best. You never know what is hiding.",
+            "Digging is da best. You never know what is hiding.",
         ],
         mining: [
             "Shiny rocks! Are they candy? No? Aww.",
@@ -134,7 +134,7 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         smeltiron: [
             "Iron! Strong stuff. Can it be a toy?",
-            "The fire is eating the rock. Bad fire!",
+            "The fire is eating da rock. Bad fire!",
         ],
         smeltgold: [
             "Shiny yellow! Like a sun coin! Can I keep it?",
@@ -145,7 +145,7 @@ const KANOJO_FAIRY = Object.freeze({
             "Thinking hurts my head. Let's think about flowers.",
         ],
         rest: [
-            "Nap time! I like naps. Especially in the grass.",
+            "Nap time! I like naps. Especially in da grass.",
             "Resting is good. The grass is soft and tickly.",
         ],
         sleep: [
@@ -158,23 +158,23 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         movetoxy: [
             "Walking! Walking! Are we there yet? Are we there yet?",
-            "My feet are doing the walking thing. Good feet.",
+            "My feet are doing da walking thing. Good feet.",
         ],
         north: [
             "That way! I think. The moss knows.",
             "North is cold. Bring a leaf blanket.",
         ],
         south: [
-            "South! Or is it the warm way? I forget.",
-            "South is where the sun naps. Probably.",
+            "South! Or is it da warm way? I forget.",
+            "South is where da sun naps. Probably.",
         ],
         east: [
-            "East! Where the sun wakes up. Probably.",
+            "East! Where da sun wakes up. Probably.",
             "The sun comes from there. It is a morning sun.",
         ],
         west: [
-            "West! Where the sun goes to sleep. Nighty night, sun!",
-            "West is the sleepy direction. I like sleep.",
+            "West! Where da sun goes to sleep. Nighty night, sun!",
+            "West is da sleepy direction. I like sleep.",
         ],
         playwith: [
             "Yay! Games! You hide, I seek! No peeking!",
@@ -185,13 +185,13 @@ const KANOJO_FAIRY = Object.freeze({
             "A new house! Can I put leaves on it?",
         ],
         burn: [
-            "Fire is warm! But why does it eat the sticks?",
-            "Do the leaves turn into tiny smoke fairies?",
+            "Fire is warm! But why does it eat da sticks?",
+            "Do da leaves turn into tiny smoke fairies?",
         ],
     }),
     moodLines: Object.freeze({
         "Extremely bored": [
-            "Everything is boring. Even the butterflies. Almost.",
+            "Everything is boring. Even da butterflies. Almost.",
             "I have been bored for a hundred years. Maybe two hundred.",
         ],
         Bored: [
@@ -216,14 +216,14 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         Happy: [
             "Today is a good day! I found a perfect leaf!",
-            "I am happy! The sun is warm and the berries are sweet.",
+            "I am happy! The sun is warm and da berries are sweet.",
         ],
         Excited: [
             "Best day ever! Let's play hide-and-seek! You hide first!",
             "I found a snail! It has a house on its back! A tiny house!",
         ],
         "Extremely curious": [
-            "So many questions! Why is the sky blue? Why do bugs tickle?",
+            "So many questions! Why is da sky blue? Why do bugs tickle?",
             "What is inside a cloud? Is it fluff? Is it water? Is it a secret?",
         ],
     }),
@@ -238,11 +238,11 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         friendly: [
             "You're my friend! Let's play tag!",
-            "Friend! Friend! Come see my leaf collection!",
+            "Fren! Fren! Come see my leaf collection!",
         ],
         devoted: [
             "Best friend! We can be forest pirates forever!",
-            "You are my favorite person. After the trees. And the snails.",
+            "You are my favorite person. After da trees. And da snails.",
         ],
     }),
     interactionLines: Object.freeze({
@@ -256,7 +256,7 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         commonchat: [
             "I saw a beetle today. It was very round. Do you think beetles have tiny hats?",
-            "Do you like sticks? I have a favorite stick. It is the best stick.",
+            "Do you like sticks? I have a favorite stick. It is da best stick.",
         ],
         gift: [
             "For me? Is it shiny? Can I eat it? I will keep it in my leaf pile!",
@@ -264,11 +264,11 @@ const KANOJO_FAIRY = Object.freeze({
         ],
         play: [
             "Yay! Tag! You are it! No, wait, I am it! Run!",
-            "Play play play! Do you know the game where we are both squirrels?",
+            "Play play play! Do you know da game where we are both squirrels?",
         ],
         goodbye: [
-            "Bye bye! Come back before the moon gets sleepy!",
-            "Okay! I will count the clouds until you come back.",
+            "Bye bye! Come back before da moon gets sleepy!",
+            "Okay! I will count da clouds until you come back.",
         ],
     }),
     defaultLines: Object.freeze([
