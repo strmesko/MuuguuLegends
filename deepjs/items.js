@@ -610,6 +610,9 @@ function getItemFoodHungerRestore(item) {
 
 // Generic item food consumption. Any future dish only needs `food` data in its
 // item definition; double-clicking it in the inventory will use this path.
+// Auto-eat uses this to finish a meal in one go. The configured threshold only
+// decides when the meal starts, so the count here is always enough to reach
+// full hunger (0); stacks smaller than that are consumed completely.
 function getInventoryFoodConsumeCount(index) {
     if (!player || !Array.isArray(player.equipinventory)) return 1;
     const item = player.equipinventory[index];
@@ -619,16 +622,13 @@ function getInventoryFoodConsumeCount(index) {
     }
 
     const hunger = Math.max(0, Number(player.hunger) || 0);
-    const hungerFloor = typeof getHungerFloor === "function"
-        ? getHungerFloor()
-        : 100;
-    if (hunger <= hungerFloor) return 1;
+    if (hunger <= 0) return 1;
 
     const restore = getItemFoodHungerRestore(item);
-    if (!(restore > 0) || restore * 2 >= hunger) return 1;
+    if (!(restore > 0)) return 1;
 
     const stackCount = Math.max(1, Math.floor(Number(item.count) || 1));
-    const needed = Math.floor((hunger - hungerFloor) / restore) + 1;
+    const needed = Math.ceil(hunger / restore);
     return Math.max(1, Math.min(stackCount, needed));
 }
 

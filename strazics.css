@@ -21,7 +21,7 @@
 :root {
   --ui-gothic-font: "MS Gothic";
 }
-body.theme-dark.deutschland-mode {
+body.deutschland-mode {
   --ui-gothic-font: "UnifrakturCook", "UnifrakturMaguntia", "Old English Text MT", "Fraktur", serif;
 }
 html{font: max(6px, 1.1em) "SimSun";}

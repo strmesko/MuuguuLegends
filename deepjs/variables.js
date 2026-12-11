@@ -1216,7 +1216,7 @@ var HABIT_CATEGORIES = [
             {
                 id: "dietAutoEatThreshold",
                 name: "Auto-eat threshold",
-                description: "DietBasics: automatically eat when hunger reaches this percentage of maximum hunger.",
+                description: "DietBasics: automatically eat when hunger reaches this percentage of maximum hunger. Once started, eating continues until hunger is 0 or no food is left.",
                 requiredTechnology: "dietBasics",
                 requiredLevel: 1,
                 control: "range",

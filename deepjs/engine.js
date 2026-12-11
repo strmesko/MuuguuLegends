@@ -708,13 +708,13 @@ function getAutoEatCandidates(excludedId) {
 }
 
 // Automatic eating starts at the DietBasics threshold when it is researched,
-// otherwise at the first hunger debuff. Once active it continues until hunger
-// is exactly 0, even if it drops below the threshold.
-// DietBasics 3 eats cooked food from the inventory first; level 4 may cook a
-// dish when no cooked food remains. Raw resources are the final fallback.
-// One unit restores (1 + quality^1.2) hunger, so the amount needed for the
-// current hunger is Hunger / (1 + ql^1.2). If a stack is too small, it is
-// consumed completely and another edible resource is tried.
+// otherwise at the first hunger debuff. The threshold only starts a meal: once
+// active, eating continues until hunger is 0 (full) or no suitable food is
+// left. DietBasics 3 eats cooked food from the inventory first; level 4 may
+// cook a dish when no cooked food remains. Raw resources are the final
+// fallback. One unit restores (1 + quality^1.2) hunger, so the amount needed
+// for the current hunger is Hunger / (1 + ql^1.2). If a stack is too small, it
+// is consumed completely and another edible resource is tried.
 let autoCookLogBatch = null;
 let autoCookDishCount = 0;
 
@@ -772,13 +772,8 @@ function updateAutoHungerEating() {
         return;
     }
 
-    // Tiny hunger values are not worth a meal, and an already-running
-    // auto-eat has to stop when hunger drops below this floor.
-    if (hunger < getHungerFloor()) {
-        player.autoEatActive = false;
-        return;
-    }
-
+    // A running meal is never interrupted by the threshold: it keeps eating
+    // until hunger reaches 0 or no suitable food is left.
     if (player.autoEatActive !== true) {
         if (typeof DIET_BASICS_TECHNOLOGY !== "undefined"
             && DIET_BASICS_TECHNOLOGY.level >= 1) {
@@ -805,11 +800,6 @@ function updateAutoHungerEating() {
     try {
     while (hunger > 0 && safety < 1000) {
         safety += 1;
-
-        if (hunger < getHungerFloor()) {
-            player.autoEatActive = false;
-            break;
-        }
 
         // DietBasics 3: inventory food comes before raw edible resources.
         if (DIET_BASICS_TECHNOLOGY.level >= 3) {
@@ -933,8 +923,10 @@ function updateAutoHungerEating() {
 
     if (getHungerValue() <= 0) {
         player.hunger = 0;
-        player.autoEatActive = false;
     }
+    // The meal is over: either hunger is full or nothing edible is left. The
+    // configured threshold starts the next meal after hunger rises again.
+    player.autoEatActive = false;
 }
 
 // Output of timed actions: Energetic +20%, Sleepy -20%, Snoozy -10%, the

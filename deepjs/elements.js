@@ -699,12 +699,10 @@
         }
     }
 
-    // Deutschland mode only exists inside the dark theme: the body class is
-    // applied only while both switches are on, so switching back to the light
-    // theme immediately restores the regular Gothic font.
+    // Deutschland mode swaps the UI font in both interface themes. The body
+    // class is independent of the theme so light and dark share the setting.
     function applyDeutschlandMode(value) {
-        const enabled = value === true
-            && document.body.classList.contains('theme-dark');
+        const enabled = value === true;
         document.body.classList.toggle('deutschland-mode', enabled);
         document.body.dataset.deutschlandMode = enabled ? 'on' : 'off';
         return enabled;
@@ -750,7 +748,6 @@
         try {
             localStorage.setItem(INTERFACE_THEME_STORAGE_KEY, interfaceTheme);
         } catch (error) {}
-        refreshDeutschlandRow();
     });
     themeRow.appendChild(themeSelect);
     optionsContent.appendChild(themeRow);
@@ -759,7 +756,7 @@
     deutschlandRow.className = 'habitsetting deutschlandrow';
     deutschlandRow.setAttribute(
         'data-tooltip',
-        'Render the Gothic interface font as blackletter Fraktur. Available only with the dark interface theme.'
+        'Render the interface font as blackletter Fraktur. Works with both the light and dark interface themes.'
     );
 
     const deutschlandLabel = document.createElement('span');
@@ -783,15 +780,6 @@
     });
     deutschlandRow.appendChild(deutschlandToggle);
     optionsContent.appendChild(deutschlandRow);
-
-    // The option is only shown while the dark theme is active; the stored
-    // preference is kept so re-enabling the dark theme restores it.
-    function refreshDeutschlandRow() {
-        const darkTheme = document.body.classList.contains('theme-dark');
-        deutschlandRow.style.display = darkTheme ? '' : 'none';
-        deutschlandToggle.disabled = !darkTheme;
-    }
-    refreshDeutschlandRow();
 
     actionContent.appendChild(actionText);
     resourcePanel.appendChild(charState);
