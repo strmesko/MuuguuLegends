@@ -315,16 +315,26 @@
             return;
         }
 
-        ascensionPoints = Math.max(0, Math.floor(
-            Number(saved.ascensionPoints) || 0
-        ));
+        // Limbo is permanent meta-progression: loading any save (including an
+        // older one) must never reduce progress earned in this browser. Merge
+        // instead of overwriting so points, Friend points, upgrades and the
+        // permanent skill/stat growth bonuses all stay intact.
+        ascensionPoints = Math.max(
+            ascensionPoints,
+            Math.max(0, Math.floor(Number(saved.ascensionPoints) || 0))
+        );
         if (saved.ascensionFriendPoints != null) {
-            ascensionFriendPoints = Math.max(0, Math.floor(
-                Number(saved.ascensionFriendPoints) || 0
-            ));
+            ascensionFriendPoints = Math.max(
+                ascensionFriendPoints,
+                Math.max(0, Math.floor(
+                    Number(saved.ascensionFriendPoints) || 0
+                ))
+            );
         }
         if (Array.isArray(saved.ascensionFriendshipSelection)
             && typeof normalizeFriendshipSelection === "function") {
+            // Selection belongs to the NPCs restored from this save, so the
+            // save is authoritative for the pending Ethernal friendship pick.
             ascensionFriendshipSelection = normalizeFriendshipSelection(
                 saved.ascensionFriendshipSelection
             );
@@ -345,9 +355,16 @@
             : {};
         if (typeof ASCENSION_UPGRADE_DEFS !== "undefined") {
             ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
-                ascensionUpgrades[definition.id] = Math.max(0, Math.floor(
+                const currentLevel = Math.max(0, Math.floor(
+                    Number(ascensionUpgrades[definition.id]) || 0
+                ));
+                const savedLevel = Math.max(0, Math.floor(
                     Number(savedUpgrades[definition.id]) || 0
                 ));
+                ascensionUpgrades[definition.id] = Math.max(
+                    currentLevel,
+                    savedLevel
+                );
             });
         }
 
