@@ -3099,6 +3099,13 @@ function getJewerlyCraftQualityInfo(recipe) {
     };
 }
 
+// Quality adds 1% per quality point to inherited gemstone properties. It used
+// to add 10% per point, which made high-quality gems dominate every other
+// source of item power, so the quality bonus is now ten times smaller:
+//   old: (1 + 0.1 * quality) * rarityMultiplier * cut.modifier
+//   new: (1 + 0.01 * quality) * rarityMultiplier * cut.modifier
+const JEWERLY_QUALITY_PROPERTY_BONUS = 0.01;
+
 function getJewerlyPropertyMultiplier(quality, cutId, rarityId) {
     const cut = getJewerlyCut(cutId);
     const effectiveQuality = Math.max(0, Number(quality) || 0);
@@ -3106,7 +3113,7 @@ function getJewerlyPropertyMultiplier(quality, cutId, rarityId) {
         0,
         Number(getRarityMultiplier(rarityId)) || 1
     );
-    return (1 + 0.1 * effectiveQuality)
+    return (1 + JEWERLY_QUALITY_PROPERTY_BONUS * effectiveQuality)
         * rarityMultiplier
         * Math.max(0, Number(cut.modifier) || 0);
 }

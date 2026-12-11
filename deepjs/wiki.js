@@ -1490,7 +1490,7 @@
     addFormulaPage(
         "formula-jewelry",
         "Jewelry formulas",
-        "Jewelry quality, cut chances and inherited gemstone property scaling. Optional gems on common items, tools and cutlery use the same property scaling with a doubled Jewelry level requirement.",
+        "Jewelry quality, cut chances and inherited gemstone property scaling. Quality adds 1% per quality point to inherited gemstone properties, then gemstone rarity and the cut type multiply the result. Optional gems on common items, tools and cutlery use the same property scaling with a doubled Jewelry level requirement.",
         [
             ["Jewelry craft quality", typeof getJewerlyCraftQualityInfo !== "undefined" ? getJewerlyCraftQualityInfo : null],
             ["Jewelry property multiplier", typeof getJewerlyPropertyMultiplier !== "undefined" ? getJewerlyPropertyMultiplier : null],
