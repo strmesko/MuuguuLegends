@@ -4121,13 +4121,19 @@ function restoreItemInstance(savedItem) {
 // created and equipped as soon as the slot is free. Called on a new game,
 // after loading a save and on every equipment render (which covers removing
 // the previous leaf by drag and drop).
+// `options.rarity` pins the rarity of the created leaf. Only the brand-new
+// game start uses it (Common) so the starting freebie is predictable; every
+// later refill keeps the normal random rarity roll.
 function ensurePantsEquipped(targetPlayer, options) {
     const character = targetPlayer || (typeof player !== "undefined" ? player : null);
     if (!character || !character.equipment) return null;
     if (character.equipment.pants) return null;
 
+    const forcedRarity = options && typeof options.rarity === "string"
+        ? options.rarity
+        : null;
     const leaf = createItemInstance(ITEM_IDS.LEAF_OF_NATURE, {
-        rarity: getRandomRarityId(),
+        rarity: forcedRarity || getRandomRarityId(),
     });
     character.equipment.pants = leaf;
     // Removing the pants slot is the game's way of handing out a new Leaf of

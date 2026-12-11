@@ -2,7 +2,9 @@
 var player = new Character(10,10,10);
 player.name = "You";
 player.equipinventory[0] = createItemInstance(ITEM_IDS.HANDY_STICK);
-ensurePantsEquipped(player);
+// The starting Leaf of Nature is always Common. Once the player removes it,
+// the replacement leaf rolls its rarity normally (see ensurePantsEquipped).
+ensurePantsEquipped(player, { rarity: ITEM_RARITIES.Common });
 const LAZY_BASICS_TECHNOLOGY = new Technology(
     "Lazy basics",
     "Clicking Rest every time is so annoying! What you want? You want to automate it, right?<br>Requires: Autism level 1",
