@@ -116,41 +116,40 @@ function clampNpcAngryOmeter(value) {
     ));
 }
 
+// Allocation-free mood lookup: this runs once per NPC per simulated hour, so
+// building the old candidate array here was pure garbage on long time skips.
 function getNpcMoodDescription(npc) {
     if (!npc) return "Neutral";
 
-    const candidates = [
-        {
-            value: normalizeNpcBoredom(npc.boredom),
-            negative: "Bored",
-            positive: "Curious",
-            extremeNegative: "Extremely bored",
-            extremePositive: "Extremely curious",
-        },
-        {
-            value: normalizeNpcHappy(npc.happy),
-            negative: "Unhappy",
-            positive: "Happy",
-            extremeNegative: "Sad",
-            extremePositive: "Excited",
-        },
-    ];
+    const boredom = normalizeNpcBoredom(npc.boredom);
+    const happy = normalizeNpcHappy(npc.happy);
+    const boredomAbs = Math.abs(boredom);
+    const happyAbs = Math.abs(happy);
 
-    let strongest = null;
-    candidates.forEach(function (candidate) {
-        if (Math.abs(candidate.value) < NPC_MOOD_STRONG_THRESHOLD) return;
-        if (!strongest || Math.abs(candidate.value) > Math.abs(strongest.value)) {
-            strongest = candidate;
-        }
-    });
-
-    if (!strongest) return "Neutral";
-
-    const extreme = Math.abs(strongest.value) >= NPC_MOOD_EXTREME_THRESHOLD;
-    if (strongest.value < 0) {
-        return extreme ? strongest.extremeNegative : strongest.negative;
+    // Boredom wins ties, matching the old candidate order.
+    let value = 0;
+    let strongestAbs = 0;
+    let fromBoredom = false;
+    if (boredomAbs >= NPC_MOOD_STRONG_THRESHOLD) {
+        value = boredom;
+        strongestAbs = boredomAbs;
+        fromBoredom = true;
     }
-    return extreme ? strongest.extremePositive : strongest.positive;
+    if (happyAbs >= NPC_MOOD_STRONG_THRESHOLD && happyAbs > strongestAbs) {
+        value = happy;
+        strongestAbs = happyAbs;
+        fromBoredom = false;
+    }
+
+    if (!strongestAbs) return "Neutral";
+
+    const extreme = strongestAbs >= NPC_MOOD_EXTREME_THRESHOLD;
+    if (fromBoredom) {
+        if (value < 0) return extreme ? "Extremely bored" : "Bored";
+        return extreme ? "Extremely curious" : "Curious";
+    }
+    if (value < 0) return extreme ? "Sad" : "Unhappy";
+    return extreme ? "Excited" : "Happy";
 }
 
 function refreshNpcMoodDescription(npc) {
@@ -693,8 +692,89 @@ function getNpcForageAmount(npc, tile, resourceId, profitAmount) {
         / divisor;
 }
 
-function npcForageRoll(npc, tile, difficulty, resourceId, profitAmount) {
+// A fairy forage can roll tens of thousands of batches. Every batch used to
+// rescan equipped item properties for each roll, re-filter the herb/plant
+// tables and recompute the (constant) tile quality, which dominated offline
+// catch-up time. The context below snapshots everything that cannot change
+// during one forage and caches the per-resource roll data.
+function getNpcForageContextRoll(context, difficulty, resourceId) {
+    const key = resourceId + "|" + (Number(difficulty) || 0);
+    const cached = context.entries.get(key);
+    if (cached !== undefined) return cached;
+
+    let data = null;
+    const multiplier = getResourceMultiplier(context.tile, resourceId);
+    const spaceMultiplier = getNpcForageSpaceMultiplier(
+        context.tile,
+        resourceId
+    );
+    if (spaceMultiplier > 0) {
+        const effectiveDifficulty = (Number(difficulty) || 0) * multiplier;
+        const foragePower = Math.sqrt(
+            context.per * context.forage * (1 + context.luck * 0.01)
+        ) * spaceMultiplier;
+        if (foragePower > 0) {
+            const baseChance = Math.max(0, Math.min(
+                1,
+                1 - effectiveDifficulty / foragePower
+            ));
+            data = {
+                chance: Math.min(1, baseChance * context.findMultiplier),
+                multiplier: multiplier,
+                spaceMultiplier: getNpcForageQuantityMultiplier(
+                    context.tile,
+                    resourceId
+                ),
+            };
+        }
+    }
+    context.entries.set(key, data);
+    return data;
+}
+
+function createNpcForageContext(npc, tile) {
+    if (!npc || !tile) return null;
+    return {
+        tile: tile,
+        per: Math.max(0.01, getNpcEffectiveLevel(npc, "per")),
+        forage: Math.max(0.01, getNpcEffectiveLevel(npc, "forage")),
+        luck: Math.max(0, getNpcEffectiveLevel(npc, "luck")),
+        findMultiplier: typeof getEquippedStatMultiplier === "function"
+            ? getEquippedStatMultiplier("forageFindChance", npc)
+            : 1,
+        quantityMultiplier: typeof getEquippedStatMultiplier === "function"
+            ? getEquippedStatMultiplier("forageQuantity", npc)
+            : 1,
+        divisor: Number(FORAGE_AMOUNT_DIVISOR) || 1,
+        quality: getNpcForageQuality(npc, tile),
+        entries: new Map(),
+        herbs: typeof getEligibleHerbsOnTile === "function"
+            ? getEligibleHerbsOnTile(tile)
+            : [],
+        plants: typeof getEligiblePlantsOnTile === "function"
+            ? getEligiblePlantsOnTile(tile)
+            : [],
+    };
+}
+
+function npcForageRoll(npc, tile, difficulty, resourceId, profitAmount, context) {
     if (!npc || !tile) return false;
+
+    if (context) {
+        const data = getNpcForageContextRoll(context, difficulty, resourceId);
+        if (!data) return false;
+        if (Math.random() >= data.chance) return false;
+
+        // Keep the original operation order so the produced amount stays
+        // bit-for-bit identical to the uncached path.
+        const amount = (Number(profitAmount) || 0)
+            * data.multiplier
+            * data.spaceMultiplier
+            * context.quantityMultiplier
+            / context.divisor;
+        if (amount > 0) addResource(resourceId, amount, context.quality);
+        return true;
+    }
 
     const multiplier = getResourceMultiplier(tile, resourceId);
     const spaceMultiplier = getNpcForageSpaceMultiplier(tile, resourceId);
@@ -746,28 +826,49 @@ function chooseNpcForageEntry(entries) {
     return entries[entries.length - 1];
 }
 
-function npcForageHerbRoll(npc, tile) {
-    if (typeof getEligibleHerbsOnTile !== "function") return false;
-    const herb = chooseNpcForageEntry(getEligibleHerbsOnTile(tile));
+function npcForageHerbRoll(npc, tile, context) {
+    if (!context && typeof getEligibleHerbsOnTile !== "function") return false;
+    const herb = chooseNpcForageEntry(
+        context ? context.herbs : getEligibleHerbsOnTile(tile)
+    );
     if (!herb) return false;
-    return npcForageRoll(npc, tile, herb.difficulty, herb.id, herb.amount);
+    return npcForageRoll(
+        npc,
+        tile,
+        herb.difficulty,
+        herb.id,
+        herb.amount,
+        context
+    );
 }
 
-function npcForagePlantRoll(npc, tile) {
-    if (typeof getEligiblePlantsOnTile !== "function") return false;
-    const plant = chooseNpcForageEntry(getEligiblePlantsOnTile(tile));
+function npcForagePlantRoll(npc, tile, context) {
+    if (!context && typeof getEligiblePlantsOnTile !== "function") return false;
+    const plant = chooseNpcForageEntry(
+        context ? context.plants : getEligiblePlantsOnTile(tile)
+    );
     if (!plant) return false;
-    return npcForageRoll(npc, tile, plant.difficulty, plant.id, plant.amount);
+    return npcForageRoll(
+        npc,
+        tile,
+        plant.difficulty,
+        plant.id,
+        plant.amount,
+        context
+    );
 }
 
-function performNpcForageBatch(npc, tile) {
+function performNpcForageBatch(npc, tile, context) {
+    const ctx = context || createNpcForageContext(npc, tile);
+    if (!ctx) return;
     if (typeof FORAGE_ROLLS !== "undefined") {
-        FORAGE_ROLLS.forEach(function (entry) {
-            npcForageRoll(npc, tile, entry[0], entry[1], entry[2]);
-        });
+        for (let index = 0; index < FORAGE_ROLLS.length; index += 1) {
+            const entry = FORAGE_ROLLS[index];
+            npcForageRoll(npc, tile, entry[0], entry[1], entry[2], ctx);
+        }
     }
-    npcForageHerbRoll(npc, tile);
-    npcForagePlantRoll(npc, tile);
+    npcForageHerbRoll(npc, tile, ctx);
+    npcForagePlantRoll(npc, tile, ctx);
 }
 
 function performNpcFairyForage(npc) {
@@ -780,6 +881,12 @@ function performNpcFairyForage(npc) {
 
     const power = getNpcForagePower(npc, tile);
     if (power <= 0) return false;
+
+    // Snapshot the tile/NPC-dependent forage inputs once instead of for every
+    // batch below. This is the hot path of daily NPC work and offline catch-up.
+    let context = createNpcForageContext(npc, tile);
+    let contextPerLevel = npc.per ? Number(npc.per.lvl) : 0;
+    let contextForageLevel = npc.forage ? Number(npc.forage.lvl) : 0;
 
     const gameMinutesPerSecond = Number(GAME_MINUTES_PER_REAL_SECOND) || 1;
     const durationSeconds = (4 * 60) / gameMinutesPerSecond;
@@ -822,8 +929,19 @@ function performNpcFairyForage(npc) {
             addNpcSkillExperience(npc, npc.forage, (1 + used * 0.5) * expMultiplier);
         }
 
+        // The forage XP above can level Perception or Foraging mid-forage.
+        // Roll chances and quality use live skill levels, so rebuild the
+        // snapshot when they change instead of freezing them for the day.
+        const perLevel = npc.per ? Number(npc.per.lvl) : 0;
+        const forageLevel = npc.forage ? Number(npc.forage.lvl) : 0;
+        if (perLevel !== contextPerLevel || forageLevel !== contextForageLevel) {
+            context = createNpcForageContext(npc, tile);
+            contextPerLevel = perLevel;
+            contextForageLevel = forageLevel;
+        }
+
         for (let batch = 0; batch < batches; batch += 1) {
-            performNpcForageBatch(npc, tile);
+            performNpcForageBatch(npc, tile, context);
             batchesTotal += 1;
         }
     }
@@ -1074,8 +1192,10 @@ function updateNpcForGameHours(npc, hours) {
         npc.happy = normalizeNpcHappy(
             moveNpcMoodTowardZero(npc.happy, 100)
         );
-        refreshNpcMoodDescription(npc);
     }
+    // The description is derived state; refreshing it once at the end gives the
+    // same final value as refreshing every hour without the extra work.
+    if (totalHours > 0) refreshNpcMoodDescription(npc);
     return totalHours > 0;
 }
 

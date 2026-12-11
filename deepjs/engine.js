@@ -2210,17 +2210,10 @@ function applyOfflineReplicatedChunk(delta, days) {
         if (npcDelta.favor && typeof adjustNpcFavor === "function") {
             adjustNpcFavor(npc, npcDelta.favor * scale);
         }
-        if (npcDelta.boredom && typeof adjustNpcBoredom === "function") {
-            adjustNpcBoredom(npc, npcDelta.boredom * scale);
-        }
-        if (npcDelta.happy && typeof adjustNpcHappy === "function") {
-            adjustNpcHappy(npc, npcDelta.happy * scale);
-        }
-        if (npcDelta.angryOmeter && typeof clampNpcAngryOmeter === "function") {
-            npc.angryOmeter = clampNpcAngryOmeter(
-                npc.angryOmeter + npcDelta.angryOmeter * scale
-            );
-        }
+        // Boredom, happiness and the Angry-O-Meter are not replayed here:
+        // advanceGameClock() already runs updateNpcsForGameHours() for every
+        // copied day, so replaying the reference day's drift as well would
+        // double their decay on load.
         if (typeof refreshNpcMoodDescription === "function") {
             refreshNpcMoodDescription(npc);
         }
