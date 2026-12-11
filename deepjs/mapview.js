@@ -34,6 +34,13 @@ function ensureGameplayTileState(tile, x, y) {
     return tile;
 }
 
+// Item property bonuses can push the effective Perception/Exploration levels
+// far beyond their base values, which makes getSightRange() return an enormous
+// radius (hundreds of thousands of tiles in late-game saves). Walking that
+// whole circle blocks the main thread for minutes the first time the map is
+// drawn. The cap only affects absurd radii: normal sight ranges stay intact.
+const MAX_TILE_DISCOVERY_RADIUS = 256;
+
 function isDefaultDiscoveredTileState(state) {
     if (!state || typeof state !== "object" || state.discovered !== true) {
         return false;
@@ -971,7 +978,10 @@ class MapView {
     }
 
     discoverTilesAround(centerX, centerY, radius) {
-        const range = Math.max(0, Math.floor(Number(radius) || 0));
+        const range = Math.min(
+            MAX_TILE_DISCOVERY_RADIUS,
+            Math.max(0, Math.floor(Number(radius) || 0))
+        );
         const maxDistanceSquared = range * range;
         const centerTileX = Number(centerX) || 0;
         const centerTileY = Number(centerY) || 0;
