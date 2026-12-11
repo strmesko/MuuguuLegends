@@ -709,6 +709,161 @@ SMITHING_METALS.forEach(function (metal) {
     CLOCK_GEAR_ACTIONS.push(createClockGearAction(metal));
 });
 
+// --- Hibernation ---------------------------------------------------------
+// Endgame restoration action: starts Sleep and fast-forwards time with the
+// same simulation Focus uses until HP, mana and stamina are all full. The
+// time skip is paid for with 1 Tempus on activation; Focus mana is not spent.
+const HIBERNATION_REQUIRED_LEVELS = Object.freeze({
+    rest: 100,
+    meditation: 100,
+    dreammastery: 70,
+    focus: 50,
+});
+// Skip time in short slices so the loop stops soon after the vitals fill up
+// and reacts quickly to Starving. One simulated second is one in-game minute.
+const HIBERNATION_SIMULATION_CHUNK_SECONDS = 30;
+const HIBERNATION_MAX_SKIP_PER_TICK_SECONDS = 24 * GAME_MINUTES_PER_HOUR;
+// Safety cap for one activation when regeneration is somehow unavailable.
+const HIBERNATION_MAX_SKIP_SECONDS = 30 * GAME_MINUTES_PER_DAY;
+let hibernationSimulating = false;
+let hibernationSkippedSeconds = 0;
+
+function meetsHibernationRequirements() {
+    return getEffectiveLevel("rest") >= HIBERNATION_REQUIRED_LEVELS.rest
+        && getEffectiveLevel("meditation") >= HIBERNATION_REQUIRED_LEVELS.meditation
+        && getEffectiveLevel("dreammastery") >= HIBERNATION_REQUIRED_LEVELS.dreammastery
+        && getEffectiveLevel("focus") >= HIBERNATION_REQUIRED_LEVELS.focus;
+}
+
+function isPlayerStarving() {
+    if (typeof getActiveHungerTier !== "function") return false;
+    const tier = getActiveHungerTier();
+    return !!tier && tier.id === "starving";
+}
+
+function areHibernationVitalsFull() {
+    if (typeof player === "undefined" || !player) return false;
+    return Number(player.hp) >= Number(player.maxhp)
+        && Number(player.mana) >= Number(player.maxmana)
+        && Number(player.stamina) >= Number(player.maxstamina);
+}
+
+function consumeTempus(amount) {
+    const cost = Math.max(0, Number(amount) || 0);
+    const stack = typeof resources !== "undefined"
+        ? resources[RESOURCE_IDS.TEMPUS]
+        : null;
+    if (!stack || cost <= 0) return false;
+
+    const before = getTempusAmount();
+    if (before < cost) return false;
+    stack.amount = round2(Math.max(0, before - cost));
+    return true;
+}
+
+function canStartHibernation() {
+    if (!meetsHibernationRequirements()) return false;
+    if (getTempusAmount() < 1) return false;
+    if (isPlayerStarving()) return false;
+    if (areHibernationVitalsFull()) return false;
+    // Hibernation supplies its own Sleep sub-state.
+    if (isActionActive("sleep")) return false;
+    if (typeof player !== "undefined" && player && Number(player.hp) <= 0) {
+        return false;
+    }
+    return true;
+}
+
+// Sleep is started as a free sub-state of Hibernation: it shares the single
+// action point Hibernation already paid, so sleep stop/finish must not refund
+// another point while Hibernation owns it.
+function beginHibernationSleep() {
+    if (typeof actionStates === "undefined" || !actionStates) return;
+    if (actionStates.sleep === Activity.Active) return;
+    if (typeof resetSleepTileDiscovery === "function") resetSleepTileDiscovery();
+    actionStates.sleep = Activity.Active;
+    if (typeof updateActionButton === "function") {
+        updateActionButton("sleep");
+        updateActionButton("focus");
+    }
+}
+
+function endHibernationSleep() {
+    if (typeof actionStates === "undefined" || !actionStates) return;
+    if (actionStates.sleep !== Activity.Active) return;
+    actionStates.sleep = Activity.Idle;
+    if (typeof updateActionButton === "function") {
+        updateActionButton("sleep");
+        updateActionButton("focus");
+    }
+}
+
+function isHibernationExhausted() {
+    return hibernationSkippedSeconds >= HIBERNATION_MAX_SKIP_SECONDS;
+}
+
+function isHibernationComplete() {
+    if (hibernationSimulating) return false;
+    return isPlayerStarving()
+        || areHibernationVitalsFull()
+        || isHibernationExhausted()
+        || (typeof playerDeathInProgress !== "undefined" && playerDeathInProgress);
+}
+
+function runHibernationProduction() {
+    if (typeof actionStates === "undefined" || !actionStates) return;
+    if (actionStates.hibernation !== Activity.Active) return;
+    // Nested production loops replays Hibernation; only the outermost call
+    // advances the skip. Offline catch-up already advances time normally.
+    if (hibernationSimulating) return;
+    if (typeof isOfflineSimulationRunning === "function"
+        && isOfflineSimulationRunning()) {
+        return;
+    }
+    // Starving or full: let runActiveActions finish the action with the right
+    // message instead of skipping any more time.
+    if (isPlayerStarving() || areHibernationVitalsFull() || isHibernationExhausted()) {
+        return;
+    }
+    if (typeof playerDeathInProgress !== "undefined" && playerDeathInProgress) {
+        return;
+    }
+    if (typeof simulateTimePassage !== "function") return;
+
+    // Hibernation always keeps its Sleep sub-state while it is running.
+    beginHibernationSleep();
+
+    const budget = Math.min(
+        HIBERNATION_MAX_SKIP_PER_TICK_SECONDS,
+        HIBERNATION_MAX_SKIP_SECONDS - hibernationSkippedSeconds
+    );
+    if (!(budget > 0)) return;
+
+    hibernationSimulating = true;
+    try {
+        let simulated = 0;
+        while (simulated < budget) {
+            if (actionStates.hibernation !== Activity.Active) break;
+            if (isPlayerStarving()) break;
+            if (areHibernationVitalsFull()) break;
+            if (typeof playerDeathInProgress !== "undefined"
+                && playerDeathInProgress) {
+                break;
+            }
+
+            const chunk = Math.min(
+                HIBERNATION_SIMULATION_CHUNK_SECONDS,
+                budget - simulated
+            );
+            simulateTimePassage(chunk, { skipGUI: true });
+            simulated += chunk;
+            hibernationSkippedSeconds += chunk;
+        }
+    } finally {
+        hibernationSimulating = false;
+    }
+}
+
 const ACTIONS = [
     {
         id: "focus",
@@ -2011,10 +2166,74 @@ const ACTIONS = [
             return isActionActive("sleep") || player.sleepyness > getSleepThreshold();
         },
         isComplete: function () {
+            // Hibernation owns Sleep and keeps it running until the vitals are
+            // full, starving or the skip cap is reached.
+            if (typeof actionStates !== "undefined"
+                && actionStates.hibernation === Activity.Active) {
+                return false;
+            }
             return (Number(player.sleepyness) || 0) <= 0;
         },
         completeMessage: "You wake up fully rested",
         run: runSleepProduction,
+    },
+    {
+        id: "hibernation",
+        label: "Hibernation",
+        tags: ["restoration", "Rest"],
+        description: function () {
+            const tempus = typeof getTempusAmount === "function"
+                ? getTempusAmount()
+                : 0;
+            return "Enter a deep, time-bending sleep."
+                + "<br>Starts Sleep and skips time like Focus until HP, mana"
+                + " and stamina are all full."
+                + "<br>Cost: 1 Tempus on activation (current: "
+                + round2(tempus) + ")."
+                + "<br>Does not spend Focus mana."
+                + "<br>Requirements: Rest "
+                + HIBERNATION_REQUIRED_LEVELS.rest + ", Meditation "
+                + HIBERNATION_REQUIRED_LEVELS.meditation + ", DreamMastery "
+                + HIBERNATION_REQUIRED_LEVELS.dreammastery + ", Focus "
+                + HIBERNATION_REQUIRED_LEVELS.focus + "."
+                + "<br>Stops immediately if you become Starving."
+                + "<br>Requires missing HP, mana or stamina.";
+        },
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        startMessage: "You enter hibernation",
+        stopMessage: "You wake up from hibernation",
+        completeMessage: function () {
+            if (isPlayerStarving()) {
+                return "Hibernation ends: you are starving and cannot recover.";
+            }
+            if (isHibernationExhausted()) {
+                return "Hibernation ends: your body cannot recover any further.";
+            }
+            if (typeof playerDeathInProgress !== "undefined"
+                && playerDeathInProgress) {
+                return "Hibernation ends.";
+            }
+            return "You wake up from hibernation fully restored";
+        },
+        isVisible: function () {
+            if (isActionActive("hibernation")) return true;
+            return meetsHibernationRequirements() && getTempusAmount() >= 1;
+        },
+        isEnabled: function () {
+            // An active action must stay clickable so it can be stopped.
+            return isActionActive("hibernation") || canStartHibernation();
+        },
+        canStart: canStartHibernation,
+        unavailableMessage: "Hibernation requires Rest 100, Meditation 100, "
+            + "DreamMastery 70, Focus 50, 1 Tempus and no Starving status.",
+        isComplete: isHibernationComplete,
+        onStart: function () {
+            hibernationSkippedSeconds = 0;
+            consumeTempus(1);
+            beginHibernationSleep();
+        },
+        run: runHibernationProduction,
     },
     {
         id: "daydream",
@@ -2793,6 +3012,10 @@ function startTimedAction(action, options) {
         logMessage("No action points.");
         return false;
     }
+    if (typeof action.canStart === "function" && action.canStart() !== true) {
+        if (action.unavailableMessage) logMessage(action.unavailableMessage);
+        return false;
+    }
 
     logMessage(action.startMessage);
     if (action.id === "daydream" && player) {
@@ -2822,8 +3045,20 @@ function startTimedAction(action, options) {
 function stopTimedAction(action) {
     if (!isActionActive(action.id)) return false;
 
+    // Waking the owned Sleep sub-state means waking from Hibernation. The
+    // hibernation action point is refunded once, not once for each state.
+    if (action.id === "sleep" && isActionActive("hibernation")) {
+        actionStates.sleep = Activity.Idle;
+        const hibernation = getAction("hibernation");
+        return hibernation ? stopTimedAction(hibernation) : false;
+    }
+
     logMessage(action.stopMessage);
     actionStates[action.id] = Activity.Idle;
+    if (action.id === "hibernation") {
+        hibernationSkippedSeconds = 0;
+        endHibernationSleep();
+    }
     if (action.id === "rest") autoRestActive = false;
     actionsCount += 1;
     updateActionButton(action.id);
@@ -2833,6 +3068,17 @@ function stopTimedAction(action) {
 
 function finishAction(actionId) {
     if (!isActionActive(actionId)) return;
+
+    if (actionId === "hibernation") {
+        hibernationSkippedSeconds = 0;
+        endHibernationSleep();
+    }
+    // Sleep is a free sub-state that belongs to the Hibernation action point.
+    if (actionId === "sleep" && isActionActive("hibernation")) {
+        actionStates[actionId] = Activity.Done;
+        refreshActionButtons();
+        return;
+    }
 
     actionStates[actionId] = Activity.Done;
     if (actionId === "rest") autoRestActive = false;
@@ -2966,6 +3212,7 @@ function captureCombatResumeActions() {
     combatResumeActionIds = ACTIONS.filter(function (action) {
         return action.kind === ACTION_KIND.Timed
             && action.id !== "sleep"
+            && action.id !== "hibernation"
             && isActionActive(action.id);
     }).map(function (action) {
         return action.id;
@@ -4207,7 +4454,10 @@ function runActiveActions(diff) {
         consumeActionStamina(action, diff);
 
         if (action.isComplete && action.isComplete()) {
-            if (action.completeMessage) logMessage(action.completeMessage);
+            const completeMessage = typeof action.completeMessage === "function"
+                ? action.completeMessage(action)
+                : action.completeMessage;
+            if (completeMessage) logMessage(completeMessage);
             finishAction(action.id);
             if (action.id === "explore") startSearchAfterExploration();
             if (action.id === "search") startForageAfterSearch();

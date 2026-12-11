@@ -199,7 +199,10 @@ function findPreemptableBehaviorAction(desiredRank) {
     let victim = null;
     getActiveTimedActionIdsForBehavior().forEach(function (actionId) {
         // Recovery always keeps running.
-        if (actionId === "sleep" || actionId === "rest") return;
+        if (actionId === "sleep" || actionId === "rest"
+            || actionId === "hibernation") {
+            return;
+        }
         const rank = getBehaviorRank(actionId);
         if (rank <= desiredRank) return;
         if (!victim || rank > victim.rank) {
@@ -270,7 +273,10 @@ function getActiveBuildBehaviorActionId() {
 // Sleep and Rest are recovery and are never preempted here.
 function stopBehaviorActionsAboveRank(desiredRank) {
     getActiveTimedActionIdsForBehavior().forEach(function (actionId) {
-        if (actionId === "sleep" || actionId === "rest") return;
+        if (actionId === "sleep" || actionId === "rest"
+            || actionId === "hibernation") {
+            return;
+        }
         if (getBehaviorRank(actionId) <= desiredRank) return;
         const action = typeof getAction === "function"
             ? getAction(actionId)
