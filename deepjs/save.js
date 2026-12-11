@@ -47,6 +47,8 @@
     const SAVE_STORAGE_KEY = "data";
     const SAVE_SLOT_COUNT = 3;
     const SAVE_SLOT_KEY_PREFIX = "data_slot_";
+    // LAST_SAVE_SESSION_STORAGE_KEY is declared in variables.js because the
+    // startup code there must read it before this file is parsed.
     const RESTORABLE_PLAYER_SKILLS = [
         "forage",
         "exploration",
@@ -272,6 +274,11 @@
             ascensionUpgrades: typeof ascensionUpgrades !== "undefined"
                 ? Object.assign({}, ascensionUpgrades)
                 : {},
+            // A run started from Options -> Start new game ignores Limbo. The
+            // flag travels with the save so loading it later keeps the rules.
+            noLimboRun: typeof isLimboDisabledForRun === "function"
+                ? isLimboDisabledForRun()
+                : false,
             // Pending rebirth state lives in separate localStorage keys. Keep
             // the raw strings so a save file can move them to another browser.
             smuggledItem: readStorageString("muuguu_smuggled_item"),
@@ -382,6 +389,60 @@
 
     function isValidSaveSlot(slot) {
         return Number.isInteger(slot) && slot >= 1 && slot <= SAVE_SLOT_COUNT;
+    }
+
+    // --- last opened save / session restoration ---------------------------
+    // The record tells the next page load what to do:
+    //   { kind: "slot", slot: 1..3 }   -> auto-load that slot
+    //   { kind: "newgame", noLimbo }   -> start a fresh unslotted run
+    function readLastSessionRecord() {
+        try {
+            const raw = localStorage.getItem(LAST_SAVE_SESSION_STORAGE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return null;
+            if (parsed.kind === "slot") {
+                const slot = Math.floor(Number(parsed.slot));
+                if (!isValidSaveSlot(slot)) return null;
+                return { kind: "slot", slot: slot };
+            }
+            if (parsed.kind === "newgame") {
+                return { kind: "newgame", noLimbo: parsed.noLimbo === true };
+            }
+            return null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function writeLastSessionRecord(record) {
+        try {
+            localStorage.setItem(
+                LAST_SAVE_SESSION_STORAGE_KEY,
+                JSON.stringify(record)
+            );
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function rememberOpenSaveSlot(slot) {
+        if (!isValidSaveSlot(slot)) return false;
+        return writeLastSessionRecord({
+            kind: "slot",
+            slot: slot,
+            key: getSaveSlotKey(slot),
+        });
+    }
+
+    // An unslotted run: no autosave target and no save to auto-load on the
+    // next refresh. Limbo progress and existing slots stay untouched.
+    function markUnslottedRun(noLimbo) {
+        return writeLastSessionRecord({
+            kind: "newgame",
+            noLimbo: noLimbo === true,
+        });
     }
 
     function readSaveSlotRaw(slot) {
@@ -510,6 +571,7 @@
         activeSaveSlot = targetSlot;
         autoSaveArmed = true;
         autoSaveLastAt = Date.now();
+        rememberOpenSaveSlot(targetSlot);
         if (!silent) {
             logMessage('Game saved to slot ' + targetSlot);
         }
@@ -525,6 +587,9 @@
         // Never write a slot before the player has saved or loaded one: an
         // autosave must not silently replace an unrelated existing game.
         if (autoSaveArmed !== true) return false;
+        // An unslotted run (Start new game) has activeSaveSlot = 0 and must
+        // never fall back to slot 1.
+        if (!isValidSaveSlot(activeSaveSlot)) return false;
         if (typeof offlineSimulationActive !== "undefined"
             && offlineSimulationActive) {
             return false;
@@ -646,6 +711,7 @@
             ascensionSkillPercent: saveData.ascensionSkillPercent ?? null,
             ascensionStatPercent: saveData.ascensionStatPercent ?? null,
             ascensionUpgrades: saveData.ascensionUpgrades ?? null,
+            noLimboRun: saveData.noLimboRun === true,
             smuggledItem: saveData.smuggledItem ?? null,
             transferredNpcs: saveData.transferredNpcs ?? null,
             nextWorldSeed: saveData.nextWorldSeed ?? null,
@@ -867,6 +933,9 @@
     }
 
     function applySavedState(saved) {
+        // Keep a no-Limbo run no-Limbo when its save is loaded later, and
+        // switch back to normal Limbo effects for a regular save.
+        runWithoutLimbo = saved.noLimboRun === true;
         player = restorePlayer(saved.player);
         player.name = saved.name || "You";
         if (typeof setFoodStatBindings === "function") {
@@ -1419,6 +1488,7 @@
         }
         activeSaveSlot = targetSlot;
         autoSaveArmed = true;
+        rememberOpenSaveSlot(targetSlot);
 
         const savedAt = Number(saved.lastUpdate);
         const offlineSeconds = Number.isFinite(savedAt)
@@ -1500,10 +1570,12 @@
         if (typeof clearLogMessages === "function") clearLogMessages();
         if (offlineSeconds >= 1) {
             startOfflineSimulation(offlineSeconds, function () {
-                logMessage('Game loaded from slot ' + targetSlot);
+                logMessage('Game loaded from slot ' + targetSlot
+                    + (runWithoutLimbo ? ' (no Limbo)' : ''));
             });
         } else {
-            logMessage('Game loaded from slot ' + targetSlot);
+            logMessage('Game loaded from slot ' + targetSlot
+                + (runWithoutLimbo ? ' (no Limbo)' : ''));
         }
     }
 
@@ -1592,5 +1664,82 @@
     window.exportCurrentSaveToString = exportCurrentSaveToString;
     window.importSaveStringToSlot = importSaveStringToSlot;
     window.downloadSaveTextFile = downloadSaveTextFile;
+
+    // --- startup session handling -----------------------------------------
+    // A "newgame" record means there is no slot to restore: keep the fresh
+    // run, disable autosave and (for Start new game) keep Limbo disabled.
+    function applySessionRecordAtStartup() {
+        const session = readLastSessionRecord();
+        if (!session || session.kind !== "newgame") return;
+        activeSaveSlot = 0;
+        autoSaveArmed = false;
+        runWithoutLimbo = session.noLimbo === true;
+        if (runWithoutLimbo) {
+            setTimeout(function () {
+                logMessage('New game started without Limbo. This run has no '
+                    + 'save slot; autosave stays off until you save manually.');
+            }, 0);
+        }
+    }
+
+    // Restore the last opened save after a page refresh. This runs after the
+    // other DOMContentLoaded handlers (map view, craft, build) have built the
+    // interface, so the restored save can use it.
+    function autoLoadLastSaveOnStartup() {
+        const session = readLastSessionRecord();
+        if (!session || session.kind !== "slot") return false;
+
+        // A pending smuggled item or transferred friend means a rebirth was
+        // already chosen but the page was refreshed before the new world
+        // started. Do not reopen the old save over that flow.
+        try {
+            if (localStorage.getItem("muuguu_smuggled_item")
+                || localStorage.getItem("muuguu_transferred_npcs")) {
+                return false;
+            }
+        } catch (error) {
+            // Storage problems fall through to the normal validation below.
+        }
+
+        // Validate the stored text before touching the running game so a
+        // corrupt save falls back to a normal new game.
+        try {
+            const raw = readSaveSlotRaw(session.slot);
+            if (!raw) return false;
+            JSON.parse(decodeSaveText(raw));
+        } catch (error) {
+            console.error(
+                'Could not read the last save; starting a new game instead.',
+                error
+            );
+            return false;
+        }
+
+        try {
+            loadGame(session.slot);
+            return true;
+        } catch (error) {
+            console.error('Could not auto-load the last save.', error);
+            return false;
+        }
+    }
+
+    // Options -> Start new game. Reloading rebuilds the world; the session
+    // record tells startup that this run must ignore Limbo and stay outside
+    // the save slots.
+    window.startNewGameWithoutLimbo = function () {
+        markUnslottedRun(true);
+        window.location.reload();
+    };
+
+    applySessionRecordAtStartup();
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () {
+            setTimeout(autoLoadLastSaveOnStartup, 0);
+        });
+    } else {
+        setTimeout(autoLoadLastSaveOnStartup, 0);
+    }
 
     updateSaveSlotLabels();

@@ -1,3 +1,28 @@
+// --- per-run Limbo opt-out ------------------------------------------------
+// "Start new game" in Options begins a run that ignores all permanent Limbo
+// effects without touching the saved Ascension meta-progression. The flag is
+// read here, early in the load, because map seeds and food/stat bindings are
+// rolled before limbo.js and save.js run.
+const LAST_SAVE_SESSION_STORAGE_KEY = "muuguu_last_session";
+var runWithoutLimbo = false;
+
+function isLimboDisabledForRun() {
+    return runWithoutLimbo === true;
+}
+
+(function initializeRunLimboSetting() {
+    try {
+        const raw = localStorage.getItem(LAST_SAVE_SESSION_STORAGE_KEY);
+        if (!raw) return;
+        const session = JSON.parse(raw);
+        if (session && session.kind === "newgame" && session.noLimbo === true) {
+            runWithoutLimbo = true;
+        }
+    } catch (error) {
+        // A malformed session record simply starts a normal run.
+    }
+})();
+
 //creatin you character
 var player = new Character(10,10,10);
 player.name = "You";

@@ -185,6 +185,46 @@
     gameViewport.appendChild(craftContent);
     gameViewport.appendChild(buildContent);
     gameViewport.appendChild(optionsContent);
+
+    // Fresh-run control. This deliberately starts a run outside the save
+    // slots: autosave stays off until the run is saved manually, and the
+    // permanent Limbo progression in localStorage is left untouched.
+    const newGameRow = document.createElement('div');
+    newGameRow.className = 'saveslot newgamerow';
+
+    const newGameLabel = document.createElement('span');
+    newGameLabel.className = 'saveslotlabel';
+    newGameLabel.innerText = 'Start a fresh run without Limbo or a save slot.';
+    newGameRow.appendChild(newGameLabel);
+
+    const newGameButton = document.createElement('button');
+    newGameButton.type = 'button';
+    newGameButton.className = 'optionsbutton';
+    newGameButton.id = 'startnewgame';
+    newGameButton.innerText = 'Start new game';
+    newGameButton.setAttribute(
+        'data-tooltip',
+        'Starts a new run that ignores Limbo points, upgrades and XP bonuses. '
+        + 'It has no save slot and autosave stays off until you save manually. '
+        + 'Limbo progress and existing saves are left untouched.'
+    );
+    newGameButton.addEventListener('click', function () {
+        const confirmed = window.confirm(
+            'Start a new game without Limbo progression?\n\n'
+            + 'Current unsaved progress will be lost. This run has no save '
+            + 'slot and autosave stays off until you save manually. Limbo '
+            + 'progress and existing saves are not changed.'
+        );
+        if (!confirmed) return;
+        if (typeof window.startNewGameWithoutLimbo === 'function') {
+            window.startNewGameWithoutLimbo();
+        } else {
+            window.location.reload();
+        }
+    });
+    newGameRow.appendChild(newGameButton);
+    optionsContent.appendChild(newGameRow);
+
     for (let slot = 1; slot <= 3; slot++) {
         const saveSlot = document.createElement('div');
         saveSlot.className = 'saveslot';

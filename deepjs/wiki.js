@@ -363,6 +363,8 @@
             + "<p>Saves are compressed with LZString and stored as a JSON envelope containing format, version, codec, base64 data and metadata (name, level, savedAt).</p>"
             + "<p>Map discovery is stored compactly as row ranges in <code>discoveredTiles</code>; detailed <code>tileStates</code> are kept only for tiles with exploration or search progress. Older uncompressed saves still load.</p>"
             + "<p>The game stores one automatic save under <code>data</code> and three manual slots under <code>data_slot_1</code>, <code>data_slot_2</code> and <code>data_slot_3</code> in browser localStorage.</p>"
+            + "<p>The last opened slot is remembered in <code>muuguu_last_session</code>, so refreshing the page loads it automatically. A run with no save slot is remembered there as a fresh-run record instead.</p>"
+            + "<p>Options &rarr; Start new game begins a fresh run that ignores Limbo points, upgrades and XP bonuses without changing the permanent Limbo state in <code>muuguu_ascension</code>. That run starts with no save slot and autosave stays off until you save it manually; existing slots are never overwritten silently.</p>"
             + "<p>Manual slots are managed in Options. Loading an older save runs the migration code in <code>deepjs/save.js</code>: missing skills, items, buildings and NPC fields are filled with safe defaults.</p>"
             + "<p>Do not clear localStorage while testing if you want to keep a run.</p>";
     });

@@ -104,6 +104,10 @@ var ascensionUpgrades = {
     friendsPower: 0,
 };
 var playerDeathInProgress = false;
+// runWithoutLimbo and isLimboDisabledForRun() live in variables.js because the
+// flag must be known before the first map seed is rolled. When it is set, every
+// permanent Ascension effect is skipped for this run while the real Limbo
+// progress in localStorage stays untouched.
 
 function normalizeFriendshipSelection(source) {
     if (!Array.isArray(source)) return [];
@@ -185,6 +189,7 @@ function saveAscensionProgress() {
 }
 
 function getAscensionMultiplier(type) {
+    if (isLimboDisabledForRun()) return 1;
     const percent = type === "stat"
         ? ascensionStatPercent
         : ascensionSkillPercent;
@@ -239,6 +244,7 @@ function calculateAscensionPoints() {
 
 function recordAscensionFromCurrentRun() {
     const totals = getAscensionTotals();
+    if (isLimboDisabledForRun()) return totals;
     ascensionSkillPercent += totals.skillLevels;
     ascensionStatPercent += totals.statLevels;
     return totals;
@@ -269,6 +275,7 @@ function getAscensionUpgradeDefinition(id) {
 }
 
 function getAscensionUpgradeLevel(id) {
+    if (isLimboDisabledForRun()) return 0;
     return Math.max(0, Math.floor(Number(ascensionUpgrades[id]) || 0));
 }
 
@@ -359,6 +366,9 @@ function queueTransferredNpcs(selectedNpcs) {
 }
 
 function applyTransferredNpcs() {
+    // A run started without Limbo must not consume transferred friends; the
+    // pending data stays intact for normal runs.
+    if (isLimboDisabledForRun()) return 0;
     try {
         const raw = localStorage.getItem(TRANSFERRED_NPC_STORAGE_KEY);
         if (!raw) return 0;
@@ -423,6 +433,9 @@ function getEquippedItemEntries() {
 }
 
 function applySmuggledItem() {
+    // Smuggled items belong to Limbo meta-progression. In a run without
+    // Limbo they are skipped and the pending data is left untouched.
+    if (isLimboDisabledForRun()) return;
     try {
         const raw = localStorage.getItem(SMUGGLED_ITEM_STORAGE_KEY);
         if (!raw) return;
@@ -709,6 +722,9 @@ function getAscensionUpgradeFriendCost(id) {
 }
 
 function buyAscensionUpgrade(id) {
+    // Buying upgrades is global meta-progression, so it is not allowed from a
+    // run that opted out of Limbo.
+    if (isLimboDisabledForRun()) return false;
     const definition = getAscensionUpgradeDefinition(id);
     if (!definition) return false;
     const cost = getAscensionUpgradeCost(id);
@@ -912,6 +928,7 @@ function renderLimboShop(limbo) {
 
 function showLimbo(cause) {
     if (document.getElementById("limbo")) return;
+    const limboDisabled = isLimboDisabledForRun();
 
     const limbo = document.createElement("div");
     limbo.id = "limbo";
@@ -929,7 +946,11 @@ function showLimbo(cause) {
     const points = document.createElement("div");
     points.id = "limbopoints";
     points.className = "limbo-points";
-    renderLimboFriendPoints(points);
+    if (limboDisabled) {
+        points.innerText = "This run is not bound to Limbo.";
+    } else {
+        renderLimboFriendPoints(points);
+    }
     limbo.appendChild(points);
 
     const causeText = document.createElement("div");
@@ -938,11 +959,23 @@ function showLimbo(cause) {
     causeText.innerText = cause || "Your body gave out.";
     limbo.appendChild(causeText);
 
+    if (limboDisabled) {
+        const note = document.createElement("div");
+        note.className = "limbo-cause";
+        note.innerText = "No Ascension progress was recorded. Your permanent "
+            + "Limbo state and saves are unchanged.";
+        limbo.appendChild(note);
+    }
+
     const emptySpace = document.createElement("div");
     emptySpace.className = "limbo-empty";
     limbo.appendChild(emptySpace);
 
-    renderLimboShop(limbo);
+    // The shop spends global Ascension/Friend points, so a run without Limbo
+    // must not show it.
+    if (!limboDisabled) {
+        renderLimboShop(limbo);
+    }
 
     const rebornButton = document.createElement("button");
     rebornButton.type = "button";
@@ -951,15 +984,22 @@ function showLimbo(cause) {
     rebornButton.innerText = "reborn";
     rebornButton.addEventListener("click", function () {
         rebornButton.disabled = true;
-        const transferredNpcs = getSelectedFriendshipNpcs();
-        if (transferredNpcs.length
-            && typeof queueTransferredNpcs === "function") {
-            queueTransferredNpcs(transferredNpcs);
+        if (!limboDisabled) {
+            const transferredNpcs = getSelectedFriendshipNpcs();
+            if (transferredNpcs.length
+                && typeof queueTransferredNpcs === "function") {
+                queueTransferredNpcs(transferredNpcs);
+            }
+            ascensionFriendshipSelection = [];
+            saveAscensionProgress();
+            queueNextWorldSeed();
         }
-        ascensionFriendshipSelection = [];
-        saveAscensionProgress();
+        // Rebirth starts a fresh, unslotted world. Mark the session so the
+        // startup auto-load does not reopen the save this run came from.
+        if (typeof markUnslottedRun === "function") {
+            markUnslottedRun(limboDisabled);
+        }
         if (typeof resetGameTime === "function") resetGameTime();
-        queueNextWorldSeed();
         window.location.reload();
     });
     limbo.appendChild(rebornButton);
@@ -971,6 +1011,16 @@ function checkPlayerDeath(cause, options) {
     if (playerDeathInProgress || !player || player.hp > 0) return false;
 
     playerDeathInProgress = true;
+    if (isLimboDisabledForRun()) {
+        // A no-Limbo run never writes to the permanent Ascension state, so it
+        // cannot grant points or growth bonuses when the character dies.
+        if (typeof logMessage === "function") {
+            logMessage("You died. This run is not bound to Limbo: no Ascension "
+                + "progress was recorded.");
+        }
+        showLimbo(cause);
+        return true;
+    }
     const totals = recordAscensionFromCurrentRun();
     const pointsEarned = calculateAscensionPoints();
     ascensionPoints += pointsEarned;
