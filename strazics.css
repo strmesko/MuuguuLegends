@@ -1146,54 +1146,6 @@ body{font-size:max(6px,1em);}
 .tooltip.tooltip-scrollable {
   pointer-events: auto;
 }
-.tooltip::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.tooltip::-webkit-scrollbar-track {
-  background: rgba(225, 238, 149, 0.65);
-}
-.tooltip::-webkit-scrollbar-thumb {
-  background: #b9a24a;
-  border-radius: 3px;
-}
-.tooltip::-webkit-scrollbar-thumb:hover {
-  background: #8a742d;
-}
-body.theme-dark .tooltip::-webkit-scrollbar-track {
-  background: #2b3320;
-}
-body.theme-dark .tooltip::-webkit-scrollbar-thumb {
-  background: #6f7d4b;
-}
-body.theme-dark .tooltip::-webkit-scrollbar-thumb:hover {
-  background: #8f9f63;
-}
-.tooltip.limbo-tooltip::-webkit-scrollbar-track,
-body.theme-dark .tooltip.limbo-tooltip::-webkit-scrollbar-track {
-  background: #12051f;
-}
-.tooltip.limbo-tooltip::-webkit-scrollbar-thumb,
-body.theme-dark .tooltip.limbo-tooltip::-webkit-scrollbar-thumb {
-  background: #8b5cf6;
-}
-.tooltip.limbo-tooltip::-webkit-scrollbar-thumb:hover,
-body.theme-dark .tooltip.limbo-tooltip::-webkit-scrollbar-thumb:hover {
-  background: #a78bfa;
-}
-@supports (-moz-appearance: none) {
-  .tooltip {
-    scrollbar-width: thin;
-    scrollbar-color: #b9a24a rgba(225, 238, 149, 0.65);
-  }
-  body.theme-dark .tooltip {
-    scrollbar-color: #6f7d4b #2b3320;
-  }
-  .tooltip.limbo-tooltip,
-  body.theme-dark .tooltip.limbo-tooltip {
-    scrollbar-color: #8b5cf6 #12051f;
-  }
-}
 
 .itemrarity,
 .itemname {
@@ -3090,35 +3042,6 @@ ul.resource-tree li a:before {
   color: #d8b4fe;
   font-family: "MS Gothic", "SimSun", monospace;
 }
-/* Firefox cannot style ::-webkit-scrollbar, so it gets the native thin one.
-   Chromium ignores ::-webkit-scrollbar when scrollbar-width is set, hence the
-   feature query instead of declaring both unconditionally. */
-@supports (-moz-appearance: none) {
-  .limbo,
-  .smuggle-list {
-    scrollbar-width: thin;
-    scrollbar-color: #8b5cf6 rgba(28, 8, 42, 0.82);
-  }
-}
-.limbo::-webkit-scrollbar,
-.smuggle-list::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-.limbo::-webkit-scrollbar-track,
-.smuggle-list::-webkit-scrollbar-track {
-  background: rgba(28, 8, 42, 0.82);
-}
-.limbo::-webkit-scrollbar-thumb,
-.smuggle-list::-webkit-scrollbar-thumb {
-  background: #8b5cf6;
-  border: 1px solid rgba(0, 0, 0, 0.35);
-  border-radius: 4px;
-}
-.limbo::-webkit-scrollbar-thumb:hover,
-.smuggle-list::-webkit-scrollbar-thumb:hover {
-  background: #f59e0b;
-}
 .limbo-stars {
   position: absolute;
   inset: -25%;
@@ -4215,4 +4138,162 @@ body.theme-dark .calcbanner {
 
 @keyframes save-load-spin {
     to { transform: rotate(360deg); }
+}
+
+/* --- compact, palette-matched scrollbars ---------------------------------
+   One shared 7px scrollbar (6px in tooltips) is painted everywhere; each
+   scroll container only overrides the --sb-* custom properties below so the
+   bar follows the surface colours it sits on. Chromium uses the
+   ::-webkit-scrollbar pseudo-elements, Firefox gets native thin bars through
+   scrollbar-width/scrollbar-color. The tab bars keep their own hidden
+   scrollbars (see .tabscrolltrack). */
+:root {
+    --sb-size: 7px;
+    --sb-track: #dcefd7;
+    --sb-thumb: #7cba6c;
+    --sb-thumb-hover: #619e53;
+    --sb-thumb-active: #4c8440;
+}
+::-webkit-scrollbar {
+    width: var(--sb-size);
+    height: var(--sb-size);
+}
+::-webkit-scrollbar-track {
+    background: var(--sb-track);
+}
+::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--sb-thumb);
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--sb-thumb-hover);
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:active {
+    background: var(--sb-thumb-active);
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-corner {
+    background: var(--sb-track);
+}
+::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* Habits tab: slightly deeper green than the craft/inventory surfaces. */
+.habitsplace {
+    --sb-track: #d3f5d0;
+    --sb-thumb: #66ac5b;
+    --sb-thumb-hover: #4f9247;
+    --sb-thumb-active: #3f7a39;
+}
+
+/* Research trees use their own pastel boards. */
+#habitstree {
+    --sb-track: #ecdeff;
+    --sb-thumb: #8b68d4;
+    --sb-thumb-hover: #744fc4;
+    --sb-thumb-active: #5f3fae;
+}
+#knowledgetree {
+    --sb-track: #e1edff;
+    --sb-thumb: #4d86c9;
+    --sb-thumb-hover: #3a6fb0;
+    --sb-thumb-active: #2f5c96;
+}
+.achievement-tree {
+    --sb-track: #fff1c7;
+    --sb-thumb: #c9a227;
+    --sb-thumb-hover: #ab8615;
+    --sb-thumb-active: #8a6b0f;
+}
+
+/* Always-dark purple surfaces: combat, NPC dialogue, wiki, Limbo and cheat. */
+.combat-panel,
+.npcdialogue-npclist,
+.wiki-sidebar,
+.wiki-content,
+.wikicode,
+.limbo,
+.smuggle-list,
+.limbo-friendship-list {
+    --sb-track: #140f1d;
+    --sb-thumb: #8b5cf6;
+    --sb-thumb-hover: #a78bfa;
+    --sb-thumb-active: #f59e0b;
+}
+.cheatmenu-body {
+    --sb-track: #171922;
+    --sb-thumb: #6f5bd6;
+    --sb-thumb-hover: #8b78ea;
+    --sb-thumb-active: #a896ff;
+}
+
+/* Tooltips keep their gold leaf palette; Limbo tooltips use the purple one. */
+.tooltip {
+    --sb-size: 6px;
+    --sb-track: rgba(225, 238, 149, 0.65);
+    --sb-thumb: #b9a24a;
+    --sb-thumb-hover: #8a742d;
+    --sb-thumb-active: #6b5a1f;
+}
+body.theme-dark .tooltip {
+    --sb-track: #2b3320;
+    --sb-thumb: #6f7d4b;
+    --sb-thumb-hover: #8f9f63;
+    --sb-thumb-active: #a8b97a;
+}
+.tooltip.limbo-tooltip,
+body.theme-dark .tooltip.limbo-tooltip {
+    --sb-track: #12051f;
+    --sb-thumb: #8b5cf6;
+    --sb-thumb-hover: #a78bfa;
+    --sb-thumb-active: #f59e0b;
+}
+
+/* Dark theme: warm-green panels and the three pastel research boards. */
+body.theme-dark .logscroll,
+body.theme-dark .lefttabs,
+body.theme-dark .habitsplace,
+body.theme-dark .actioncategories,
+body.theme-dark .craftlist,
+body.theme-dark .craftdescription,
+body.theme-dark .craftdetails,
+body.theme-dark .craftingredient-menu,
+body.theme-dark .equipDisplay,
+body.theme-dark .inventoryPlace,
+body.theme-dark .savetransfertext {
+    --sb-track: #10160f;
+    --sb-thumb: #44663f;
+    --sb-thumb-hover: #5c8456;
+    --sb-thumb-active: #76a26e;
+}
+body.theme-dark #habitstree {
+    --sb-track: #171122;
+    --sb-thumb: #6a4d9e;
+    --sb-thumb-hover: #8568bd;
+    --sb-thumb-active: #a087d8;
+}
+body.theme-dark #knowledgetree {
+    --sb-track: #0e1621;
+    --sb-thumb: #3f6699;
+    --sb-thumb-hover: #5487c2;
+    --sb-thumb-active: #6c9fd8;
+}
+body.theme-dark .achievement-tree {
+    --sb-track: #1c1710;
+    --sb-thumb: #8c7428;
+    --sb-thumb-hover: #b0912f;
+    --sb-thumb-active: #d4b13a;
+}
+
+@supports (-moz-appearance: none) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--sb-thumb) var(--sb-track);
+    }
 }
