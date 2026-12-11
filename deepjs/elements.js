@@ -689,10 +689,32 @@
         }
     }
 
+    const DEUTSCHLAND_MODE_STORAGE_KEY = 'muuguu_deutschland_mode';
+
+    function readStoredDeutschlandMode() {
+        try {
+            return localStorage.getItem(DEUTSCHLAND_MODE_STORAGE_KEY) === '1';
+        } catch (error) {
+            return false;
+        }
+    }
+
+    // Deutschland mode only exists inside the dark theme: the body class is
+    // applied only while both switches are on, so switching back to the light
+    // theme immediately restores the regular Gothic font.
+    function applyDeutschlandMode(value) {
+        const enabled = value === true
+            && document.body.classList.contains('theme-dark');
+        document.body.classList.toggle('deutschland-mode', enabled);
+        document.body.dataset.deutschlandMode = enabled ? 'on' : 'off';
+        return enabled;
+    }
+
     function applyInterfaceTheme(value) {
         const theme = normalizeInterfaceTheme(value);
         document.body.classList.toggle('theme-dark', theme === 'dark');
         document.body.dataset.interfaceTheme = theme;
+        applyDeutschlandMode(readStoredDeutschlandMode());
         if (typeof refreshActionButtons === "function") {
             refreshActionButtons(true);
         }
@@ -728,9 +750,48 @@
         try {
             localStorage.setItem(INTERFACE_THEME_STORAGE_KEY, interfaceTheme);
         } catch (error) {}
+        refreshDeutschlandRow();
     });
     themeRow.appendChild(themeSelect);
     optionsContent.appendChild(themeRow);
+
+    const deutschlandRow = document.createElement('label');
+    deutschlandRow.className = 'habitsetting deutschlandrow';
+    deutschlandRow.setAttribute(
+        'data-tooltip',
+        'Render the Gothic interface font as blackletter Fraktur. Available only with the dark interface theme.'
+    );
+
+    const deutschlandLabel = document.createElement('span');
+    deutschlandLabel.className = 'habitname';
+    deutschlandLabel.innerText = 'Deutschland mode:';
+    deutschlandRow.appendChild(deutschlandLabel);
+
+    const deutschlandToggle = document.createElement('input');
+    deutschlandToggle.type = 'checkbox';
+    deutschlandToggle.id = 'deutschlandmode';
+    deutschlandToggle.checked = readStoredDeutschlandMode();
+    deutschlandToggle.addEventListener('change', function () {
+        try {
+            localStorage.setItem(
+                DEUTSCHLAND_MODE_STORAGE_KEY,
+                deutschlandToggle.checked ? '1' : '0'
+            );
+        } catch (error) {}
+        const enabled = applyDeutschlandMode(deutschlandToggle.checked);
+        logMessage('Deutschland mode ' + (enabled ? 'enabled' : 'disabled') + '.');
+    });
+    deutschlandRow.appendChild(deutschlandToggle);
+    optionsContent.appendChild(deutschlandRow);
+
+    // The option is only shown while the dark theme is active; the stored
+    // preference is kept so re-enabling the dark theme restores it.
+    function refreshDeutschlandRow() {
+        const darkTheme = document.body.classList.contains('theme-dark');
+        deutschlandRow.style.display = darkTheme ? '' : 'none';
+        deutschlandToggle.disabled = !darkTheme;
+    }
+    refreshDeutschlandRow();
 
     actionContent.appendChild(actionText);
     resourcePanel.appendChild(charState);
