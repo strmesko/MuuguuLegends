@@ -322,10 +322,18 @@ const LEAF_BELT_SLOT_BONUS_BY_RARITY = Object.freeze({
 
 // Set capacity bonuses scale with the same multiplier used by set stats
 // (Leaf 1, Linen 3, AssLeather 6, Gilded 24):
-//   Pouch:    tier pounch slots.
-//   Belt:     ceil(tier / 2) pounch slots.
-//   Backpack: base backpack slots + (tier - 1) pounch slots and
-//             base + 4 * (tier - 1) inventory slots.
+//   Pouch:    round((3 + sqrt(Quality) + Rarity) * tier) inventory slots.
+//   Belt:     round(ceil(tier / 2) * sqrt(Quality)) pounch slots.
+//   Backpack: base pounch slots + (tier - 1) * sqrt(Quality) pounch slots and
+//             base inventory slots + 4 * (tier - 1) * sqrt(Quality) inventory
+//             slots.
+// A pouch no longer opens pounch slots; it is a container of inventory slots
+// instead. Its formula is the original Survival Pounch formula
+// (3 + sqrt(Quality) + Rarity) multiplied by the set tier, so at Quality 1 /
+// Common it gives 5 * tier slots. That keeps the old capacity chain: a pouch
+// used to open `tier` pounch slots, and each Survival Pounch in them gave 5
+// inventory slots. Every component that used to be flat now scales with the
+// same sqrt(Quality) term, so crafting quality matters for all of them.
 // The base formulas are the original Straw basket backpack values; applying
 // them to every set keeps the Leaf backpack unchanged and makes each stronger
 // set strictly better. Per-item caps keep the UI and save data bounded.
@@ -375,6 +383,15 @@ function getBonusItemRarity(item, definition) {
     return 1;
 }
 
+// Deterministic quality factor for capacity components that used to be flat.
+// It is the same sqrt(Quality) dependence the Survival Pounch formula uses;
+// there is no rarity or variance roll here because these values are derived at
+// render time and are not rolled per item instance.
+function getBonusItemQualityFactor(item, definition) {
+    const quality = getBonusItemQuality(item, definition);
+    return Math.sqrt(Math.max(0.01, quality));
+}
+
 function getBackpackBaseInventorySlotBonus(item, definition) {
     // Original Straw basket backpack formula, now shared by every backpack:
     // 10 + sqrt(Quality) * (Rarity + 1), rounded.
@@ -397,9 +414,11 @@ function getItemInventorySlotBonus(item) {
 
     const slot = definition.slot;
     const tier = getItemSetCapacityTier(definition);
+    const qualityFactor = getBonusItemQualityFactor(item, definition);
     let bonus = 0;
 
-    // Leaf Belt keeps its original rarity-based inventory bonus.
+    // Leaf Belt keeps its original rarity-based inventory bonus, now scaled by
+    // the same sqrt(Quality) term as every other capacity component.
     const isLeafBelt = typeof ITEM_IDS !== "undefined"
         ? definition.id === ITEM_IDS.LEAF_BELT
         : definition.name === "Leaf Belt";
@@ -407,25 +426,31 @@ function getItemInventorySlotBonus(item) {
         const rarity = typeof item.rarityId === "string"
             ? item.rarityId
             : (typeof item.rarity === "string" ? item.rarity : definition.rarity);
-        bonus += LEAF_BELT_SLOT_BONUS_BY_RARITY[rarity] || 0;
+        bonus += Math.round(
+            (LEAF_BELT_SLOT_BONUS_BY_RARITY[rarity] || 0) * qualityFactor
+        );
     }
 
-    // Survival Pounch keeps its original inventory bonus. Other pouches are
-    // pounch-slot containers only, so the sets do not double-dip capacity.
-    const isSurvivalPounch = typeof ITEM_IDS !== "undefined"
-        ? definition.id === ITEM_IDS.SURVIVAL_POUNCH
-        : definition.name === "Survival Pounch";
-    if (slot === "pounch" && isSurvivalPounch) {
+    // Every pouch grants inventory slots. The formula is the original Survival
+    // Pounch one (3 + sqrt(Quality) + Rarity) multiplied by the set tier, so
+    // quality and rarity both matter for every set.
+    if (slot === "pounch") {
         const quality = getBonusItemQuality(item, definition);
         const rarity = getBonusItemRarity(item, definition);
-        bonus += Math.max(0, Math.round(3 + Math.sqrt(quality) + rarity));
+        bonus += Math.max(0, Math.round(
+            (3 + Math.sqrt(quality) + rarity) * tier
+        ));
     }
 
     // Every backpack grants inventory slots. The base scales with item power
-    // as before, then the set multiplier adds a deterministic tier bonus.
+    // as before, then the set multiplier adds a tier bonus that now also
+    // scales with sqrt(Quality).
     if (slot === "backpack") {
-        bonus += getBackpackBaseInventorySlotBonus(item, definition)
-            + SET_BONUS_INVENTORY_SLOTS_PER_MULTIPLIER * (tier - 1);
+        bonus += Math.round(
+            getBackpackBaseInventorySlotBonus(item, definition)
+                + SET_BONUS_INVENTORY_SLOTS_PER_MULTIPLIER
+                    * (tier - 1) * qualityFactor
+        );
     }
 
     return Math.min(MAX_SET_ITEM_INVENTORY_SLOTS, Math.max(0, bonus));
@@ -437,17 +462,23 @@ function getItemPounchSlotBonus(item) {
 
     const slot = definition.slot;
     const tier = getItemSetCapacityTier(definition);
+    const qualityFactor = getBonusItemQualityFactor(item, definition);
     let bonus = 0;
 
     if (slot === "pounch") {
-        bonus = SET_BONUS_POUCH_SLOTS_PER_MULTIPLIER * tier;
+        // Pouches are inventory-slot containers now; they never open pounch
+        // slots of their own.
+        bonus = 0;
     } else if (slot === "belt") {
         // A belt is a belt or a pouch holder, so it opens fewer slots than a
-        // dedicated pouch of the same set but never zero.
-        bonus = Math.ceil(tier / 2);
+        // dedicated backpack of the same set but never zero.
+        bonus = Math.round(Math.ceil(tier / 2) * qualityFactor);
     } else if (slot === "backpack") {
-        bonus = getBackpackBasePounchSlotBonus(item, definition)
-            + SET_BONUS_POUCH_SLOTS_PER_MULTIPLIER * (tier - 1);
+        bonus = Math.round(
+            getBackpackBasePounchSlotBonus(item, definition)
+                + SET_BONUS_POUCH_SLOTS_PER_MULTIPLIER
+                    * (tier - 1) * qualityFactor
+        );
     }
 
     return Math.min(MAX_SET_ITEM_POUCH_SLOTS, Math.max(0, bonus));
@@ -465,17 +496,17 @@ function getActivePounchSlotCount(character) {
 
     count = Math.min(MAX_POUNCH_SLOTS, Math.max(1, count));
 
-    // A pounch grants more pounch slots. Scan the slot list in order so a
-    // pounch only expands the list once its own slot is active; this avoids a
-    // circular "all equipped pounches count even while hidden" result.
-    for (let index = 0; index < count && index < MAX_POUNCH_SLOTS; index++) {
-        const slotId = POUNCH_SLOT_IDS[index];
-        const item = target && target.equipment ? target.equipment[slotId] : null;
-        if (!item) continue;
-        const extra = getItemPounchSlotBonus(item);
-        if (extra > 0) {
-            count = Math.min(MAX_POUNCH_SLOTS, count + extra);
+    // Pouches no longer expand the pounch slot list. Older saves may still
+    // have pouches equipped in slots that a previous version unlocked, so keep
+    // those occupied slots visible. This never opens an empty slot by itself
+    // and therefore cannot grant new capacity.
+    if (target && target.equipment) {
+        for (let index = 0; index < MAX_POUNCH_SLOTS; index++) {
+            if (target.equipment[POUNCH_SLOT_IDS[index]]) {
+                count = Math.max(count, index + 1);
+            }
         }
+        count = Math.min(MAX_POUNCH_SLOTS, count);
     }
 
     return count;

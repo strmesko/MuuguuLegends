@@ -1152,13 +1152,21 @@ function getItemSetMultiplierTier(definition) {
 
 // Returns the deterministic stat passives for a set item. Slot bonuses that
 // change equipment capacity live in classes.js (they are integer counts, not
-// stats) and are shown by the same item tooltip.
-function getItemSetBonusStats(definition) {
+// stats) and are shown by the same item tooltip. The percentages scale with
+// the same sqrt(Quality) term as every other item value; the existing cap
+// still applies after scaling.
+function getItemSetBonusStats(definition, quality) {
     const stats = {};
     if (!definition) return stats;
 
     const tier = getItemSetMultiplierTier(definition);
-    const percent = Math.min(SET_BONUS_MAX_PERCENT, tier * SET_BONUS_PERCENT_PER_MULTIPLIER);
+    const qualityFactor = getItemQualityBonusFactor(
+        quality == null ? definition.quality : quality
+    );
+    const percent = Math.min(
+        SET_BONUS_MAX_PERCENT,
+        roundItemNumber(tier * SET_BONUS_PERCENT_PER_MULTIPLIER * qualityFactor)
+    );
 
     if (definition.slot === "feet") {
         stats.tilesMoveSpeed = percent;
@@ -1757,7 +1765,11 @@ function getItemAttackSpeed(item) {
         ? item.definition
         : (item.itemId != null ? getItemDefinition(item.itemId) : null);
     const speed = Number(definition && definition.attackSpeed);
-    return Number.isFinite(speed) && speed > 0 ? speed : null;
+    if (!Number.isFinite(speed) || speed <= 0) return null;
+    // Weapon attack speed used to be a flat definition value. Scale it with
+    // the same sqrt(Quality) term as every other item value so crafted quality
+    // also affects weapon speed.
+    return roundItemNumber(speed * getItemQualityBonusFactor(item.quality));
 }
 
 // Dual-wielded weapons average their speed instead of stacking. No weapon
@@ -3265,6 +3277,20 @@ function getItemPowerMultiplier(quality, rarityMultiplier, variance) {
         * effectiveVariance;
 }
 
+// Deterministic quality factor for bonuses that used to be flat: set passives,
+// flat `bonusStats` (luck, attack speed), weapon attack speed and capacity
+// components. It is exactly the sqrt(Quality) dependence used by the Survival
+// Pounch formula and the unified item power multiplier, but without the
+// 0.5-1.5 variance roll. Values are unchanged at Quality 1 and grow with
+// crafting quality.
+function getItemQualityBonusFactor(quality) {
+    const numericQuality = Number(quality);
+    const effectiveQuality = Number.isFinite(numericQuality) && numericQuality >= 0
+        ? numericQuality
+        : 1;
+    return Math.sqrt(Math.max(0.01, effectiveQuality));
+}
+
 // Properties saved before variance/rarity scaling are marked as unscaled and
 // are migrated once: their old percentage becomes the base bonus.
 function normalizeItemProperty(property, rarityId, quality) {
@@ -4015,14 +4041,23 @@ class ItemInstance {
             );
         });
 
-        // Flat bonuses (for example gold luck) are added after scaling so the
-        // metal bonus stays constant regardless of item power or multipliers.
-        // Deterministic set passives (boots movement, glove tool power) are
-        // merged here as well so tooltips and stat consumers see them.
-        const bonusStats = Object.assign(
-            {},
-            this.definition.bonusStats || {},
-            getItemSetBonusStats(this.definition)
+        // Flat bonuses (for example gold luck) are added after base-stat
+        // scaling. They now receive the same sqrt(Quality) level dependence as
+        // the set passives and the Survival Pounch capacity formula, so
+        // crafting quality also improves flat bonuses. Deterministic set
+        // passives (boots movement, glove tool power) are merged here as well,
+        // already quality-scaled, so tooltips and stat consumers see them.
+        const qualityFactor = getItemQualityBonusFactor(this.quality);
+        const bonusStats = Object.assign({}, this.definition.bonusStats || {});
+        Object.keys(bonusStats).forEach(function (statName) {
+            const value = Number(bonusStats[statName]);
+            if (Number.isFinite(value)) {
+                bonusStats[statName] = value * qualityFactor;
+            }
+        });
+        Object.assign(
+            bonusStats,
+            getItemSetBonusStats(this.definition, this.quality)
         );
         Object.keys(bonusStats).forEach(function (statName) {
             const value = Number(bonusStats[statName]);

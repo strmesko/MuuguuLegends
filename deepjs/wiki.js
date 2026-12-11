@@ -1627,7 +1627,7 @@
     addFormulaPage(
         "formula-item-power",
         "Item power",
-        "Every item value uses sqrt(quality * rarity) times variance. Affixes and base stats share the same scaling.",
+        "Every base stat, tool power and affix uses sqrt(quality * rarity) times variance. Deterministic bonuses that used to be flat (set passives, flat luck or attack speed, container capacity) use sqrt(quality) without a variance roll, so crafted quality still improves them.",
         [
             ["Item power multiplier", typeof getItemPowerMultiplier !== "undefined" ? getItemPowerMultiplier : null,
                 function () { return formatValue(getItemPowerMultiplier(20, 2, 1)); }],
