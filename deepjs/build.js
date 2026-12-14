@@ -33,6 +33,7 @@ const BUILDING_IDS = Object.freeze({
     AUTO_SPINDLE: "auto-spindle",
     LINEN_BED: "linen-bed",
     BOOKCASE: "bookcase",
+    CLOCK: "clock",
     DREAM_CATCHER: "dream-catcher",
     MAPLE_EXTRACTOR: "maple-extractor",
     TARGET_DUMMY: "target-dummy",
@@ -139,6 +140,7 @@ const NAIL_REQUIREMENT_AMOUNTS = Object.freeze({
     [BUILDING_IDS.LOOM]: 50,
     [BUILDING_IDS.LINEN_BED]: 5,
     [BUILDING_IDS.BOOKCASE]: 6,
+    [BUILDING_IDS.CLOCK]: 12,
 });
 
 function getSelectedNailId(buildingId) {
@@ -1155,6 +1157,30 @@ const BUILDING_DEFS = Object.freeze({
         effects: Object.freeze([]),
         iconClass: "fa-book",
         effectText: "Each completed BookCase on the map increases Research effectiveness by 1.2 + 0.05 × BuildingQuality. All BookCases stack.",
+    }),
+    // Clock: fine clockwork furniture that distils skipped moments. It is an
+    // automatic building, so it shares the global hourly tick and the common
+    // KineticPower pool. The output deliberately uses three decimals: one hour
+    // at quality 20 produces only 0.02 Tempus.
+    [BUILDING_IDS.CLOCK]: Object.freeze({
+        id: BUILDING_IDS.CLOCK,
+        name: "Clock",
+        category: FURNITURE_CATEGORY.id,
+        description: "A precision clockwork mechanism that gathers the smallest leftover moments and condenses them into Tempus.",
+        resources: Object.freeze([
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 200 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 4 }),
+            Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_PLANK, amount: 8 }),
+        ]),
+        workPoints: 20000,
+        roomSpace: 1,
+        skill: "clockworks",
+        requiredClockworksLevel: 20,
+        automatic: true,
+        kineticConsumption: Object.freeze({ base: 1, perQuality: 0 }),
+        effects: Object.freeze([]),
+        iconClass: "fa-clock-o",
+        effectText: "Each in-game hour produces 0.001 × BuildingQuality Tempus while drawing 1 KineticPower. A disabled or unpowered Clock produces nothing.",
     }),
     [BUILDING_IDS.MAPLE_EXTRACTOR]: Object.freeze({
         id: BUILDING_IDS.MAPLE_EXTRACTOR,
@@ -2174,6 +2200,9 @@ const AUTOMATIC_BUILDING_MAX_CATCHUP_DAYS = 30;
 // Manual grind and oil batches take 10 seconds, so one game hour is 360
 // batches. Loom uses the same manual-equivalent batch rate.
 const AUTOMATIC_BUILDING_BATCHES_PER_HOUR = 360;
+// Clock output is deliberately three-decimal: 0.001 Tempus per quality point
+// per hour, so a quality-20 Clock yields 0.02 Tempus in one hour.
+const AUTOMATIC_CLOCK_TEMPUS_PER_QUALITY_HOUR = 0.001;
 // Same input ratios as MakeFibers: 10 Grass -> 0.1 Fibers (100 Grass per
 // Fiber) and 1 Hemp/Cotton/Flax -> 0.1 Fibers (10 plants per Fiber).
 const AUTOMATIC_FIBER_INPUTS = Object.freeze([
@@ -2362,6 +2391,23 @@ function runAutomaticLoom(building, hours, factor) {
     return output;
 }
 
+function formatAutomaticTempusAmount(amount) {
+    const value = Number(amount) || 0;
+    return String(Math.round(value * 1000) / 1000);
+}
+
+function runAutomaticClock(building, hours, factor) {
+    const quality = getBuildingQualityValue(building);
+    const amount = AUTOMATIC_CLOCK_TEMPUS_PER_QUALITY_HOUR
+        * quality * hours * factor;
+    if (!(amount > 0)) return 0;
+
+    // Tempus is stored as a fractional resource and displayed with three
+    // decimals, so the hourly amount must not go through round2().
+    addResource(RESOURCE_IDS.TEMPUS, amount, quality);
+    return amount;
+}
+
 function runAutomaticDryingRack(building, hours) {
     const batches = Math.min(
         Math.floor(hours),
@@ -2437,6 +2483,7 @@ function processAutomaticBuildings() {
         dried: 0,
         leather: 0,
         sirup: 0,
+        tempus: 0,
     };
 
     buildings.forEach(function (building) {
@@ -2489,6 +2536,8 @@ function processAutomaticBuildings() {
             summary.dried += runAutomaticDryingRack(building, hours);
         } else if (building.defId === BUILDING_IDS.TANNING_TUB) {
             summary.leather += runAutomaticTanningTub(building, hours);
+        } else if (building.defId === BUILDING_IDS.CLOCK) {
+            summary.tempus += runAutomaticClock(building, hours, factor);
         }
     });
 
@@ -2515,6 +2564,9 @@ function processAutomaticBuildings() {
     }
     if (summary.sirup > 0) {
         parts.push(round2(summary.sirup) + " Maple sirup");
+    }
+    if (summary.tempus > 0) {
+        parts.push(formatAutomaticTempusAmount(summary.tempus) + " Tempus");
     }
     if (parts.length > 0 && typeof logMessage === "function") {
         logMessage("Automatic buildings produce " + parts.join(", ") + ".");
@@ -2735,6 +2787,10 @@ function canBuildBuilding(def) {
     }
     if ((Number(def.requiredCallOfNatureLevel) || 0) > 0
         && getEffectiveLevel("callofnature") < def.requiredCallOfNatureLevel) {
+        return false;
+    }
+    if ((Number(def.requiredClockworksLevel) || 0) > 0
+        && getEffectiveLevel("clockworks") < def.requiredClockworksLevel) {
         return false;
     }
     if ((Number(def.manaCost) || 0) > (Number(player && player.mana) || 0)) {
@@ -3924,6 +3980,14 @@ function getBuildingInstanceStatus(building, def) {
                 + " | " + getRarityLabel(getBuildingRarityId(building))
                 + " | Hearthfire: " + round2(getCampfireStackCount(building)) + " stacks";
         }
+        if (building.defId === BUILDING_IDS.CLOCK) {
+            return "Completed | " + qualityText
+                + " | Auto: " + (isAutomaticBuildingEnabled(building) ? "On" : "Off")
+                + " | Tempus per hour: "
+                + formatAutomaticTempusAmount(
+                    AUTOMATIC_CLOCK_TEMPUS_PER_QUALITY_HOUR * quality
+                );
+        }
         return "Completed | " + qualityText;
     }
 
@@ -3996,6 +4060,9 @@ function renderBuildDetails() {
     }
     if ((def.roomSpace || 0) > 0) {
         summaryParts.push("Room space: " + def.roomSpace);
+    }
+    if ((Number(def.requiredClockworksLevel) || 0) > 0) {
+        summaryParts.push("Clockworks: " + def.requiredClockworksLevel);
     }
     summaryParts.push("Skill: " + def.skill);
 
@@ -4504,6 +4571,9 @@ function renderBuildingsDetails() {
             summaryParts.push("Space: " + requirement.element + " " + requirement.amount);
         });
     }
+    if ((Number(def.requiredClockworksLevel) || 0) > 0) {
+        summaryParts.push("Clockworks: " + def.requiredClockworksLevel);
+    }
     summaryParts.push("Skill: " + def.skill);
 
     const work = document.createElement("div");
@@ -5006,6 +5076,9 @@ function renderHousesDetails() {
             summaryParts.push("Space: " + requirement.element + " " + requirement.amount);
         });
     }
+    if ((Number(def.requiredClockworksLevel) || 0) > 0) {
+        summaryParts.push("Clockworks: " + def.requiredClockworksLevel);
+    }
     summaryParts.push("Skill: " + def.skill);
 
     const work = document.createElement("div");
@@ -5420,6 +5493,18 @@ function renderFurnitureResources() {
         );
         container.appendChild(levelRow);
     }
+    if ((Number(def.requiredClockworksLevel) || 0) > 0) {
+        const clockworks = getEffectiveLevel("clockworks");
+        const levelRow = createBuildValueRow(
+            "Clockworks",
+            round2(clockworks) + " / " + def.requiredClockworksLevel,
+            "clockworks"
+        );
+        levelRow.classList.add(
+            clockworks >= def.requiredClockworksLevel ? "enough" : "missing"
+        );
+        container.appendChild(levelRow);
+    }
 
     if (Array.isArray(def.spaceElementRequirements)) {
         def.spaceElementRequirements.forEach(function (requirement) {
@@ -5572,6 +5657,9 @@ function renderFurnitureDetails() {
         def.spaceElementRequirements.forEach(function (requirement) {
             summaryParts.push("Space: " + requirement.element + " " + requirement.amount);
         });
+    }
+    if ((Number(def.requiredClockworksLevel) || 0) > 0) {
+        summaryParts.push("Clockworks: " + def.requiredClockworksLevel);
     }
     summaryParts.push("Skill: " + def.skill);
 
@@ -5922,6 +6010,10 @@ function renderAutomaticBuildingSwitches(list) {
                 + (Number(def.kineticConsumption.perQuality) || 0)
                     * getBuildingQualityValue(building)
             : 0);
+        const clockTempusPerHour = def.id === BUILDING_IDS.CLOCK
+            ? AUTOMATIC_CLOCK_TEMPUS_PER_QUALITY_HOUR
+                * getBuildingQualityValue(building)
+            : 0;
 
         const item = document.createElement("li");
         item.className = "habititem craftrecipe";
@@ -5936,6 +6028,10 @@ function renderAutomaticBuildingSwitches(list) {
                 + "<br>Tile: " + building.x + ", " + building.y
                 + "<br>Production: " + (enabled ? "On" : "Off")
                 + "<br>KineticPower per hour: " + round2(defConsumption)
+                + (clockTempusPerHour > 0
+                    ? "<br>Tempus per hour: "
+                        + formatAutomaticTempusAmount(clockTempusPerHour)
+                    : "")
         );
 
         const checkbox = document.createElement("input");
