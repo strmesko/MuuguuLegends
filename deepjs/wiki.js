@@ -355,7 +355,7 @@
             + "<p>DietBasics unlocks automatic eating. Auto-eat prefers ready meals from the inventory, then raw edible resources. Auto-cook starts at DietBasics 4.</p>"
             + "<p>Auto-cook keeps dish randomness, but excludes recipes whose ingredients cannot cover the whole batch. Intermediate ingredients are pre-crafted as a batch. A batch is created with one <code>performCraftBatch</code> call: one stack, one quality and one property set.</p>"
             + "<p>The next dish is different from the previous one when alternatives exist. Recipes with selected item or sauce choices may fall back to individual crafts.</p>"
-            + "<p>MaxHunger grows with Vitality, Soul, the <code>maxHunger</code> item property and Digestomancy (+1% per level). The auto-eat floor is 10% of MaxHunger.</p>";
+            + "<p>MaxHunger grows with Vitality, Soul, the <code>maxHunger</code> item property and Digestomancy (+1% per level). The auto-eat threshold is a share of MaxHunger (50% by default); a meal starts at the threshold and continues until hunger is 0 (full).</p>";
     });
 
     addSimplePage("basics-save", "basics", "Saving and loading", function () {

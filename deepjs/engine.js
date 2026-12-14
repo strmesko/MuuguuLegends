@@ -324,13 +324,6 @@ function getHungerUseMultiplier() {
     return Math.max(0, 1 - reduction);
 }
 
-function getHungerFloor() {
-    const maxHunger = typeof getHungerMax === "function"
-        ? Number(getHungerMax()) || 0
-        : 1000;
-    return Math.max(1, maxHunger * 0.1);
-}
-
 function getHungerValue() {
     const hunger = Number(player && player.hunger);
     return Number.isFinite(hunger) && hunger > 0 ? hunger : 0;
@@ -707,14 +700,20 @@ function getAutoEatCandidates(excludedId) {
     return prioritized.length ? prioritized : candidates;
 }
 
-// Automatic eating starts at the DietBasics threshold when it is researched,
-// otherwise at the first hunger debuff. The threshold only starts a meal: once
-// active, eating continues until hunger is 0 (full) or no suitable food is
-// left. DietBasics 3 eats cooked food from the inventory first; level 4 may
-// cook a dish when no cooked food remains. Raw resources are the final
-// fallback. One unit restores (1 + quality^1.2) hunger, so the amount needed
-// for the current hunger is Hunger / (1 + ql^1.2). If a stack is too small, it
-// is consumed completely and another edible resource is tried.
+// Hunger measures how hungry the character is: 0 is full and getHungerMax() is
+// the maximum. Auto-eat starts when hunger reaches the configured share of the
+// effective maximum (50% by default), so the trigger scales with MaxHunger.
+// The threshold only starts a meal: once active, eating continues until hunger
+// is 0 (full) or no suitable food is left, which makes meals periodic instead
+// of constant top-ups. DietBasics 3 eats cooked food from the inventory first;
+// level 4 may cook a dish when no cooked food remains. Raw resources are the
+// final fallback. One unit restores (1 + quality^1.2) hunger, so the amount
+// needed for the current hunger is Hunger / (1 + ql^1.2). If a stack is too
+// small, it is consumed completely and another edible resource is tried.
+function getAutoEatThresholdHunger() {
+    return getHungerMax() * getDietAutoEatThresholdPercent() / PERCENT;
+}
+
 let autoCookLogBatch = null;
 let autoCookDishCount = 0;
 
@@ -777,11 +776,13 @@ function updateAutoHungerEating() {
     if (player.autoEatActive !== true) {
         if (typeof DIET_BASICS_TECHNOLOGY !== "undefined"
             && DIET_BASICS_TECHNOLOGY.level >= 1) {
-            const thresholdHunger = getHungerMax()
-                * getDietAutoEatThresholdPercent() / PERCENT;
-            if (hunger < thresholdHunger) return;
-        } else if (!getActiveHungerTier()) {
-            return;
+            if (hunger < getAutoEatThresholdHunger()) return;
+        } else {
+            // Without DietBasics the first-hunger experience unlock still has
+            // to be recorded, but the meal starts at the same proportional
+            // threshold as with DietBasics.
+            getActiveHungerTier();
+            if (hunger < getAutoEatThresholdHunger()) return;
         }
         player.autoEatActive = true;
     }
