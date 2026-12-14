@@ -542,6 +542,10 @@ const BURN_ACTION_DEFS = Object.freeze([
     Object.freeze({ id: "burngrass", name: "Grass", resourceId: RESOURCE_IDS.GRASS, baseAmount: 1000, baseHeat: 9, baseAsh: 1 }),
     Object.freeze({ id: "burnpeat", name: "Peat", resourceId: RESOURCE_IDS.PEAT, baseAmount: 100, baseHeat: 15, baseAsh: 1 }),
     Object.freeze({ id: "burncoal", name: "Coal", resourceId: RESOURCE_IDS.COAL, baseAmount: 100, baseHeat: 250, baseAsh: 1 }),
+    // Tar is scarcer than coal because it is dug a tenth at a time, so a burn
+    // uses 50 Tar instead of 100. At 2 Heat Units per Tar it stays below coal
+    // (2.5 per unit) while producing the same 1 Ash per batch.
+    Object.freeze({ id: "burntar", name: "Tar", resourceId: RESOURCE_IDS.TAR, baseAmount: 50, baseHeat: 100, baseAsh: 1 }),
 ]);
 
 function formatBurnAmount(value) {

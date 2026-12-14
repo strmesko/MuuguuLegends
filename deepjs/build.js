@@ -618,6 +618,8 @@ const BUILDING_DEFS = Object.freeze({
             Object.freeze({ resourceId: RESOURCE_IDS.MORTAR, amount: 20 }),
             Object.freeze({ resourceId: RESOURCE_IDS.DIRT, amount: 100 }),
             Object.freeze({ resourceId: RESOURCE_IDS.ROCKS, amount: 500 }),
+            // Tar seals the wooden axle housing against the river current.
+            Object.freeze({ resourceId: RESOURCE_IDS.TAR, amount: 50 }),
         ]),
         workPoints: 250000,
         spaceElementRequirements: Object.freeze([
@@ -639,6 +641,8 @@ const BUILDING_DEFS = Object.freeze({
             Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_BEAMS, amount: 100 }),
             Object.freeze({ resourceId: RESOURCE_IDS.WOODEN_GEARS, amount: 50 }),
             Object.freeze({ resourceId: RESOURCE_IDS.LINEN_CLOTH, amount: 1000 }),
+            // Tar weatherproofs the sail cloth and the timber hub.
+            Object.freeze({ resourceId: RESOURCE_IDS.TAR, amount: 50 }),
         ]),
         workPoints: 250000,
         roomSpace: 5,
