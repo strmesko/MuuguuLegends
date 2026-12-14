@@ -5742,6 +5742,7 @@ const PLANT_IMPROVE_REQUIRED_FARMING = 10;
 
 const improveCropsState = { progress: 0 };
 const improveTreesState = { progress: 0 };
+const improveProductionBuildingsState = { progress: 0, afterUid: null };
 
 function resetImproveCropsState() {
     improveCropsState.progress = 0;
@@ -5749,6 +5750,11 @@ function resetImproveCropsState() {
 
 function resetImproveTreesState() {
     improveTreesState.progress = 0;
+}
+
+function resetImproveProductionBuildingsState() {
+    improveProductionBuildingsState.progress = 0;
+    improveProductionBuildingsState.afterUid = null;
 }
 
 function getFertileSoilStack() {
@@ -5914,6 +5920,34 @@ function runImproveCropsProduction(diff) {
 function runImproveTreesProduction(diff) {
     if (actionStates.improvetrees !== Activity.Active) return;
     runPlantImproveProduction("trees", improveTreesState, "gardening", diff);
+}
+
+// Improve exactly one production building per update tick (one real second
+// under the normal loop) and remember the last uid so the cycle advances in a
+// stable order. Surplus time is deliberately dropped instead of looping, so a
+// large catch-up tick can never improve the same building many times at once.
+function runImproveProductionBuildingsProduction(diff) {
+    if (actionStates.improveproductionbuildings !== Activity.Active) return;
+
+    const seconds = Math.max(0, Number(diff) || 0);
+    if (seconds <= 0) return;
+
+    improveProductionBuildingsState.progress += seconds;
+    if (improveProductionBuildingsState.progress < 1) return;
+    improveProductionBuildingsState.progress = 0;
+
+    const target = typeof getNextProductionBuildingImprovement === "function"
+        ? getNextProductionBuildingImprovement(
+            typeof currentTile !== "undefined" ? currentTile : null,
+            improveProductionBuildingsState.afterUid
+        )
+        : null;
+    if (!target) return;
+
+    const targetUid = Number(target.uid) || 0;
+    if (typeof performImprovement === "function" && performImprovement(target)) {
+        improveProductionBuildingsState.afterUid = targetUid;
+    }
 }
 
 function resetHarvestedTreesForNewMonth() {

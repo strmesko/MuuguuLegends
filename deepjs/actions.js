@@ -1446,6 +1446,34 @@ const ACTIONS = [
         run: runImproveTreesProduction,
     },
     {
+        id: "improveproductionbuildings",
+        label: "Improve production buildings",
+        tags: ["Production", "improve"],
+        description: "Improve one completed production building on the current tile every second, cycling through them in construction order.<br>Production buildings are the automatic resource producers (Auto spindle, Auto millstone, Auto oil press, Auto loom, Clock, Maple extractor, Drying rack and Tanning tub) plus the KineticPower wheels (Water Wheel and Wind Wheel).<br>Each improvement pays the normal Build -> Improve cost: 10% of the construction WorkPoints plus 1 of every construction resource. Quality rises 10% of the gap towards the average quality of those resources, scaled by the building's construction skill.<br>Requires Architecture 150 and Autism 150. Stops when no production building can be improved or its resources are missing.",
+        kind: ACTION_KIND.Timed,
+        initialState: Activity.Idle,
+        staminaPerSecond: function () { return 1; },
+        startMessage: "You start improving production buildings",
+        stopMessage: "You stop improving production buildings",
+        completeMessage: "There are no production buildings that can be improved right now",
+        isVisible: function () {
+            return typeof getEffectiveLevel === "function"
+                && getEffectiveLevel("architecture") >= 150
+                && getEffectiveLevel("autism") >= 150
+                && typeof hasCompletedProductionBuilding === "function"
+                && hasCompletedProductionBuilding();
+        },
+        isComplete: function () {
+            return typeof getNextProductionBuildingImprovement === "function"
+                && !getNextProductionBuildingImprovement(
+                    typeof currentTile !== "undefined" ? currentTile : null,
+                    null
+                );
+        },
+        onStart: resetImproveProductionBuildingsState,
+        run: runImproveProductionBuildingsProduction,
+    },
+    {
         id: "cuttree",
         label: "Cut Tree",
         tags: ["harvest"],

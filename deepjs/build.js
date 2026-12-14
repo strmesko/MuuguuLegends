@@ -2760,6 +2760,67 @@ function canImproveBuilding(building) {
     });
 }
 
+// Production buildings create output without a manual action: the hourly
+// automatic producers (def.automatic, which consume KineticPower) and the
+// wheels that generate KineticPower (def.kineticPower). Utility furniture and
+// power consumers that produce nothing are not included.
+function isProductionBuilding(buildingOrDef) {
+    if (!buildingOrDef) return false;
+    const def = buildingOrDef.defId
+        ? getBuildingDefinition(buildingOrDef.defId)
+        : (buildingOrDef.id ? buildingOrDef : getBuildingDefinition(buildingOrDef));
+    return !!(def && (def.automatic === true || def.kineticPower));
+}
+
+function getCompletedProductionBuildings(tile) {
+    const targetTile = tile || currentTile;
+    if (!targetTile || !Array.isArray(targetTile.buildings)) return [];
+
+    return targetTile.buildings
+        .filter(function (building) {
+            return !!building && building.completed === true && isProductionBuilding(building);
+        })
+        .sort(function (a, b) {
+            return (Number(a.uid) || 0) - (Number(b.uid) || 0);
+        });
+}
+
+function hasCompletedProductionBuilding(tile) {
+    return getCompletedProductionBuildings(tile).length > 0;
+}
+
+// Candidates share the normal Build -> Improve rules: completed, non-harvest,
+// with a real improvement cost and quality below the resource quality target.
+function getProductionBuildingImprovementCandidates(tile) {
+    return getImprovementCandidates(tile)
+        .filter(isProductionBuilding)
+        .sort(function (a, b) {
+            return (Number(a.uid) || 0) - (Number(b.uid) || 0);
+        });
+}
+
+// Returns the next production building in uid order after `afterUid`, wrapping
+// at the end, that can actually pay the normal improvement cost. Unaffordable
+// buildings are skipped so one empty resource stack does not block the cycle.
+function getNextProductionBuildingImprovement(tile, afterUid) {
+    const candidates = getProductionBuildingImprovementCandidates(tile);
+    if (!candidates.length) return null;
+
+    let startIndex = 0;
+    if (afterUid != null) {
+        const nextIndex = candidates.findIndex(function (building) {
+            return Number(building.uid) > Number(afterUid);
+        });
+        if (nextIndex !== -1) startIndex = nextIndex;
+    }
+
+    for (let offset = 0; offset < candidates.length; offset++) {
+        const candidate = candidates[(startIndex + offset) % candidates.length];
+        if (canImproveBuilding(candidate)) return candidate;
+    }
+    return null;
+}
+
 function canBuildBuilding(def) {
     if (!def || !currentTile) return false;
     if (!isBuildingUnlocked(def)) return false;
