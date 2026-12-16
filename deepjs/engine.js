@@ -166,9 +166,25 @@ function formatBarValue(value) {
     return String(round2(number));
 }
 
+// Fill width for the status bars. Negative or non-finite values must clear the
+// fill completely instead of leaving an invalid CSS width behind (browsers
+// ignore negative/NaN widths, which kept the previous fill visible). Positive
+// values keep their original proportional width; a non-positive maximum is an
+// empty bar.
+function getBarWidth(current, maximum) {
+    const currentValue = Number(current);
+    const maximumValue = Number(maximum);
+    if (!Number.isFinite(currentValue) || !Number.isFinite(maximumValue)
+        || currentValue <= 0 || maximumValue <= 0) {
+        return "0%";
+    }
+    const width = PERCENT * (currentValue / maximumValue);
+    return Number.isFinite(width) && width > 0 ? width + "%" : "0%";
+}
+
 function updateBar(barId, textId, current, maximum, label) {
     document.getElementById(textId).innerHTML = "<b>" + formatBarValue(current) + "/" + formatBarValue(maximum) + label + "</b>";
-    document.getElementById(barId).style.width = PERCENT * (current / maximum) + '%';
+    document.getElementById(barId).style.width = getBarWidth(current, maximum);
 }
 
 function updateStatusBars() {
