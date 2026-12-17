@@ -84,7 +84,7 @@ const TICK_INTERVAL_MS = 1000;
 const MILLISECONDS_PER_SECOND = 1000;
 const EXPLORATION_COMPLETE = 100;
 const SEARCH_MIN_REVEAL = 1;
-const FORAGE_UNLOCK_LEVEL = 5;
+const FORAGE_UNLOCK_LEVEL = 2;
 const DEFAULT_RESOURCE_MULTIPLIER = 1;
 
 // Sleepyness: sleep pressure that builds up while the character is busy.
