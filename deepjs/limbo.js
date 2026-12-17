@@ -1,7 +1,7 @@
-// Death, Limbo and rebirth. This file owns the permanent ascension state,
-// the Limbo screen and the upgrades bought with Ascension points.
-
-const ASCENSION_STORAGE_KEY = "muuguu_ascension";
+// Death, Limbo and rebirth. This file owns the saved ascension state for the
+// active save slot/run, the Limbo screen and the upgrades bought with points.
+// There is no browser-wide Limbo storage: each save slot carries its own
+// ascension fields, while unslotted runs use a per-run record.
 
 const ASCENSION_UPGRADE_DEFS = Object.freeze([
     Object.freeze({
@@ -106,8 +106,8 @@ var ascensionUpgrades = {
 var playerDeathInProgress = false;
 // runWithoutLimbo and isLimboDisabledForRun() live in variables.js because the
 // flag must be known before the first map seed is rolled. When it is set, every
-// permanent Ascension effect is skipped for this run while the real Limbo
-// progress in localStorage stays untouched.
+// permanent Ascension effect is skipped for this run while save-slot Limbo
+// progression stays untouched.
 
 function normalizeFriendshipSelection(source) {
     if (!Array.isArray(source)) return [];
@@ -122,67 +122,278 @@ function normalizeFriendshipSelection(source) {
     return result;
 }
 
+function createEmptyAscensionUpgrades() {
+    const upgrades = {};
+    ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
+        upgrades[definition.id] = 0;
+    });
+    return upgrades;
+}
+
+function resetAscensionState() {
+    ascensionSkillPercent = 0;
+    ascensionStatPercent = 0;
+    ascensionPoints = 0;
+    ascensionFriendPoints = 0;
+    ascensionFriendshipSelection = [];
+    ascensionUpgrades = createEmptyAscensionUpgrades();
+}
+
+// Accepts both the current save-slot field names (ascensionPoints, ...) and
+// the legacy browser-wide object shape (points, skillPercent, ...) used by
+// one-time migration of muuguu_ascension.
+function normalizeAscensionSavedFields(source) {
+    const saved = source && typeof source === "object" ? source : {};
+    const rawPoints = saved.ascensionPoints !== undefined
+        ? saved.ascensionPoints
+        : saved.points;
+    const rawFriendPoints = saved.ascensionFriendPoints !== undefined
+        ? saved.ascensionFriendPoints
+        : saved.friendPoints;
+    const rawSkillPercent = saved.ascensionSkillPercent !== undefined
+        ? saved.ascensionSkillPercent
+        : saved.skillPercent;
+    const rawStatPercent = saved.ascensionStatPercent !== undefined
+        ? saved.ascensionStatPercent
+        : saved.statPercent;
+    const rawSelection = saved.ascensionFriendshipSelection !== undefined
+        ? saved.ascensionFriendshipSelection
+        : saved.friendshipSelection;
+    const rawUpgrades = saved.ascensionUpgrades && typeof saved.ascensionUpgrades === "object"
+        ? saved.ascensionUpgrades
+        : (saved.upgrades && typeof saved.upgrades === "object"
+            ? saved.upgrades
+            : {});
+    const upgrades = {};
+    ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
+        upgrades[definition.id] = Math.max(0, Math.floor(
+            Number(rawUpgrades[definition.id]) || 0
+        ));
+    });
+    return {
+        ascensionSkillPercent: Math.max(0, Number(rawSkillPercent) || 0),
+        ascensionStatPercent: Math.max(0, Number(rawStatPercent) || 0),
+        ascensionPoints: Math.max(0, Math.floor(Number(rawPoints) || 0)),
+        ascensionFriendPoints: Math.max(
+            0,
+            Math.floor(Number(rawFriendPoints) || 0)
+        ),
+        ascensionFriendshipSelection: normalizeFriendshipSelection(rawSelection),
+        ascensionUpgrades: upgrades,
+    };
+}
+
+function applyAscensionStateSnapshot(snapshot) {
+    ascensionSkillPercent = Math.max(0, Number(snapshot.ascensionSkillPercent) || 0);
+    ascensionStatPercent = Math.max(0, Number(snapshot.ascensionStatPercent) || 0);
+    ascensionPoints = Math.max(0, Math.floor(Number(snapshot.ascensionPoints) || 0));
+    ascensionFriendPoints = Math.max(
+        0,
+        Math.floor(Number(snapshot.ascensionFriendPoints) || 0)
+    );
+    ascensionFriendshipSelection = normalizeFriendshipSelection(
+        snapshot.ascensionFriendshipSelection
+    );
+    const upgrades = snapshot.ascensionUpgrades
+        && typeof snapshot.ascensionUpgrades === "object"
+        ? snapshot.ascensionUpgrades
+        : {};
+    ascensionUpgrades = createEmptyAscensionUpgrades();
+    ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
+        ascensionUpgrades[definition.id] = Math.max(0, Math.floor(
+            Number(upgrades[definition.id]) || 0
+        ));
+    });
+}
+
+function getAscensionSaveFields() {
+    return {
+        ascensionSkillPercent: ascensionSkillPercent,
+        ascensionStatPercent: ascensionStatPercent,
+        ascensionPoints: ascensionPoints,
+        ascensionFriendPoints: ascensionFriendPoints,
+        ascensionFriendshipSelection: ascensionFriendshipSelection.slice(),
+        ascensionUpgrades: Object.assign({}, ascensionUpgrades),
+    };
+}
+
+function applyAscensionStateFromSaveObject(saved) {
+    applyAscensionStateSnapshot(normalizeAscensionSavedFields(saved));
+}
+
+function hasAscensionSaveFields(saveObject) {
+    if (!saveObject || typeof saveObject !== "object") return false;
+    return [
+        "ascensionPoints",
+        "ascensionFriendPoints",
+        "ascensionFriendshipSelection",
+        "ascensionSkillPercent",
+        "ascensionStatPercent",
+        "ascensionUpgrades",
+    ].some(function (key) {
+        return saveObject[key] !== undefined && saveObject[key] !== null;
+    });
+}
+
+// Rebind the active in-memory Limbo state to a save slot. Loading/saving a
+// slot calls this so subsequent Limbo writes touch only that save.
+function bindLimboContextToSlot(slot) {
+    const nextSlot = isValidLimboSlot(slot) ? slot : 0;
+    const previousOwner = getActiveLimboOwnerToken();
+    const previousRunId = activeLimboRunId;
+    activeLimboSlot = nextSlot;
+    activeLimboRunId = "";
+    const nextOwner = getActiveLimboOwnerToken();
+    if (previousOwner && previousOwner !== nextOwner) {
+        clearPendingRebirthRecordForOwner(previousOwner);
+    }
+    if (previousRunId && previousRunId !== activeLimboRunId) {
+        clearLimboRunRecordForId(previousRunId);
+    }
+}
+
+function mergeAscensionIntoSlotSave(slot, incoming) {
+    const saveObject = readLimboSlotSaveObject(slot);
+    if (!saveObject) return false;
+    if (!hasAscensionSaveFields(saveObject)) {
+        Object.assign(saveObject, incoming);
+        return writeLimboSlotSaveObject(slot, saveObject);
+    }
+    const existing = normalizeAscensionSavedFields(saveObject);
+    const upgraded = {};
+    ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
+        upgraded[definition.id] = Math.max(
+            existing.ascensionUpgrades[definition.id] || 0,
+            incoming.ascensionUpgrades[definition.id] || 0
+        );
+    });
+    Object.assign(saveObject, {
+        ascensionSkillPercent: Math.max(
+            existing.ascensionSkillPercent,
+            incoming.ascensionSkillPercent
+        ),
+        ascensionStatPercent: Math.max(
+            existing.ascensionStatPercent,
+            incoming.ascensionStatPercent
+        ),
+        ascensionPoints: Math.max(
+            existing.ascensionPoints,
+            incoming.ascensionPoints
+        ),
+        ascensionFriendPoints: Math.max(
+            existing.ascensionFriendPoints,
+            incoming.ascensionFriendPoints
+        ),
+        // The slot's own pending selection is authoritative when present.
+        ascensionFriendshipSelection: Array.isArray(
+            saveObject.ascensionFriendshipSelection
+        )
+            ? existing.ascensionFriendshipSelection.slice()
+            : incoming.ascensionFriendshipSelection.slice(),
+        ascensionUpgrades: upgraded,
+    });
+    return writeLimboSlotSaveObject(slot, saveObject);
+}
+
+// One-time migration of the old browser-wide muuguu_ascension record. It is
+// assigned to exactly one owner: the active save slot when known, otherwise
+// an unslotted rebirth continuation, otherwise the first existing save slot.
+// If no owner exists the legacy value is copied to an inert backup key and the
+// shared key is removed so a fresh new game never inherits it.
+function migrateLegacyAscensionStorageIfPresent() {
+    let raw = null;
+    try {
+        raw = localStorage.getItem(LIMBO_LEGACY_ASCENSION_STORAGE_KEY);
+    } catch (error) {
+        return;
+    }
+    if (raw == null) return;
+
+    let legacy = null;
+    try {
+        legacy = JSON.parse(raw);
+    } catch (error) {
+        legacy = null;
+    }
+    if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) {
+        try {
+            localStorage.setItem(
+                LIMBO_LEGACY_BACKUP_STORAGE_KEY,
+                JSON.stringify({
+                    reason: "unparseable",
+                    raw: raw,
+                    migratedAt: Date.now(),
+                })
+            );
+        } catch (error) {
+            // Storage problems are ignored.
+        }
+        try {
+            localStorage.removeItem(LIMBO_LEGACY_ASCENSION_STORAGE_KEY);
+        } catch (error) {
+            // Storage problems are ignored.
+        }
+        return;
+    }
+
+    const snapshot = normalizeAscensionSavedFields(legacy);
+    let migrated = false;
+    if (isValidLimboSlot(activeLimboSlot)
+        && readLimboSlotSaveObject(activeLimboSlot)) {
+        migrated = mergeAscensionIntoSlotSave(activeLimboSlot, snapshot);
+    } else if (activeLimboSlot === 0
+        && activeLimboSessionKind === "newgame"
+        && activeLimboSessionNoLimbo !== true
+        && runWithoutLimbo !== true
+        && activeLimboRunId) {
+        migrated = writeLimboRunRecordForId(activeLimboRunId, snapshot);
+    } else {
+        for (let slot = 1; slot <= LIMBO_SLOT_COUNT; slot++) {
+            if (!readLimboSlotSaveObject(slot)) continue;
+            migrated = mergeAscensionIntoSlotSave(slot, snapshot);
+            break;
+        }
+    }
+
+    if (!migrated) {
+        try {
+            localStorage.setItem(
+                LIMBO_LEGACY_BACKUP_STORAGE_KEY,
+                JSON.stringify({
+                    reason: "no-target-save",
+                    legacy: legacy,
+                    migratedAt: Date.now(),
+                })
+            );
+        } catch (error) {
+            // Storage problems are ignored.
+        }
+    }
+    try {
+        localStorage.removeItem(LIMBO_LEGACY_ASCENSION_STORAGE_KEY);
+    } catch (error) {
+        // Storage problems are ignored.
+    }
+}
+
 function loadAscensionProgress() {
     try {
-        const raw = localStorage.getItem(ASCENSION_STORAGE_KEY);
-        if (!raw) return;
-        const saved = JSON.parse(raw);
-        ascensionSkillPercent = Math.max(0, Number(saved.skillPercent) || 0);
-        ascensionStatPercent = Math.max(0, Number(saved.statPercent) || 0);
-        ascensionPoints = Math.max(0, Math.floor(Number(saved.points) || 0));
-        ascensionFriendPoints = Math.max(
-            0,
-            Math.floor(Number(saved.friendPoints) || 0)
-        );
-        ascensionFriendshipSelection = normalizeFriendshipSelection(
-            saved.friendshipSelection
-        );
-        const upgrades = saved.upgrades && typeof saved.upgrades === "object"
-            ? saved.upgrades
-            : {};
-        ascensionUpgrades = {
-            dankNullSpace: Math.max(0, Math.floor(Number(upgrades.dankNullSpace) || 0)),
-            megagrid: Math.max(0, Math.floor(Number(upgrades.megagrid) || 0)),
-            wonderland: Math.max(0, Math.floor(Number(upgrades.wonderland) || 0)),
-            photosynthesis: Math.max(0, Math.floor(Number(upgrades.photosynthesis) || 0)),
-            spookyTravel: Math.max(0, Math.floor(Number(upgrades.spookyTravel) || 0)),
-            ethernalSmuggling: Math.max(0, Math.floor(Number(upgrades.ethernalSmuggling) || 0)),
-            holyWallet: Math.max(0, Math.floor(Number(upgrades.holyWallet) || 0)),
-            fairySwarms: Math.max(0, Math.floor(Number(upgrades.fairySwarms) || 0)),
-            ethernalFriendship: Math.max(0, Math.floor(Number(upgrades.ethernalFriendship) || 0)),
-            friendsPower: Math.max(0, Math.floor(Number(upgrades.friendsPower) || 0)),
-        };
+        const record = readActiveLimboContextRecord();
+        if (!record) {
+            resetAscensionState();
+            return;
+        }
+        applyAscensionStateSnapshot(normalizeAscensionSavedFields(record));
     } catch (error) {
-        ascensionSkillPercent = 0;
-        ascensionStatPercent = 0;
-        ascensionPoints = 0;
-        ascensionFriendPoints = 0;
-        ascensionFriendshipSelection = [];
-        ascensionUpgrades = {
-            dankNullSpace: 0,
-            megagrid: 0,
-            wonderland: 0,
-            photosynthesis: 0,
-            spookyTravel: 0,
-            ethernalSmuggling: 0,
-            holyWallet: 0,
-            fairySwarms: 0,
-            ethernalFriendship: 0,
-            friendsPower: 0,
-        };
+        resetAscensionState();
     }
 }
 
 function saveAscensionProgress() {
+    // A no-Limbo run never writes any saved slot or run state.
+    if (isLimboDisabledForRun()) return;
     try {
-        localStorage.setItem(ASCENSION_STORAGE_KEY, JSON.stringify({
-            skillPercent: ascensionSkillPercent,
-            statPercent: ascensionStatPercent,
-            points: ascensionPoints,
-            friendPoints: ascensionFriendPoints,
-            friendshipSelection: ascensionFriendshipSelection.slice(),
-            upgrades: Object.assign({}, ascensionUpgrades),
-        }));
+        updateActiveLimboContextRecord(getAscensionSaveFields());
     } catch (error) {
         // A blocked storage must not prevent the run from ending.
     }
@@ -330,9 +541,8 @@ function getRebirthFriendPointCount() {
     }, 0);
 }
 
-const SMUGGLED_ITEM_STORAGE_KEY = "muuguu_smuggled_item";
-const TRANSFERRED_NPC_STORAGE_KEY = "muuguu_transferred_npcs";
-const NEXT_WORLD_SEED_KEY = "muuguu_next_seed";
+// Pending rebirth transfers are stored in a per-owner record owned by the
+// active save slot/run, never in browser-wide keys shared between saves.
 
 // Ethernal friendship: store the chosen NPCs for the next world. They are
 // restored on the starting tile when the new map is ready.
@@ -340,7 +550,7 @@ function queueTransferredNpcs(selectedNpcs) {
     try {
         if (!Array.isArray(selectedNpcs) || !selectedNpcs.length
             || typeof serializeNpcs !== "function") {
-            localStorage.removeItem(TRANSFERRED_NPC_STORAGE_KEY);
+            setPendingRebirthValue("transferredNpcs", null);
             return false;
         }
 
@@ -351,15 +561,14 @@ function queueTransferredNpcs(selectedNpcs) {
             return entry && selectedUids.has(entry.uid);
         });
         if (!payload.length) {
-            localStorage.removeItem(TRANSFERRED_NPC_STORAGE_KEY);
+            setPendingRebirthValue("transferredNpcs", null);
             return false;
         }
 
-        localStorage.setItem(
-            TRANSFERRED_NPC_STORAGE_KEY,
+        return setPendingRebirthValue(
+            "transferredNpcs",
             JSON.stringify(payload)
         );
-        return true;
     } catch (error) {
         return false;
     }
@@ -370,9 +579,8 @@ function applyTransferredNpcs() {
     // pending data stays intact for normal runs.
     if (isLimboDisabledForRun()) return 0;
     try {
-        const raw = localStorage.getItem(TRANSFERRED_NPC_STORAGE_KEY);
+        const raw = consumePendingRebirthValueForStartup("transferredNpcs");
         if (!raw) return 0;
-        localStorage.removeItem(TRANSFERRED_NPC_STORAGE_KEY);
 
         const saved = JSON.parse(raw);
         if (!Array.isArray(saved) || !saved.length
@@ -437,14 +645,13 @@ function applySmuggledItem() {
     // Limbo they are skipped and the pending data is left untouched.
     if (isLimboDisabledForRun()) return;
     try {
-        const raw = localStorage.getItem(SMUGGLED_ITEM_STORAGE_KEY);
+        const raw = consumePendingRebirthValueForStartup("smuggledItem");
         if (!raw) return;
 
         const saved = JSON.parse(raw);
         const savedItems = Array.isArray(saved) ? saved : [saved];
         if (!player || !Array.isArray(player.equipinventory)
             || typeof restoreItemInstance !== "function") {
-            localStorage.removeItem(SMUGGLED_ITEM_STORAGE_KEY);
             return;
         }
 
@@ -507,12 +714,12 @@ function applySmuggledItem() {
         });
 
         if (remaining.length) {
-            localStorage.setItem(
-                SMUGGLED_ITEM_STORAGE_KEY,
+            setPendingRebirthValue(
+                "smuggledItem",
                 JSON.stringify(remaining)
             );
         } else {
-            localStorage.removeItem(SMUGGLED_ITEM_STORAGE_KEY);
+            setPendingRebirthValue("smuggledItem", null);
         }
 
         if (equipped > 0 && typeof calculateStats === "function") {
@@ -538,7 +745,7 @@ function queueNextWorldSeed() {
         while (Number.isFinite(current) && next === current) {
             next = Math.floor(Math.random() * 1000000);
         }
-        localStorage.setItem(NEXT_WORLD_SEED_KEY, String(next));
+        setPendingRebirthValue("nextWorldSeed", String(next));
     } catch (error) {
         // The new page still generates a random seed when storage is blocked.
     }
@@ -680,8 +887,8 @@ function showSmuggleSelection(cause) {
         if (!items.length) return;
 
         try {
-            localStorage.setItem(
-                SMUGGLED_ITEM_STORAGE_KEY,
+            setPendingRebirthValue(
+                "smuggledItem",
                 JSON.stringify(items)
             );
         } catch (error) {
@@ -722,8 +929,8 @@ function getAscensionUpgradeFriendCost(id) {
 }
 
 function buyAscensionUpgrade(id) {
-    // Buying upgrades is global meta-progression, so it is not allowed from a
-    // run that opted out of Limbo.
+    // Buying upgrades spends this save's Limbo currency, so it is not allowed
+    // from a run that opted out of Limbo.
     if (isLimboDisabledForRun()) return false;
     const definition = getAscensionUpgradeDefinition(id);
     if (!definition) return false;
@@ -971,8 +1178,8 @@ function showLimbo(cause) {
     emptySpace.className = "limbo-empty";
     limbo.appendChild(emptySpace);
 
-    // The shop spends global Ascension/Friend points, so a run without Limbo
-    // must not show it.
+    // The shop spends this save's Ascension/Friend points, so a run without
+    // Limbo must not show it.
     if (!limboDisabled) {
         renderLimboShop(limbo);
     }
@@ -1012,7 +1219,7 @@ function checkPlayerDeath(cause, options) {
 
     playerDeathInProgress = true;
     if (isLimboDisabledForRun()) {
-        // A no-Limbo run never writes to the permanent Ascension state, so it
+        // A no-Limbo run never writes to any save's Ascension state, so it
         // cannot grant points or growth bonuses when the character dies.
         if (typeof logMessage === "function") {
             logMessage("You died. This run is not bound to Limbo: no Ascension "
@@ -1048,6 +1255,7 @@ function checkPlayerDeath(cause, options) {
     return true;
 }
 
+migrateLegacyAscensionStorageIfPresent();
 loadAscensionProgress();
 
 // Wait for items.js so smuggled equipment can use the shared slot helpers.

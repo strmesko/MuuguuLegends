@@ -364,7 +364,8 @@
             + "<p>Map discovery is stored compactly as row ranges in <code>discoveredTiles</code>; detailed <code>tileStates</code> are kept only for tiles with exploration or search progress. Older uncompressed saves still load.</p>"
             + "<p>The game stores one automatic save under <code>data</code> and three manual slots under <code>data_slot_1</code>, <code>data_slot_2</code> and <code>data_slot_3</code> in browser localStorage.</p>"
             + "<p>The last opened slot is remembered in <code>muuguu_last_session</code>, so refreshing the page loads it automatically. A run with no save slot is remembered there as a fresh-run record instead.</p>"
-            + "<p>Options &rarr; Start new game begins a fresh run that ignores Limbo points, upgrades and XP bonuses without changing the permanent Limbo state in <code>muuguu_ascension</code>. That run starts with no save slot and autosave stays off until you save it manually; existing slots are never overwritten silently.</p>"
+            + "<p>Each save slot stores its own Limbo progression: Ascension points, Friend points, upgrade levels, XP bonuses and pending Ethernal selections. Loading or switching slots switches to that save's Limbo, and a fresh new game starts with empty Limbo. Older browser-wide <code>muuguu_ascension</code> data is migrated once into the active save slot (or the first existing slot) and removed; if it has no slot to belong to it is kept only in an inert backup key.</p>"
+            + "<p>Options &rarr; Start new game begins a fresh run that ignores Limbo points, upgrades and XP bonuses without changing any save slot's Limbo. That run starts with no save slot and autosave stays off until you save it manually; existing slots are never overwritten silently.</p>"
             + "<p>Manual slots are managed in Options. Loading an older save runs the migration code in <code>deepjs/save.js</code>: missing skills, items, buildings and NPC fields are filled with safe defaults.</p>"
             + "<p>Do not clear localStorage while testing if you want to keep a run.</p>";
     });
@@ -379,8 +380,8 @@
     addSimplePage("basics-smuggling", "basics", "Smuggling between worlds", function () {
         return "<h1>Smuggling between worlds</h1>"
             + "<p>When a run ends in Limbo, Ascension can carry a limited number of items into the next world. Ethernal Smuggling sets the limit. Each level adds one item and there is no maximum level.</p>"
-            + "<p>The picker includes equipped items and inventory items. Chosen items are stored in <code>muuguu_smuggled_item</code>; on the next run they are worn if a suitable slot is free, otherwise placed in the inventory.</p>"
-            + "<p>Ethernal friendship also carries NPCs. Each level transfers one selected NPC to your starting tile in the next world; selection is saved in <code>muuguu_transferred_npcs</code>. NPCs with more than 10000 favor award Friend points at rebirth.</p>";
+            + "<p>The picker includes equipped items and inventory items. Chosen items are queued in the active save/run's pending rebirth transfer (<code>muuguu_rebirth_pending</code>); on the next run they are worn if a suitable slot is free, otherwise placed in the inventory. Pending transfers belong to that save/run and never leak to another slot.</p>"
+            + "<p>Ethernal friendship also carries NPCs. Each level transfers one selected NPC to your starting tile in the next world; the selection is stored with the queued rebirth transfer and cleared once applied. NPCs with more than 10000 favor award Friend points at rebirth.</p>";
     });
 
     // --- Character ----------------------------------------------------------

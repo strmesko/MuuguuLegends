@@ -2382,17 +2382,17 @@ function getOrCreateMapSeed() {
         return window.mapView.getSeed();
     }
     // Rebirth queues a fresh seed before reloading so a new life cannot reuse
-    // the previous world. A run started without Limbo ignores (and keeps) the
-    // queued seed, because rebirth state is permanent meta-progression.
+    // the previous world. The seed belongs to the active save/run context and
+    // is ignored (and kept) by a run started without Limbo.
     try {
         const limboDisabled = typeof isLimboDisabledForRun === "function"
             && isLimboDisabledForRun();
-        const queued = !limboDisabled && typeof localStorage !== "undefined"
-            ? localStorage.getItem("muuguu_next_seed")
+        const queued = !limboDisabled
+            && typeof consumePendingNextWorldSeed === "function"
+            ? consumePendingNextWorldSeed()
             : null;
         if (queued != null) {
             const queuedSeed = Number(queued);
-            localStorage.removeItem("muuguu_next_seed");
             if (Number.isFinite(queuedSeed)) {
                 window.pendingMapSeed = Math.floor(queuedSeed);
                 return window.pendingMapSeed;

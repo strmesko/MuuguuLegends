@@ -1,26 +1,428 @@
-// --- per-run Limbo opt-out ------------------------------------------------
-// "Start new game" in Options begins a run that ignores all permanent Limbo
-// effects without touching the saved Ascension meta-progression. The flag is
-// read here, early in the load, because map seeds and food/stat bindings are
-// rolled before limbo.js and save.js run.
+// --- Limbo binding context, session and per-save storage helpers -----------
+// Limbo progression belongs to one save slot (or to the active unslotted run),
+// never to a browser-wide key. These helpers live in variables.js because the
+// map seed is rolled and food bindings are initialized before limbo.js and
+// save.js are parsed.
+const LIMBO_SAVE_STORAGE_KEY = "data";
+const LIMBO_SLOT_STORAGE_PREFIX = "data_slot_";
+const LIMBO_SLOT_COUNT = 3;
 const LAST_SAVE_SESSION_STORAGE_KEY = "muuguu_last_session";
+const LIMBO_LEGACY_ASCENSION_STORAGE_KEY = "muuguu_ascension";
+const LIMBO_LEGACY_BACKUP_STORAGE_KEY = "muuguu_ascension_legacy_backup";
+const LIMBO_RUN_STORAGE_KEY = "muuguu_unslotted_limbo";
+const LIMBO_PENDING_REBIRTH_STORAGE_KEY = "muuguu_rebirth_pending";
+const LIMBO_LEGACY_PENDING_FIELDS = Object.freeze({
+    smuggledItem: "muuguu_smuggled_item",
+    transferredNpcs: "muuguu_transferred_npcs",
+    nextWorldSeed: "muuguu_next_seed",
+});
+
+// "Start new game" in Options begins a run that ignores all permanent Limbo
+// effects without touching save slots. The flag is read here, early in the
+// load, because map seeds and food bindings are rolled before limbo.js and
+// save.js run.
 var runWithoutLimbo = false;
+// Active Limbo binding: slot 1..3 when tied to a save slot, otherwise a
+// per-run id used only by the current unslotted run.
+var activeLimboSlot = 0;
+var activeLimboRunId = "";
+var activeLimboSessionKind = "none";
+var activeLimboSessionNoLimbo = false;
 
 function isLimboDisabledForRun() {
     return runWithoutLimbo === true;
 }
 
-(function initializeRunLimboSetting() {
+function isValidLimboSlot(slot) {
+    return Number.isInteger(slot) && slot >= 1 && slot <= LIMBO_SLOT_COUNT;
+}
+
+function createLimboRunId() {
+    return Date.now().toString(36)
+        + "-" + Math.random().toString(36).slice(2, 10);
+}
+
+function readLimboSessionRecord() {
     try {
         const raw = localStorage.getItem(LAST_SAVE_SESSION_STORAGE_KEY);
-        if (!raw) return;
-        const session = JSON.parse(raw);
-        if (session && session.kind === "newgame" && session.noLimbo === true) {
-            runWithoutLimbo = true;
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return null;
+        if (parsed.kind === "slot") {
+            const slot = Math.floor(Number(parsed.slot));
+            if (!isValidLimboSlot(slot)) return null;
+            return {
+                kind: "slot",
+                slot: slot,
+                noLimbo: false,
+                limboSlot: 0,
+                runId: "",
+            };
         }
+        if (parsed.kind === "newgame") {
+            const noLimbo = parsed.noLimbo === true;
+            const rawLimboSlot = Math.floor(Number(parsed.limboSlot));
+            const limboSlot = !noLimbo && isValidLimboSlot(rawLimboSlot)
+                ? rawLimboSlot
+                : 0;
+            const runId = typeof parsed.runId === "string"
+                && /^[A-Za-z0-9_-]{1,96}$/.test(parsed.runId)
+                ? parsed.runId
+                : "";
+            return {
+                kind: "newgame",
+                slot: 0,
+                noLimbo: noLimbo,
+                limboSlot: limboSlot,
+                runId: runId,
+            };
+        }
+        return null;
     } catch (error) {
-        // A malformed session record simply starts a normal run.
+        return null;
     }
+}
+
+function writeLimboSessionRecord(record) {
+    try {
+        localStorage.setItem(
+            LAST_SAVE_SESSION_STORAGE_KEY,
+            JSON.stringify(record)
+        );
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function getLimboSlotStorageKey(slot) {
+    return LIMBO_SLOT_STORAGE_PREFIX + slot;
+}
+
+function readLimboSlotRawSave(slot) {
+    if (!isValidLimboSlot(slot)) return null;
+    try {
+        const primary = localStorage.getItem(getLimboSlotStorageKey(slot));
+        if (primary) return primary;
+        if (slot === 1) return localStorage.getItem(LIMBO_SAVE_STORAGE_KEY);
+    } catch (error) {
+        // Storage problems behave like an unreadable slot.
+    }
+    return null;
+}
+
+function decodeLimboSaveText(raw) {
+    if (!raw) return null;
+    try {
+        const text = typeof decodeSaveString === "function"
+            ? decodeSaveString(raw)
+            : raw;
+        const parsed = JSON.parse(text);
+        return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function readLimboSlotSaveObject(slot) {
+    return decodeLimboSaveText(readLimboSlotRawSave(slot));
+}
+
+function encodeLimboSaveObject(saveObject) {
+    const text = JSON.stringify(saveObject);
+    if (typeof encodeSaveString !== "function") return text;
+    return encodeSaveString(text, {
+        name: saveObject.name
+            ?? (saveObject.player ? saveObject.player.name : null)
+            ?? "You",
+        savedAt: saveObject.savedAt ?? saveObject.lastUpdate ?? null,
+        level: saveObject.player ? saveObject.player.lvl : null,
+    });
+}
+
+function writeLimboSlotSaveObject(slot, saveObject) {
+    if (!isValidLimboSlot(slot) || !saveObject) return false;
+    try {
+        localStorage.setItem(
+            getLimboSlotStorageKey(slot),
+            encodeLimboSaveObject(saveObject)
+        );
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function readLimboRunRecord(runId) {
+    if (typeof runId !== "string" || !runId) return null;
+    try {
+        const raw = localStorage.getItem(LIMBO_RUN_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || parsed.runId !== runId) {
+            return null;
+        }
+        return parsed;
+    } catch (error) {
+        return null;
+    }
+}
+
+function writeLimboRunRecordForId(runId, fields) {
+    if (typeof runId !== "string" || !runId) return false;
+    try {
+        const existing = readLimboRunRecord(runId) || { runId: runId };
+        Object.assign(existing, fields, { runId: runId });
+        localStorage.setItem(LIMBO_RUN_STORAGE_KEY, JSON.stringify(existing));
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function clearLimboRunRecordForId(runId) {
+    if (typeof runId !== "string" || !runId) return false;
+    try {
+        if (!readLimboRunRecord(runId)) return false;
+        localStorage.removeItem(LIMBO_RUN_STORAGE_KEY);
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function readActiveLimboContextRecord() {
+    if (isValidLimboSlot(activeLimboSlot)) {
+        return readLimboSlotSaveObject(activeLimboSlot);
+    }
+    if (activeLimboRunId) return readLimboRunRecord(activeLimboRunId);
+    return null;
+}
+
+function updateActiveLimboContextRecord(fields) {
+    if (!fields || typeof fields !== "object") return false;
+    if (isValidLimboSlot(activeLimboSlot)) {
+        const saveObject = readLimboSlotSaveObject(activeLimboSlot);
+        if (!saveObject) return false;
+        Object.assign(saveObject, fields);
+        return writeLimboSlotSaveObject(activeLimboSlot, saveObject);
+    }
+    if (activeLimboRunId) {
+        return writeLimboRunRecordForId(activeLimboRunId, fields);
+    }
+    return false;
+}
+
+function getActiveLimboOwnerToken() {
+    if (isValidLimboSlot(activeLimboSlot)) {
+        return "slot:" + activeLimboSlot;
+    }
+    if (activeLimboRunId) return "run:" + activeLimboRunId;
+    return "";
+}
+
+function readPendingRebirthRecordForCurrentOwner() {
+    const owner = getActiveLimboOwnerToken();
+    if (!owner) return null;
+    try {
+        const raw = localStorage.getItem(LIMBO_PENDING_REBIRTH_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || parsed.owner !== owner) {
+            return null;
+        }
+        return parsed;
+    } catch (error) {
+        return null;
+    }
+}
+
+function savePendingRebirthRecord(record) {
+    if (!record || !record.owner) return false;
+    try {
+        const hasPayload = Object.keys(LIMBO_LEGACY_PENDING_FIELDS).some(
+            function (field) {
+                return typeof record[field] === "string"
+                    && record[field].length > 0;
+            }
+        );
+        if (!hasPayload) {
+            const raw = localStorage.getItem(
+                LIMBO_PENDING_REBIRTH_STORAGE_KEY
+            );
+            if (raw) {
+                try {
+                    const stored = JSON.parse(raw);
+                    if (stored && stored.owner === record.owner) {
+                        localStorage.removeItem(
+                            LIMBO_PENDING_REBIRTH_STORAGE_KEY
+                        );
+                    }
+                } catch (error) {
+                    localStorage.removeItem(
+                        LIMBO_PENDING_REBIRTH_STORAGE_KEY
+                    );
+                }
+            }
+            return true;
+        }
+        localStorage.setItem(
+            LIMBO_PENDING_REBIRTH_STORAGE_KEY,
+            JSON.stringify(record)
+        );
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function getPendingRebirthValue(field) {
+    const record = readPendingRebirthRecordForCurrentOwner();
+    if (!record) return null;
+    const value = record[field];
+    return typeof value === "string" && value ? value : null;
+}
+
+function setPendingRebirthValue(field, rawValue) {
+    const owner = getActiveLimboOwnerToken();
+    if (!owner) return false;
+    const existing = readPendingRebirthRecordForCurrentOwner() || {
+        owner: owner,
+    };
+    if (typeof rawValue === "string" && rawValue) {
+        existing[field] = rawValue;
+    } else {
+        delete existing[field];
+    }
+    return savePendingRebirthRecord(existing);
+}
+
+function consumePendingRebirthValue(field) {
+    const raw = getPendingRebirthValue(field);
+    if (raw == null) return null;
+    setPendingRebirthValue(field, null);
+    return raw;
+}
+
+function isLimboRebirthContinuationStartup() {
+    return activeLimboSessionKind === "newgame"
+        && activeLimboSessionNoLimbo !== true
+        && runWithoutLimbo !== true;
+}
+
+function consumePendingRebirthValueForStartup(field) {
+    if (!isLimboRebirthContinuationStartup()) return null;
+    return consumePendingRebirthValue(field);
+}
+
+function consumePendingNextWorldSeed() {
+    return consumePendingRebirthValueForStartup("nextWorldSeed");
+}
+
+function clearPendingRebirthRecordForOwner(owner) {
+    if (!owner) return false;
+    try {
+        const raw = localStorage.getItem(LIMBO_PENDING_REBIRTH_STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.owner !== owner) return false;
+        localStorage.removeItem(LIMBO_PENDING_REBIRTH_STORAGE_KEY);
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function clearPendingRebirthRecord() {
+    try {
+        localStorage.removeItem(LIMBO_PENDING_REBIRTH_STORAGE_KEY);
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+(function initializeLimboBindingContext() {
+    const session = readLimboSessionRecord();
+    if (!session) {
+        activeLimboSessionKind = "none";
+        activeLimboSessionNoLimbo = false;
+        activeLimboSlot = 0;
+        // A fresh unslotted run gets its own transient run id; stale run
+        // storage or slot Limbo can never match it.
+        activeLimboRunId = createLimboRunId();
+        return;
+    }
+    activeLimboSessionKind = session.kind;
+    if (session.kind === "slot") {
+        activeLimboSessionNoLimbo = false;
+        activeLimboSlot = session.slot;
+        activeLimboRunId = "";
+        runWithoutLimbo = false;
+        return;
+    }
+    runWithoutLimbo = session.noLimbo === true;
+    activeLimboSessionNoLimbo = runWithoutLimbo;
+    if (!runWithoutLimbo && isValidLimboSlot(session.limboSlot)) {
+        activeLimboSlot = session.limboSlot;
+        activeLimboRunId = "";
+        return;
+    }
+    if (!runWithoutLimbo) {
+        activeLimboSlot = 0;
+        activeLimboRunId = session.runId || createLimboRunId();
+        if (!session.runId) {
+            // Persist the run id for legacy rebirth continuations so a later
+            // refresh keeps reading the same unslotted run state.
+            writeLimboSessionRecord({
+                kind: "newgame",
+                noLimbo: false,
+                runId: activeLimboRunId,
+            });
+        }
+        return;
+    }
+    activeLimboSlot = 0;
+    activeLimboRunId = "";
+})();
+
+(function migrateLegacyPendingRebirthStorage() {
+    const legacyFields = {};
+    let hasLegacy = false;
+    Object.keys(LIMBO_LEGACY_PENDING_FIELDS).forEach(function (field) {
+        try {
+            const value = localStorage.getItem(
+                LIMBO_LEGACY_PENDING_FIELDS[field]
+            );
+            if (typeof value === "string" && value) {
+                legacyFields[field] = value;
+                hasLegacy = true;
+            }
+        } catch (error) {
+            // Storage problems are ignored.
+        }
+    });
+    if (!hasLegacy) return;
+
+    if (isLimboRebirthContinuationStartup()) {
+        const owner = getActiveLimboOwnerToken();
+        if (owner) {
+            const existing = readPendingRebirthRecordForCurrentOwner()
+                || { owner: owner };
+            Object.keys(legacyFields).forEach(function (field) {
+                if (!existing[field]) existing[field] = legacyFields[field];
+            });
+            savePendingRebirthRecord(existing);
+        }
+    }
+    // Legacy browser-wide pending keys are never shared between saves again.
+    Object.keys(LIMBO_LEGACY_PENDING_FIELDS).forEach(function (field) {
+        try {
+            localStorage.removeItem(LIMBO_LEGACY_PENDING_FIELDS[field]);
+        } catch (error) {
+            // Storage problems are ignored.
+        }
+    });
 })();
 
 //creatin you character

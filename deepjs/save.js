@@ -279,26 +279,23 @@
             noLimboRun: typeof isLimboDisabledForRun === "function"
                 ? isLimboDisabledForRun()
                 : false,
-            // Pending rebirth state lives in separate localStorage keys. Keep
-            // the raw strings so a save file can move them to another browser.
-            smuggledItem: readStorageString("muuguu_smuggled_item"),
-            transferredNpcs: readStorageString("muuguu_transferred_npcs"),
-            nextWorldSeed: readStorageString("muuguu_next_seed"),
+            // Pending rebirth state is owned by the active save/run context.
+            // Keep the raw strings so an exported save can carry them.
+            smuggledItem: typeof getPendingRebirthValue === "function"
+                ? getPendingRebirthValue("smuggledItem")
+                : null,
+            transferredNpcs: typeof getPendingRebirthValue === "function"
+                ? getPendingRebirthValue("transferredNpcs")
+                : null,
+            nextWorldSeed: typeof getPendingRebirthValue === "function"
+                ? getPendingRebirthValue("nextWorldSeed")
+                : null,
             autoSaveEnabled: autoSaveEnabled === true,
             autoSaveIntervalMinutes: clampAutoSaveIntervalMinutes(
                 autoSaveIntervalMinutes
             ),
             mapSeed: window.mapView ? window.mapView.getSeed() : null,
         };
-    }
-
-    function readStorageString(key) {
-        try {
-            const value = localStorage.getItem(key);
-            return typeof value === "string" && value ? value : null;
-        } catch (error) {
-            return null;
-        }
     }
 
     function writeStorageString(key, value) {
@@ -312,71 +309,11 @@
     }
 
     function restoreAscensionState(saved) {
-        if (saved.ascensionPoints == null
-            && saved.ascensionFriendPoints == null
-            && saved.ascensionFriendshipSelection == null
-            && saved.ascensionSkillPercent == null
-            && saved.ascensionStatPercent == null
-            && saved.ascensionUpgrades == null) {
-            // Old save without ascension data: keep the local Limbo progress.
-            return;
-        }
-
-        // Limbo is permanent meta-progression: loading any save (including an
-        // older one) must never reduce progress earned in this browser. Merge
-        // instead of overwriting so points, Friend points, upgrades and the
-        // permanent skill/stat growth bonuses all stay intact.
-        ascensionPoints = Math.max(
-            ascensionPoints,
-            Math.max(0, Math.floor(Number(saved.ascensionPoints) || 0))
-        );
-        if (saved.ascensionFriendPoints != null) {
-            ascensionFriendPoints = Math.max(
-                ascensionFriendPoints,
-                Math.max(0, Math.floor(
-                    Number(saved.ascensionFriendPoints) || 0
-                ))
-            );
-        }
-        if (Array.isArray(saved.ascensionFriendshipSelection)
-            && typeof normalizeFriendshipSelection === "function") {
-            // Selection belongs to the NPCs restored from this save, so the
-            // save is authoritative for the pending Ethernal friendship pick.
-            ascensionFriendshipSelection = normalizeFriendshipSelection(
-                saved.ascensionFriendshipSelection
-            );
-        }
-        // Growth bonuses only increase; an older save must not roll them back.
-        ascensionSkillPercent = Math.max(
-            ascensionSkillPercent,
-            Number(saved.ascensionSkillPercent) || 0
-        );
-        ascensionStatPercent = Math.max(
-            ascensionStatPercent,
-            Number(saved.ascensionStatPercent) || 0
-        );
-
-        const savedUpgrades = saved.ascensionUpgrades
-            && typeof saved.ascensionUpgrades === "object"
-            ? saved.ascensionUpgrades
-            : {};
-        if (typeof ASCENSION_UPGRADE_DEFS !== "undefined") {
-            ASCENSION_UPGRADE_DEFS.forEach(function (definition) {
-                const currentLevel = Math.max(0, Math.floor(
-                    Number(ascensionUpgrades[definition.id]) || 0
-                ));
-                const savedLevel = Math.max(0, Math.floor(
-                    Number(savedUpgrades[definition.id]) || 0
-                ));
-                ascensionUpgrades[definition.id] = Math.max(
-                    currentLevel,
-                    savedLevel
-                );
-            });
-        }
-
-        if (typeof saveAscensionProgress === "function") {
-            saveAscensionProgress();
+        // Each save slot owns its Limbo state: the loaded save is authoritative
+        // and replaces in-memory progress from any previously active slot. Old
+        // saves without ascension fields start with empty Limbo for this slot.
+        if (typeof applyAscensionStateFromSaveObject === "function") {
+            applyAscensionStateFromSaveObject(saved);
         }
         if (typeof updateAscensionMultiplierDisplay === "function") {
             updateAscensionMultiplierDisplay();
@@ -394,7 +331,9 @@
     // --- last opened save / session restoration ---------------------------
     // The record tells the next page load what to do:
     //   { kind: "slot", slot: 1..3 }   -> auto-load that slot
-    //   { kind: "newgame", noLimbo }   -> start a fresh unslotted run
+    //   { kind: "newgame", noLimbo, limboSlot?, runId? } -> fresh unslotted run
+    // A normal rebirth continuation keeps its Limbo bound to the source slot
+    // (limboSlot) or to its per-run id when the source had no save slot.
     function readLastSessionRecord() {
         try {
             const raw = localStorage.getItem(LAST_SAVE_SESSION_STORAGE_KEY);
@@ -407,7 +346,18 @@
                 return { kind: "slot", slot: slot };
             }
             if (parsed.kind === "newgame") {
-                return { kind: "newgame", noLimbo: parsed.noLimbo === true };
+                const noLimbo = parsed.noLimbo === true;
+                const rawLimboSlot = Math.floor(Number(parsed.limboSlot));
+                return {
+                    kind: "newgame",
+                    noLimbo: noLimbo,
+                    limboSlot: !noLimbo && isValidSaveSlot(rawLimboSlot)
+                        ? rawLimboSlot
+                        : 0,
+                    runId: !noLimbo && typeof parsed.runId === "string"
+                        ? parsed.runId
+                        : "",
+                };
             }
             return null;
         } catch (error) {
@@ -437,12 +387,31 @@
     }
 
     // An unslotted run: no autosave target and no save to auto-load on the
-    // next refresh. Limbo progress and existing slots stay untouched.
+    // next refresh. A normal rebirth continuation stays bound to its source
+    // Limbo slot or per-run id; Start new game without Limbo clears any pending
+    // rebirth transfer and starts disconnected from every save slot.
     function markUnslottedRun(noLimbo) {
-        return writeLastSessionRecord({
+        if (noLimbo === true) {
+            if (typeof clearPendingRebirthRecord === "function") {
+                clearPendingRebirthRecord();
+            }
+            return writeLastSessionRecord({
+                kind: "newgame",
+                noLimbo: true,
+            });
+        }
+        const record = {
             kind: "newgame",
-            noLimbo: noLimbo === true,
-        });
+            noLimbo: false,
+        };
+        if (typeof activeLimboSlot !== "undefined"
+            && isValidSaveSlot(activeLimboSlot)) {
+            record.limboSlot = activeLimboSlot;
+        } else if (typeof activeLimboRunId === "string"
+            && activeLimboRunId) {
+            record.runId = activeLimboRunId;
+        }
+        return writeLastSessionRecord(record);
     }
 
     function readSaveSlotRaw(slot) {
@@ -567,6 +536,10 @@
         if (!writeStorageString(getSaveSlotKey(targetSlot), encodedSave)) {
             logMessage("Could not write save slot.");
             return false;
+        }
+        // The saved slot now becomes the owner of this save's Limbo state.
+        if (typeof bindLimboContextToSlot === "function") {
+            bindLimboContextToSlot(targetSlot);
         }
         activeSaveSlot = targetSlot;
         autoSaveArmed = true;
@@ -703,7 +676,7 @@
             assPoisonStacks: saveData.assPoisonStacks ?? 0,
             assPoisonRemaining: saveData.assPoisonRemaining ?? 0,
             // null means the save predates ascension persistence; loading it
-            // must keep the local Limbo progress instead of wiping it.
+            // starts this slot with empty Limbo (no shared browser progress).
             ascensionPoints: saveData.ascensionPoints ?? null,
             ascensionFriendPoints: saveData.ascensionFriendPoints ?? null,
             ascensionFriendshipSelection:
@@ -1053,19 +1026,22 @@
             setTileHabitModel(saved.tileHabitModel, { skipHomeInit: true });
         }
         restoreAscensionState(saved);
-        // A save file carries the pending rebirth state; a missing value means
-        // an old save and must not delete an item already queued locally.
-        if (saved.smuggledItem) {
-            writeStorageString("muuguu_smuggled_item", saved.smuggledItem);
-        }
-        if (saved.transferredNpcs) {
-            writeStorageString(
-                "muuguu_transferred_npcs",
-                saved.transferredNpcs
-            );
-        }
-        if (saved.nextWorldSeed) {
-            writeStorageString("muuguu_next_seed", saved.nextWorldSeed);
+        // A save file can carry pending rebirth state. Restore it into the
+        // active context's owned pending record; a missing value means an old
+        // save and must not delete a transfer already queued locally.
+        if (typeof setPendingRebirthValue === "function") {
+            if (saved.smuggledItem) {
+                setPendingRebirthValue("smuggledItem", saved.smuggledItem);
+            }
+            if (saved.transferredNpcs) {
+                setPendingRebirthValue(
+                    "transferredNpcs",
+                    saved.transferredNpcs
+                );
+            }
+            if (saved.nextWorldSeed) {
+                setPendingRebirthValue("nextWorldSeed", saved.nextWorldSeed);
+            }
         }
         autoSaveEnabled = saved.autoSaveEnabled !== false;
         autoSaveIntervalMinutes = clampAutoSaveIntervalMinutes(
@@ -1486,6 +1462,15 @@
             logMessage('Slot ' + targetSlot + ' is empty');
             return;
         }
+        // Loading/switching slots isolates Limbo: bind the active context to
+        // the target slot before restoring its own ascension fields.
+        if (typeof bindLimboContextToSlot === "function") {
+            bindLimboContextToSlot(targetSlot);
+        }
+        if (typeof clearPendingRebirthRecordForOwner === "function"
+            && typeof getActiveLimboOwnerToken === "function") {
+            clearPendingRebirthRecordForOwner(getActiveLimboOwnerToken());
+        }
         activeSaveSlot = targetSlot;
         autoSaveArmed = true;
         rememberOpenSaveSlot(targetSlot);
@@ -1689,17 +1674,9 @@
         const session = readLastSessionRecord();
         if (!session || session.kind !== "slot") return false;
 
-        // A pending smuggled item or transferred friend means a rebirth was
-        // already chosen but the page was refreshed before the new world
-        // started. Do not reopen the old save over that flow.
-        try {
-            if (localStorage.getItem("muuguu_smuggled_item")
-                || localStorage.getItem("muuguu_transferred_npcs")) {
-                return false;
-            }
-        } catch (error) {
-            // Storage problems fall through to the normal validation below.
-        }
+        // Rebirth continuations are stored as a "newgame" session record, so
+        // they never reach this auto-load path. Pending rebirth transfers are
+        // owned by their continuation context and cannot leak into this slot.
 
         // Validate the stored text before touching the running game so a
         // corrupt save falls back to a normal new game.
