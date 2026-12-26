@@ -325,9 +325,9 @@ function getHungerMax() {
 }
 
 // ReduceHungerUse is stored as a positive reduction. The equipped item's
-// unified power becomes ChantPower: hunger use is multiplied by
-// x / (1 + x), where x = ChantPower * 0.03. It is capped at 1, so hunger can
-// never decrease from spending.
+// unified power becomes ChantPower: hunger use is reduced by x / (1 + x),
+// i.e. multiplied by 1 / (1 + x), where x = ChantPower * 0.03. It stays
+// positive, so hunger can never decrease from spending.
 function getHungerUseMultiplier() {
     if (typeof getEquippedChantCostMultiplier === "function") {
         return getEquippedChantCostMultiplier(["reduceHungerUse"]);

@@ -3649,14 +3649,22 @@ function getEquippedPropertyTotals(key, targetPlayer) {
 }
 
 // Chant power is the unified power of an equipped item that grants the
-// requested affix. Cost-reduction affixes divide the cost by
-// (1 + x) / x, where x = chantPower * 0.03.
+// requested affix. Cost-reduction affixes reduce the cost by
+// x / (1 + x), so the cost multiplier is 1 / (1 + x), where x =
+// chantPower * 0.03.
 function getItemChantPower(item) {
     if (!item) return 0;
-    const rarityMultiplier = Number(item.rarityMultiplier);
+    let rarityMultiplier = Number(item.rarityMultiplier);
+    if (!Number.isFinite(rarityMultiplier)) {
+        const raritySource = item.rarityId ?? item.rarity;
+        rarityMultiplier = raritySource != null
+            ? Number(getRarityMultiplier(raritySource))
+            : 1;
+    }
+    if (!Number.isFinite(rarityMultiplier)) rarityMultiplier = 1;
     return getItemPowerMultiplier(
         item.quality,
-        Number.isFinite(rarityMultiplier) ? rarityMultiplier : 1,
+        rarityMultiplier,
         item.powerVariance
     );
 }
@@ -3679,9 +3687,13 @@ function getEquippedPropertyItemPower(keys, targetPlayer) {
         // One item contributes its power once, even if it carries both the
         // generic and the action-specific version of the same affix.
         const hasProperty = item.properties.some(function (property) {
-            return property
-                && property.type === "global"
-                && wanted.has(property.key);
+            if (!property
+                || property.type !== "global"
+                || !wanted.has(property.key)) {
+                return false;
+            }
+            const percent = Number(property.percent);
+            return Number.isFinite(percent) && percent > 0;
         });
         if (hasProperty) total += getItemChantPower(item);
     });
@@ -3691,10 +3703,10 @@ function getEquippedPropertyItemPower(keys, targetPlayer) {
 function getChantCostMultiplier(chantPower) {
     const power = Math.max(0, Number(chantPower) || 0);
     if (power <= 0) return 1;
-
     const scaled = power * 0.03;
-    // cost / ((1 + x) / x) === cost * x / (1 + x)
-    return scaled / (1 + scaled);
+    if (!Number.isFinite(scaled)) return scaled === Infinity ? 0 : 1;
+    // A reduction of x / (1 + x) leaves a cost multiplier of 1 / (1 + x).
+    return 1 / (1 + scaled);
 }
 
 function getEquippedChantCostMultiplier(keys, targetPlayer) {

@@ -1499,6 +1499,7 @@
             }
             restoreResources(saved.resources);
             calculateStats();
+            if (typeof updateStatusBars === "function") updateStatusBars();
             clearInterfaceForLoad(saved.actionVisibility);
             refreshActionButtons(true);
             restoreSkillBars();

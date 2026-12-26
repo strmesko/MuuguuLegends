@@ -1472,6 +1472,22 @@ function compactPounchesToActiveSlots() {
     });
 }
 
+// Equipping or removing an item changes derived maximum HP, mana and stamina
+// (and current values clamped to them), so refresh them and the visible bars
+// immediately instead of waiting for the next main-loop tick.
+function refreshEquipmentDerivedStats() {
+    if (typeof calculateStats === "function") calculateStats();
+    if (typeof updateStatusBars === "function") updateStatusBars();
+    if (typeof updateCharacterPowerGUI === "function") updateCharacterPowerGUI();
+    if (typeof refreshActionButtons === "function") refreshActionButtons();
+    if (typeof activeCombat !== "undefined"
+        && activeCombat
+        && activeCombat.player
+        && typeof refreshPlayerCombatantStats === "function") {
+        refreshPlayerCombatantStats(activeCombat.player);
+    }
+}
+
 // Equipment changes can shrink the visible inventory (for example, removing a
 // rare Leaf Belt) or hide extra Pounch slots (removing a backpack). Keep item
 // movement transactional so items are never hidden in slots that disappeared.
@@ -1510,6 +1526,10 @@ function performItemMove(source, target) {
             ? "Cannot move that item: backpack removal would hide equipped pounches."
             : "Cannot move that item: inventory would lose visible slots.");
         return false;
+    }
+
+    if (source.type === "equipment" || target.type === "equipment") {
+        refreshEquipmentDerivedStats();
     }
 
     return true;
