@@ -320,6 +320,7 @@ const ACHIEVEMENT_TECH_NAMES = Object.freeze({
     "Dwarf works": "Dwarven Industry",
     "Ass fashion": "Ass-pirational Attire",
     "Noble stilistic": "Gilt Complex",
+    TinkerZZZ: "Clockwork Tinkerer",
     Quartermister: "Quartermaster General",
     MultiTileMacro: "Macro? I Hardly Know Her",
     "Rob Robin": "Robbin' Hood",

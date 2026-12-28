@@ -2545,6 +2545,10 @@ function renderStatusIcons() {
     createChildElement('li', 'habit-node open', '', 'knowledgedwarfworksnode', 'knowledgebuildingschildren', '');
     createChildElement('button', 'habit-skill', DWARF_WORKS_TECHNOLOGY.name, DWARF_WORKS_TECHNOLOGY.buttonId, 'knowledgedwarfworksnode', DWARF_WORKS_TECHNOLOGY.getDescription());
     decorateResearchNode(DWARF_WORKS_TECHNOLOGY.buttonId, 'fa-fire', DWARF_WORKS_TECHNOLOGY);
+    createChildElement('ul', 'habit-children', '', 'knowledgedwarfworkschildren', 'knowledgedwarfworksnode', '');
+    createChildElement('li', 'habit-node open', '', 'knowledgetinkerzzznode', 'knowledgedwarfworkschildren', '');
+    createChildElement('button', 'habit-skill', TINKERZZZ_TECHNOLOGY.name, TINKERZZZ_TECHNOLOGY.buttonId, 'knowledgetinkerzzznode', TINKERZZZ_TECHNOLOGY.getDescription());
+    decorateResearchNode(TINKERZZZ_TECHNOLOGY.buttonId, 'fa-cogs', TINKERZZZ_TECHNOLOGY);
     setupResearchPanning(document.getElementById('habitstree'));
     setupResearchPanning(document.getElementById('knowledgetree'));
     document.getElementById('researchhabits').classList.add('active');

@@ -1917,19 +1917,23 @@ const ACTIONS = [
         id: "makewoodengears",
         label: "Make Wooden Gears",
         tags: ["Production"],
-        description: "Carve wooden planks into toothed wooden gears. Each second 1 Wooden Plank becomes 1 Wooden Gear. Trains Carpentry and a little Agility. Chopping power increases processing speed.",
+        description: "Carve wooden planks into toothed wooden gears. Each second 1 Wooden Plank becomes 1 Wooden Gear. Trains Carpentry and a little Agility. Chopping power increases processing speed.<br>Requires TinkerZZZ level 1.",
         kind: ACTION_KIND.Timed,
         initialState: Activity.Idle,
         startMessage: "You start making wooden gears",
         stopMessage: "You stop making wooden gears",
         isVisible: function () {
-            return getEffectiveLevel("carpentry") >= 1
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked("makewoodengears"))
+                && getEffectiveLevel("carpentry") >= 1
                 && !!resources[RESOURCE_IDS.WOODEN_PLANK]
                 && resources[RESOURCE_IDS.WOODEN_PLANK].amount >= GEAR_PLANKS_PER_BATCH
                 && player.stamina >= GEAR_STAMINA_PER_BATCH;
         },
         isComplete: function () {
-            return !resources[RESOURCE_IDS.WOODEN_PLANK]
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked("makewoodengears"))
+                || !resources[RESOURCE_IDS.WOODEN_PLANK]
                 || resources[RESOURCE_IDS.WOODEN_PLANK].amount < GEAR_PLANKS_PER_BATCH;
         },
         completeMessage: "You have no planks left to carve into gears",

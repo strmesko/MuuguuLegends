@@ -2249,7 +2249,9 @@ function getAutomaticBuildingKineticConsumption(building) {
     }
 
     const def = getBuildingDefinition(building.defId);
-    if (!def || !isBuildingUnlocked(def)) return 0;
+    // Completed buildings keep running even when a later technology gate
+    // would lock new construction, so old saves stay functional.
+    if (!def) return 0;
     const rates = def && def.kineticConsumption;
     if (!rates) return 0;
 
@@ -2375,10 +2377,6 @@ function runAutomaticOilPress(building, hours, factor) {
 }
 
 function runAutomaticLoom(building, hours, factor) {
-    if (typeof isContentUnlocked === "function"
-        && !isContentUnlocked("building", BUILDING_IDS.AUTO_LOOM)) {
-        return 0;
-    }
     const batches = AUTOMATIC_BUILDING_BATCHES_PER_HOUR * factor * hours;
     if (!(batches > 0)) return 0;
 
@@ -2500,7 +2498,8 @@ function processAutomaticBuildings() {
             return;
         }
         if (!isAutomaticBuilding(building)) return;
-        if (!isBuildingUnlocked(getBuildingDefinition(building.defId))) return;
+        // Existing completed buildings stay operational; build checks decide
+        // whether new locked buildings can be constructed.
 
         // Maple extractors are automatic but tick once per game day.
         if (building.defId === BUILDING_IDS.MAPLE_EXTRACTOR) {

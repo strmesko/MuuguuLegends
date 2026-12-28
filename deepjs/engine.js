@@ -3688,6 +3688,13 @@ const PRODUCTION_RECIPES = Object.freeze({
             Object.freeze({ key: "carpentry", amountPerBatch: GEAR_CARPENTRY_EXP }),
             Object.freeze({ key: "agi", amountPerBatch: GEAR_AGI_EXP }),
         ]),
+        validate: function () {
+            if (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked("makewoodengears")) {
+                return "You need TinkerZZZ level 1 to make wooden gears";
+            }
+            return null;
+        },
         tiredMessage: "You are too tired to make wooden gears",
         precision: 4,
         roundConsumed: true,

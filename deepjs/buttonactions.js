@@ -151,6 +151,12 @@
             tryStartResearch(NOBLE_STILISTIC_TECHNOLOGY);
         };
     }
+    const knowledgetinkerzzz = document.getElementById('knowledgetinkerzzz');
+    if (knowledgetinkerzzz) {
+        knowledgetinkerzzz.onclick = function(){
+            tryStartResearch(TINKERZZZ_TECHNOLOGY);
+        };
+    }
     habitcozyscience.onclick = function(){
         tryStartResearch(COZY_SCIENCE_TECHNOLOGY);
     };

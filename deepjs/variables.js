@@ -688,7 +688,7 @@ const LINEN_WORKS_TECHNOLOGY = new Technology(
     null,
     4,
     [
-        "Unlocks building the Loom and Auto loom. The Loom enables Make linen cloth on a tile.",
+        "Unlocks building the Loom and Auto loom (Auto loom also requires TinkerZZZ level 3). The Loom enables Make linen cloth on a tile.",
         "Unlocks linen shirt, linen trousers, linen leggings and linen boots.",
         "Unlocks the rest of the linen clothing set: linen pants, linen hood, linen mask, linen necklace, linen shoulderpads, linen cloak, linen belt, linen glove I, linen wristband I and linen anklet I.",
         "Unlocks the Linen Pouch and Linen Basket Backpack.",
@@ -807,6 +807,36 @@ const NOBLE_STILISTIC_TECHNOLOGY = new Technology(
         "Unlocks gilded pants, hood, mask and necklace.",
         "Unlocks the rest of the gilded clothing set: shoulderpads, cloak, belt, glove I, wristband I and anklet I.",
         "Unlocks the Gilded Pouch and Gilded Basket Backpack.",
+    ],
+    function () {
+        refreshUnlockedContent();
+    }
+);
+
+// TinkerZZZ extends Dwarf works into repairing and automating mechanisms. The
+// only existing "Gear" crafting content is the Make Wooden Gears action that
+// carves Wooden Planks into Wooden Gears (metal clock gears already belong to
+// Dwarf works), so level 1 gates that action. Level 2 gates the Water Wheel
+// and Wind Wheel; level 3 gates the four automatic production buildings. The
+// research cost is a constant 500,000 points for every level, while Autism
+// scales by 5 per level (30, 35, 40).
+const TINKERZZZ_TECHNOLOGY = new Technology(
+    "TinkerZZZ",
+    "Tinker with gears, wheels and self-turning workshop machinery. Level 1 unlocks Gear crafting, level 2 unlocks Water Wheel and Wind Wheel, level 3 unlocks Auto millstone, Auto loom, Auto oil press and Auto spindle.<br>Requires: Dwarf works level 5, Autism level 30 (+5 per level)",
+    function () {
+        return 500000;
+    },
+    "knowledgetinkerzzz",
+    function (technology) {
+        return DWARF_WORKS_TECHNOLOGY.level >= 5
+            && player.autism.lvl >= 30 + 5 * technology.level;
+    },
+    null,
+    3,
+    [
+        "Unlocks crafting Gear: the Make Wooden Gears action turns Wooden Planks into Wooden Gears.",
+        "Unlocks building the Water Wheel and Wind Wheel.",
+        "Unlocks building the automatic buildings Auto millstone, Auto loom, Auto oil press and Auto spindle.",
     ],
     function () {
         refreshUnlockedContent();
@@ -1141,7 +1171,7 @@ const SALEM_CHIZO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY, DWARF_WORKS_TECHNOLOGY, ASS_FASHION_TECHNOLOGY, NOBLE_STILISTIC_TECHNOLOGY];
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY, DWARF_WORKS_TECHNOLOGY, ASS_FASHION_TECHNOLOGY, NOBLE_STILISTIC_TECHNOLOGY, TINKERZZZ_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology
@@ -1154,6 +1184,7 @@ const CONTENT_UNLOCK_TECHNOLOGIES = Object.freeze({
     dwarfworks: DWARF_WORKS_TECHNOLOGY,
     assfashion: ASS_FASHION_TECHNOLOGY,
     noblestilistic: NOBLE_STILISTIC_TECHNOLOGY,
+    tinkerzzz: TINKERZZZ_TECHNOLOGY,
 });
 
 const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
@@ -1187,7 +1218,15 @@ const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
     "action:makefibers": Object.freeze({ technology: "survival101", level: 1 }),
     // Linen works: looms, linen production and the linen clothing set
     "building:loom": Object.freeze({ technology: "linenworks", level: 1 }),
-    "building:auto-loom": Object.freeze({ technology: "linenworks", level: 1 }),
+    // Auto loom keeps its original Linen works requirement and also requires
+    // TinkerZZZ level 3, like the other automatic production buildings.
+    "building:auto-loom": Object.freeze({
+        technology: "tinkerzzz",
+        level: 3,
+        also: Object.freeze([
+            Object.freeze({ technology: "linenworks", level: 1 }),
+        ]),
+    }),
     "action:makelinencloth": Object.freeze({ technology: "linenworks", level: 1 }),
     "action:makegildedcloth": Object.freeze({ technology: "linenworks", level: 1 }),
     "craft:linen-shirt": Object.freeze({ technology: "linenworks", level: 2 }),
@@ -1299,6 +1338,14 @@ const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
     "craft:gilded-anklet-i": Object.freeze({ technology: "noblestilistic", level: 3 }),
     "craft:gilded-pouch": Object.freeze({ technology: "noblestilistic", level: 4 }),
     "craft:gilded-basket-backpack": Object.freeze({ technology: "noblestilistic", level: 4 }),
+    // TinkerZZZ: level 1 Gear crafting (Make Wooden Gears), level 2 wheels
+    // and level 3 automatic production buildings.
+    "action:makewoodengears": Object.freeze({ technology: "tinkerzzz", level: 1 }),
+    "building:water-wheel": Object.freeze({ technology: "tinkerzzz", level: 2 }),
+    "building:wind-wheel": Object.freeze({ technology: "tinkerzzz", level: 2 }),
+    "building:auto-millstone": Object.freeze({ technology: "tinkerzzz", level: 3 }),
+    "building:auto-oil-press": Object.freeze({ technology: "tinkerzzz", level: 3 }),
+    "building:auto-spindle": Object.freeze({ technology: "tinkerzzz", level: 3 }),
 });
 
 function getContentUnlockRequirement(contentType, contentId) {
@@ -1311,15 +1358,24 @@ function getContentUnlockTechnology(technologyKey) {
     return CONTENT_UNLOCK_TECHNOLOGIES[technologyKey] || null;
 }
 
+function meetsContentUnlockRequirement(requirement) {
+    if (!requirement) return true;
+    const entries = [requirement].concat(
+        Array.isArray(requirement.also) ? requirement.also : []
+    );
+    return entries.every(function (entry) {
+        if (!entry) return true;
+        const technology = getContentUnlockTechnology(entry.technology);
+        if (!technology) return false;
+        const currentLevel = Math.max(0, Number(technology.level) || 0);
+        return currentLevel >= Math.max(0, Number(entry.level) || 0);
+    });
+}
+
 function isContentUnlocked(contentType, contentId) {
     const requirement = getContentUnlockRequirement(contentType, contentId);
     if (!requirement) return true;
-
-    const technology = getContentUnlockTechnology(requirement.technology);
-    if (!technology) return false;
-
-    const currentLevel = Math.max(0, Number(technology.level) || 0);
-    return currentLevel >= Math.max(0, Number(requirement.level) || 0);
+    return meetsContentUnlockRequirement(requirement);
 }
 
 // Action wrappers share this check so metalworking actions can disappear,
