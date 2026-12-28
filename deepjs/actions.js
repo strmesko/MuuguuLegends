@@ -1722,7 +1722,9 @@ const ACTIONS = [
         startMessage: "You start weaving linen cloth",
         stopMessage: "You stop weaving linen cloth",
         isVisible: function () {
-            return typeof hasLoom === "function"
+            return typeof isContentUnlocked === "function"
+                && isContentUnlocked("action", "makelinencloth")
+                && typeof hasLoom === "function"
                 && hasLoom()
                 && getEffectiveLevel("tailoring") >= 1
                 && !!resources[RESOURCE_IDS.FIBERS]
@@ -1730,7 +1732,9 @@ const ACTIONS = [
                 && player.stamina >= LINEN_CLOTH_STAMINA_PER_BATCH;
         },
         isComplete: function () {
-            return typeof hasLoom !== "function"
+            return (typeof isContentUnlocked === "function"
+                && !isContentUnlocked("action", "makelinencloth"))
+                || typeof hasLoom !== "function"
                 || !hasLoom()
                 || !resources[RESOURCE_IDS.FIBERS]
                 || resources[RESOURCE_IDS.FIBERS].amount < LINEN_CLOTH_FIBERS_PER_BATCH;
@@ -1777,7 +1781,9 @@ const ACTIONS = [
         startMessage: "You start weaving gilded cloth",
         stopMessage: "You stop weaving gilded cloth",
         isVisible: function () {
-            return typeof hasLoom === "function"
+            return typeof isContentUnlocked === "function"
+                && isContentUnlocked("action", "makegildedcloth")
+                && typeof hasLoom === "function"
                 && hasLoom()
                 && getEffectiveLevel("tailoring") >= 1
                 && !!resources[RESOURCE_IDS.LINEN_CLOTH]
@@ -1791,7 +1797,9 @@ const ACTIONS = [
                 && player.stamina >= GILDED_CLOTH_STAMINA_PER_BATCH;
         },
         isComplete: function () {
-            return typeof hasLoom !== "function"
+            return (typeof isContentUnlocked === "function"
+                && !isContentUnlocked("action", "makegildedcloth"))
+                || typeof hasLoom !== "function"
                 || !hasLoom()
                 || !resources[RESOURCE_IDS.LINEN_CLOTH]
                 || resources[RESOURCE_IDS.LINEN_CLOTH].amount < GILDED_CLOTH_LINEN_PER_BATCH

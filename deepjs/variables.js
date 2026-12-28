@@ -645,14 +645,13 @@ const NOT_SO_WORTHLESS_TECHNOLOGY = new Technology(
 );
 const SURVIVAL_101_TECHNOLOGY = new Technology(
     "Survival 101",
-    "There are so much funky things to do in the wilderness, but first things first",
+    "There are so much funky things to do in the wilderness, but first things first<br>Requires: Autism level 2 (+1 per level)",
     function (level) {
-        return 4000 + 2000 * level;
+        return 800 + 400 * level;
     },
     "knowledgesurvival101",
     function (technology) {
-        return player.autism.lvl >= 2 + technology.level * 2
-            && SKILL_POTENTIAL_TECHNOLOGY.level >= 1;
+        return player.autism.lvl >= 2 + technology.level;
     },
     null,
     9,
@@ -666,6 +665,33 @@ const SURVIVAL_101_TECHNOLOGY = new Technology(
         "Unlocks the Stone Axe and Stone Hammer.",
         "Unlocks the Flint Spear, Flint Knife and Flint Pickaxe.",
         "Unlocks building the Tent and Leaf Bedroll.",
+    ],
+    function () {
+        refreshUnlockedContent();
+    }
+);
+
+// Loom and the linen set are gated behind a separate multi-level technology
+// unlocked by maxing Survival 101. Research cost grows by 20% per level and is
+// rounded up to a whole research point (levels 1-4 are 6000/7200/8640/10368).
+const LINEN_WORKS_TECHNOLOGY = new Technology(
+    "Linen works",
+    "Turn plant fibers into linen cloth and tailor the whole linen set. Level 1 unlocks the Loom; further levels unlock linen clothing.<br>Requires: Survival 101 level 9, Autism level 4 (+2 per level)",
+    function (level) {
+        return Math.ceil(6000 * Math.pow(1.2, level));
+    },
+    "knowledgelinenworks",
+    function (technology) {
+        return SURVIVAL_101_TECHNOLOGY.level >= 9
+            && player.autism.lvl >= 4 + 2 * technology.level;
+    },
+    null,
+    4,
+    [
+        "Unlocks building the Loom and Auto loom. The Loom enables Make linen cloth on a tile.",
+        "Unlocks linen shirt, linen trousers, linen leggings and linen boots.",
+        "Unlocks the rest of the linen clothing set: linen pants, linen hood, linen mask, linen necklace, linen shoulderpads, linen cloak, linen belt, linen glove I, linen wristband I and linen anklet I.",
+        "Unlocks the Linen Pouch and Linen Basket Backpack.",
     ],
     function () {
         refreshUnlockedContent();
@@ -1024,7 +1050,7 @@ const SALEM_CHIZO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology
@@ -1032,6 +1058,7 @@ const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASI
 // so a new gate only needs one entry instead of a check in every system.
 const CONTENT_UNLOCK_TECHNOLOGIES = Object.freeze({
     survival101: SURVIVAL_101_TECHNOLOGY,
+    linenworks: LINEN_WORKS_TECHNOLOGY,
     buildings: BUILDINGS_TECHNOLOGY,
 });
 
@@ -1064,6 +1091,27 @@ const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
     "building:tent": Object.freeze({ technology: "survival101", level: 9 }),
     "building:leaf-bedroll": Object.freeze({ technology: "survival101", level: 9 }),
     "action:makefibers": Object.freeze({ technology: "survival101", level: 1 }),
+    // Linen works: looms, linen production and the linen clothing set
+    "building:loom": Object.freeze({ technology: "linenworks", level: 1 }),
+    "building:auto-loom": Object.freeze({ technology: "linenworks", level: 1 }),
+    "action:makelinencloth": Object.freeze({ technology: "linenworks", level: 1 }),
+    "action:makegildedcloth": Object.freeze({ technology: "linenworks", level: 1 }),
+    "craft:linen-shirt": Object.freeze({ technology: "linenworks", level: 2 }),
+    "craft:linen-trousers": Object.freeze({ technology: "linenworks", level: 2 }),
+    "craft:linen-leggings": Object.freeze({ technology: "linenworks", level: 2 }),
+    "craft:linen-boots": Object.freeze({ technology: "linenworks", level: 2 }),
+    "craft:linen-pants": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-hood": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-mask": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-necklace": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-shoulderpads": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-cloak": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-belt": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-glove-i": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-wristband-i": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-anklet-i": Object.freeze({ technology: "linenworks", level: 3 }),
+    "craft:linen-pouch": Object.freeze({ technology: "linenworks", level: 4 }),
+    "craft:linen-basket-backpack": Object.freeze({ technology: "linenworks", level: 4 }),
     // Buildings technology: houses
     "building:stone-house": Object.freeze({ technology: "buildings", level: 1 }),
     "building:log-cabin": Object.freeze({ technology: "buildings", level: 2 }),

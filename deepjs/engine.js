@@ -3469,6 +3469,10 @@ const PRODUCTION_RECIPES = Object.freeze({
             Object.freeze({ key: "agi", amountPerBatch: LINEN_CLOTH_AGI_EXP }),
         ]),
         validate: function () {
+            if (typeof isContentUnlocked === "function"
+                && !isContentUnlocked("action", "makelinencloth")) {
+                return "You need Linen works level 1 to make linen cloth";
+            }
             return typeof hasLoom === "function" && hasLoom()
                 ? null
                 : "You need a completed Loom to make linen cloth";
@@ -3542,6 +3546,10 @@ const PRODUCTION_RECIPES = Object.freeze({
             Object.freeze({ key: "agi", amountPerBatch: GILDED_CLOTH_AGI_EXP }),
         ]),
         validate: function () {
+            if (typeof isContentUnlocked === "function"
+                && !isContentUnlocked("action", "makegildedcloth")) {
+                return "You need Linen works level 1 to make gilded cloth";
+            }
             return typeof hasLoom === "function" && hasLoom()
                 ? null
                 : "You need a completed Loom to make gilded cloth";

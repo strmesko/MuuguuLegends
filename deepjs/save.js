@@ -887,7 +887,13 @@
             const savedTechnology = (savedTechnologies || []).find(function (entry) {
                 return entry && entry.name === technology.name;
             });
-            if (!savedTechnology) return;
+            if (!savedTechnology) {
+                // Technologies added after the save was written start fresh.
+                technology.level = 0;
+                technology.researchPoints = technology.getRequiredResearch();
+                technology.status = TechnologyStatus.NotResearched;
+                return;
+            }
 
             technology.level = savedTechnology.level ?? 0;
             technology.researchPoints = savedTechnology.researchPoints ?? technology.getRequiredResearch();

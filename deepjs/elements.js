@@ -2522,10 +2522,15 @@ function renderStatusIcons() {
     createChildElement('li', 'habit-node open', '', 'knowledgenotsoworthlessnode', 'knowledgepotentialchildren', '');
     createChildElement('button', 'habit-skill', NOT_SO_WORTHLESS_TECHNOLOGY.name, NOT_SO_WORTHLESS_TECHNOLOGY.buttonId, 'knowledgenotsoworthlessnode', NOT_SO_WORTHLESS_TECHNOLOGY.getDescription());
     decorateResearchNode(NOT_SO_WORTHLESS_TECHNOLOGY.buttonId, 'fa-heartbeat', NOT_SO_WORTHLESS_TECHNOLOGY);
-    createChildElement('li', 'habit-node open', '', 'knowledgesurvival101node', 'knowledgepotentialchildren', '');
+    // Survival 101 no longer requires Skill Potential, so it is a separate
+    // root branch of the Knowledge tree instead of a child of that node.
+    createChildElement('li', 'habit-node open', '', 'knowledgesurvival101node', 'knowledgetree', '');
     createChildElement('button', 'habit-skill', SURVIVAL_101_TECHNOLOGY.name, 'knowledgesurvival101', 'knowledgesurvival101node', SURVIVAL_101_TECHNOLOGY.getDescription());
     decorateResearchNode('knowledgesurvival101', 'fa-compass', SURVIVAL_101_TECHNOLOGY);
     createChildElement('ul', 'habit-children', '', 'knowledgesurvival101children', 'knowledgesurvival101node', '');
+    createChildElement('li', 'habit-node open', '', 'knowledgelinenworksnode', 'knowledgesurvival101children', '');
+    createChildElement('button', 'habit-skill', LINEN_WORKS_TECHNOLOGY.name, LINEN_WORKS_TECHNOLOGY.buttonId, 'knowledgelinenworksnode', LINEN_WORKS_TECHNOLOGY.getDescription());
+    decorateResearchNode(LINEN_WORKS_TECHNOLOGY.buttonId, 'fa-th', LINEN_WORKS_TECHNOLOGY);
     createChildElement('li', 'habit-node open', '', 'knowledgebuildingsnode', 'knowledgesurvival101children', '');
     createChildElement('button', 'habit-skill', BUILDINGS_TECHNOLOGY.name, 'knowledgebuildings', 'knowledgebuildingsnode', BUILDINGS_TECHNOLOGY.getDescription());
     decorateResearchNode('knowledgebuildings', 'fa-building', BUILDINGS_TECHNOLOGY);

@@ -1690,6 +1690,9 @@ ul.resource-tree li a:before {
     list-style-type: none;
     margin: 0;
   }
+  .habit-tree > .habit-node + .habit-node {
+    margin-top: 34px;
+  }
   .habit-children {
     position: relative;
     display: flex;
