@@ -273,7 +273,7 @@ const ACHIEVEMENT_SKILL_FIRST_XP = Object.freeze({
 const ACHIEVEMENT_ACTION_UNLOCK_TEXT = Object.freeze({
     focus: "Always visible on the action bar (its visibility check returns true). It is only usable while another action besides Rest or Sleep is running and enough mana is available.",
     timeshift: "Visible once one Focus skip covers at least 24 in-game hours: sqrt(INT * Focus) * action effectiveness / 10 * focus-timeskip bonus must reach 1440 seconds.",
-    spiritspeak: "Visible whenever no combat is active. It is usable outside combat with missing HP and after its 3-second cooldown; the in-combat version is a separate skill button.",
+    spiritspeak: "Visible whenever no combat is active. It is usable outside combat at any positive HP (including full HP) after its 3-second cooldown; the in-combat version is a separate skill button.",
     forcesleep: "Visible once effective DreamMastery is above 100 (skill level plus equipment bonuses).",
     caloriesbooster: "Visible once effective Digestomancy reaches level 10.",
     vitaminsrush: "Visible once effective Digestomancy reaches level 5.",

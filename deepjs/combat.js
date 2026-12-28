@@ -1476,8 +1476,7 @@ function canCastSpiritSpeakOutsideCombat() {
     if (getSpiritSpeakActionCooldownRemainingMs() > 0) return false;
 
     const hp = Math.max(0, Number(player.hp) || 0);
-    const maxHp = Math.max(0, Number(player.maxhp) || 0);
-    return hp > 0 && hp < maxHp;
+    return hp > 0;
 }
 
 function performSpiritSpeakAction() {

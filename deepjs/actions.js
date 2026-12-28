@@ -937,7 +937,7 @@ const ACTIONS = [
                 + "<br>Heals: " + round2(heal) + " HP."
                 + "<br>Mana cost: " + round2(cost) + "."
                 + "<br>Cooldown: 3s."
-                + "<br>Requires missing HP and no active combat.";
+                + "<br>Requires no active combat. Can be used at full HP.";
         },
         kind: ACTION_KIND.Instant,
         initialState: Activity.Idle,
@@ -949,7 +949,7 @@ const ACTIONS = [
                 ? canCastSpiritSpeakOutsideCombat()
                 : false;
         },
-        unavailableMessage: "Spirit Speak requires missing HP and no cooldown.",
+        unavailableMessage: "Spirit Speak requires no active combat and no cooldown.",
         run: function () {
             return typeof performSpiritSpeakAction === "function"
                 ? performSpiritSpeakAction()
