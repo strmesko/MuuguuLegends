@@ -722,6 +722,38 @@ const BUILDINGS_TECHNOLOGY = new Technology(
     }
 );
 
+// Dwarf works gates the Smelter and every metalworking branch. The research
+// cost multiplies by 1.5 per level and rounds up to a whole research point
+// (levels 1-6 cost 50000, 75000, 112500, 168750, 253125 and 379688).
+// Level 1 unlocks the Smelter and Copper; levels 2-6 unlock Tin, Bronze,
+// Iron, Steel and Gold in that order. Bronze and Steel have no smelting action
+// yet, so their levels unlock their existing part and clock-gear recipes.
+const DWARF_WORKS_TECHNOLOGY = new Technology(
+    "Dwarf works",
+    "Build a proper dwarven smelter and work every metal in the known world. Level 1 unlocks the Smelter and Copper; each further level unlocks another metal.<br>Requires: Buildings level 1, Autism level 10 (+5 per level)",
+    function (level) {
+        return Math.ceil(50000 * Math.pow(1.5, level));
+    },
+    "knowledgedwarfworks",
+    function (technology) {
+        return BUILDINGS_TECHNOLOGY.level >= 1
+            && player.autism.lvl >= 10 + 5 * technology.level;
+    },
+    null,
+    6,
+    [
+        "Unlocks building the Smelter, Smelt Copper, copper metal parts, copper clock gears, Heat Units and fuel burning.",
+        "Unlocks Smelt Tin, tin metal parts and tin clock gears.",
+        "Unlocks existing bronze metalworking: bronze metal parts and bronze clock gears (no bronze smelting action exists yet).",
+        "Unlocks Smelt Iron, iron metal parts and iron clock gears.",
+        "Unlocks existing steel metalworking: steel metal parts and steel clock gears (no steel smelting action exists yet).",
+        "Unlocks Smelt Gold, gold metal parts and gold clock gears.",
+    ],
+    function () {
+        refreshUnlockedContent();
+    }
+);
+
 // Quartermister smithing targets. Heat Units and bars unlock first, then every
 // Copper part, then the same part order for the remaining metals.
 const QUARTERMISTER_SMITHING_TARGETS = (function () {
@@ -1050,7 +1082,7 @@ const SALEM_CHIZO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY];
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY, DWARF_WORKS_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology
@@ -1060,6 +1092,7 @@ const CONTENT_UNLOCK_TECHNOLOGIES = Object.freeze({
     survival101: SURVIVAL_101_TECHNOLOGY,
     linenworks: LINEN_WORKS_TECHNOLOGY,
     buildings: BUILDINGS_TECHNOLOGY,
+    dwarfworks: DWARF_WORKS_TECHNOLOGY,
 });
 
 const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
@@ -1117,6 +1150,59 @@ const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
     "building:log-cabin": Object.freeze({ technology: "buildings", level: 2 }),
     "building:stone-shed": Object.freeze({ technology: "buildings", level: 3 }),
     "building:clay-house": Object.freeze({ technology: "buildings", level: 4 }),
+    // Dwarf works: Smelter, heat and all metalworking actions. Metal order is
+    // Copper (level 1), Tin (2), Bronze (3), Iron (4), Steel (5), Gold (6).
+    // Bronze and Steel have no smelting actions yet; their existing part and
+    // clock-gear actions are gated at their levels instead.
+    "building:smelter": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makeheatunits": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burnbranches": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burnleaves": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burnsticks": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burngrass": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burnpeat": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burncoal": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:burntar": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:smeltcopper": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makecoppernails": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makecopperrivets": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makecoppertubes": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makecopperplates": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makecopperchain": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:makecopperclockgears": Object.freeze({ technology: "dwarfworks", level: 1 }),
+    "action:smelttin": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:maketinnails": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:maketinrivets": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:maketintubes": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:maketinplates": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:maketinchain": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:maketinclockgears": Object.freeze({ technology: "dwarfworks", level: 2 }),
+    "action:makebronzenails": Object.freeze({ technology: "dwarfworks", level: 3 }),
+    "action:makebronzerivets": Object.freeze({ technology: "dwarfworks", level: 3 }),
+    "action:makebronzetubes": Object.freeze({ technology: "dwarfworks", level: 3 }),
+    "action:makebronzeplates": Object.freeze({ technology: "dwarfworks", level: 3 }),
+    "action:makebronzechain": Object.freeze({ technology: "dwarfworks", level: 3 }),
+    "action:makebronzeclockgears": Object.freeze({ technology: "dwarfworks", level: 3 }),
+    "action:smeltiron": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makeironnails": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makeironrivets": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makeirontubes": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makeironplates": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makeironchain": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makeironclockgears": Object.freeze({ technology: "dwarfworks", level: 4 }),
+    "action:makesteelnails": Object.freeze({ technology: "dwarfworks", level: 5 }),
+    "action:makesteelrivets": Object.freeze({ technology: "dwarfworks", level: 5 }),
+    "action:makesteeltubes": Object.freeze({ technology: "dwarfworks", level: 5 }),
+    "action:makesteelplates": Object.freeze({ technology: "dwarfworks", level: 5 }),
+    "action:makesteelchain": Object.freeze({ technology: "dwarfworks", level: 5 }),
+    "action:makesteelclockgears": Object.freeze({ technology: "dwarfworks", level: 5 }),
+    "action:smeltgold": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    "action:makegoldnails": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    "action:makegoldrivets": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    "action:makegoldtubes": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    "action:makegoldplates": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    "action:makegoldchain": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    "action:makegoldclockgears": Object.freeze({ technology: "dwarfworks", level: 6 }),
 });
 
 function getContentUnlockRequirement(contentType, contentId) {
@@ -1138,6 +1224,13 @@ function isContentUnlocked(contentType, contentId) {
 
     const currentLevel = Math.max(0, Number(technology.level) || 0);
     return currentLevel >= Math.max(0, Number(requirement.level) || 0);
+}
+
+// Action wrappers share this check so metalworking actions can disappear,
+// stop and reject starting while their Dwarf works level is too low.
+function isContentActionUnlocked(actionId) {
+    if (typeof isContentUnlocked !== "function") return true;
+    return isContentUnlocked("action", actionId);
 }
 
 // Called when a gating technology gains a level, so open panels immediately

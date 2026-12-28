@@ -578,10 +578,14 @@ function createBurnAction(fuel) {
         kind: ACTION_KIND.Instant,
         initialState: Activity.Idle,
         isVisible: function () {
-            return getBurnSmeltPower() > 0;
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked(fuel.id))
+                && getBurnSmeltPower() > 0;
         },
         isEnabled: function () {
-            return canBurnFuel(fuel);
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked(fuel.id))
+                && canBurnFuel(fuel);
         },
         unavailableMessage: "Not enough " + fuel.name + " or Smelt power to burn.",
         getLabel: function () {
@@ -630,18 +634,22 @@ function createSmithingPartAction(metal, part) {
         stopMessage: "You stop making " + metalLower + " "
             + part.actionName.toLowerCase(),
         isVisible: function () {
-            return canMakeSmithingPart(
-                metal.barId,
-                part.metalPerBatch,
-                part.heatPerBatch
-            );
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked(actionId))
+                && canMakeSmithingPart(
+                    metal.barId,
+                    part.metalPerBatch,
+                    part.heatPerBatch
+                );
         },
         isComplete: function () {
-            return isSmithingPartComplete(
-                metal.barId,
-                part.metalPerBatch,
-                part.heatPerBatch
-            );
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked(actionId))
+                || isSmithingPartComplete(
+                    metal.barId,
+                    part.metalPerBatch,
+                    part.heatPerBatch
+                );
         },
         completeMessage: "You have no " + metalLower + " bars or heat left to make "
             + part.actionName.toLowerCase(),
@@ -695,10 +703,14 @@ function createClockGearAction(metal) {
         startMessage: "You start making " + metalLower + " clock gears",
         stopMessage: "You stop making " + metalLower + " clock gears",
         isVisible: function () {
-            return canMakeClockGears(barId, plateId, nailId);
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked(actionId))
+                && canMakeClockGears(barId, plateId, nailId);
         },
         isComplete: function () {
-            return isClockGearProductionComplete(barId, plateId, nailId);
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked(actionId))
+                || isClockGearProductionComplete(barId, plateId, nailId);
         },
         completeMessage: "You have no " + metalLower
             + " bars, plates or nails left to make clock gears",
@@ -2056,10 +2068,14 @@ const ACTIONS = [
         startMessage: "You start smelting copper",
         stopMessage: "You stop smelting copper",
         isVisible: function () {
-            return canSmeltOre(RESOURCE_IDS.COPPER_ORE, SMELT_COPPER_POWER);
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked("smeltcopper"))
+                && canSmeltOre(RESOURCE_IDS.COPPER_ORE, SMELT_COPPER_POWER);
         },
         isComplete: function () {
-            return isSmeltComplete(RESOURCE_IDS.COPPER_ORE, SMELT_COPPER_POWER);
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked("smeltcopper"))
+                || isSmeltComplete(RESOURCE_IDS.COPPER_ORE, SMELT_COPPER_POWER);
         },
         completeMessage: "You have no copper ore or heat left to smelt",
         run: function (diff) {
@@ -2076,10 +2092,14 @@ const ACTIONS = [
         startMessage: "You start smelting tin",
         stopMessage: "You stop smelting tin",
         isVisible: function () {
-            return canSmeltOre(RESOURCE_IDS.TIN_ORE, SMELT_TIN_POWER);
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked("smelttin"))
+                && canSmeltOre(RESOURCE_IDS.TIN_ORE, SMELT_TIN_POWER);
         },
         isComplete: function () {
-            return isSmeltComplete(RESOURCE_IDS.TIN_ORE, SMELT_TIN_POWER);
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked("smelttin"))
+                || isSmeltComplete(RESOURCE_IDS.TIN_ORE, SMELT_TIN_POWER);
         },
         completeMessage: "You have no tin ore or heat left to smelt",
         run: function (diff) {
@@ -2096,10 +2116,14 @@ const ACTIONS = [
         startMessage: "You start smelting iron",
         stopMessage: "You stop smelting iron",
         isVisible: function () {
-            return canSmeltOre(RESOURCE_IDS.IRON_ORE, SMELT_IRON_POWER);
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked("smeltiron"))
+                && canSmeltOre(RESOURCE_IDS.IRON_ORE, SMELT_IRON_POWER);
         },
         isComplete: function () {
-            return isSmeltComplete(RESOURCE_IDS.IRON_ORE, SMELT_IRON_POWER);
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked("smeltiron"))
+                || isSmeltComplete(RESOURCE_IDS.IRON_ORE, SMELT_IRON_POWER);
         },
         completeMessage: "You have no iron ore or heat left to smelt",
         run: function (diff) {
@@ -2116,10 +2140,14 @@ const ACTIONS = [
         startMessage: "You start smelting gold",
         stopMessage: "You stop smelting gold",
         isVisible: function () {
-            return canSmeltOre(RESOURCE_IDS.GOLD_ORE, SMELT_GOLD_POWER);
+            return (typeof isContentActionUnlocked !== "function"
+                || isContentActionUnlocked("smeltgold"))
+                && canSmeltOre(RESOURCE_IDS.GOLD_ORE, SMELT_GOLD_POWER);
         },
         isComplete: function () {
-            return isSmeltComplete(RESOURCE_IDS.GOLD_ORE, SMELT_GOLD_POWER);
+            return (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked("smeltgold"))
+                || isSmeltComplete(RESOURCE_IDS.GOLD_ORE, SMELT_GOLD_POWER);
         },
         completeMessage: "You have no gold ore or heat left to smelt",
         run: function (diff) {

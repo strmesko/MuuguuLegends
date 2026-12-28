@@ -317,6 +317,7 @@ const ACHIEVEMENT_TECH_NAMES = Object.freeze({
     NotSoWorthless: "Actually Worth Something",
     "Survival 101": "Survive This, Pal",
     Buildings: "Build Back Better",
+    "Dwarf works": "Dwarven Industry",
     Quartermister: "Quartermaster General",
     MultiTileMacro: "Macro? I Hardly Know Her",
     "Rob Robin": "Robbin' Hood",

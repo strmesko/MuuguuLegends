@@ -133,6 +133,12 @@
     knowledgebuildings.onclick = function(){
         tryStartResearch(BUILDINGS_TECHNOLOGY);
     };
+    const knowledgedwarfworks = document.getElementById('knowledgedwarfworks');
+    if (knowledgedwarfworks) {
+        knowledgedwarfworks.onclick = function(){
+            tryStartResearch(DWARF_WORKS_TECHNOLOGY);
+        };
+    }
     habitcozyscience.onclick = function(){
         tryStartResearch(COZY_SCIENCE_TECHNOLOGY);
     };

@@ -3378,6 +3378,13 @@ function createClockGearProductionRecipe(metal) {
             }),
             Object.freeze({ key: "agi", amountPerBatch: CLOCK_GEAR_AGI_EXP }),
         ]),
+        validate: function () {
+            if (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked(actionId)) {
+                return "You need a higher Dwarf works level to work this metal";
+            }
+            return null;
+        },
         validateAfterInputs: function () {
             if (typeof getCharacterHousePower !== "function"
                 || getCharacterHousePower("smelt") < 1) {
@@ -4524,6 +4531,13 @@ function runSmeltProduction(diff, actionId, oreId, barId, requiredPower) {
             { key: "smithing", amountPerBatch: SMELT_SMITHING_EXP },
             { key: "vit", amountPerBatch: SMELT_VIT_EXP },
         ],
+        validate: function () {
+            if (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked(actionId)) {
+                return "You need a higher Dwarf works level to smelt this metal";
+            }
+            return null;
+        },
         validateAfterInputs: function () {
             if (typeof getCharacterHousePower !== "function"
                 || getCharacterHousePower("smelt") < requiredPower) {
@@ -4590,6 +4604,13 @@ function runSmithingPartProduction(diff, actionId, barId, outputId,
             { key: "smithing", amountPerBatch: SMELT_SMITHING_EXP },
             { key: "vit", amountPerBatch: SMELT_VIT_EXP },
         ],
+        validate: function () {
+            if (typeof isContentActionUnlocked === "function"
+                && !isContentActionUnlocked(actionId)) {
+                return "You need a higher Dwarf works level to work this metal";
+            }
+            return null;
+        },
         validateAfterInputs: function () {
             if (typeof getCharacterHousePower !== "function"
                 || getCharacterHousePower("smelt") < 1) {
@@ -4677,6 +4698,10 @@ function getBurnScaledAmount(baseAmount) {
 
 function canBurnFuel(fuel) {
     if (!fuel) return false;
+    if (typeof isContentActionUnlocked === "function"
+        && !isContentActionUnlocked(fuel.id)) {
+        return false;
+    }
     if (getBurnMultiplier() <= 0) return false;
 
     const stack = resources[fuel.resourceId];
@@ -4688,6 +4713,11 @@ function performBurnFuel(fuel, options) {
     const opts = options || {};
     const silent = !!opts.silent;
     if (!fuel) return false;
+    if (typeof isContentActionUnlocked === "function"
+        && !isContentActionUnlocked(fuel.id)) {
+        if (!silent) logMessage("You need Dwarf works level 1 to burn fuel");
+        return false;
+    }
 
     const multiplier = getBurnMultiplier();
     if (multiplier <= 0) {
@@ -4753,6 +4783,10 @@ function getFirstBurnableFuel() {
 }
 
 function canMakeHeatUnits() {
+    if (typeof isContentActionUnlocked === "function"
+        && !isContentActionUnlocked("makeheatunits")) {
+        return false;
+    }
     return getBurnSmeltPower() > 0 && !!getFirstBurnableFuel();
 }
 
