@@ -2531,6 +2531,13 @@ function renderStatusIcons() {
     createChildElement('li', 'habit-node open', '', 'knowledgelinenworksnode', 'knowledgesurvival101children', '');
     createChildElement('button', 'habit-skill', LINEN_WORKS_TECHNOLOGY.name, LINEN_WORKS_TECHNOLOGY.buttonId, 'knowledgelinenworksnode', LINEN_WORKS_TECHNOLOGY.getDescription());
     decorateResearchNode(LINEN_WORKS_TECHNOLOGY.buttonId, 'fa-th', LINEN_WORKS_TECHNOLOGY);
+    createChildElement('ul', 'habit-children', '', 'knowledgelinenworkschildren', 'knowledgelinenworksnode', '');
+    createChildElement('li', 'habit-node open', '', 'knowledgeassfashionnode', 'knowledgelinenworkschildren', '');
+    createChildElement('button', 'habit-skill', ASS_FASHION_TECHNOLOGY.name, ASS_FASHION_TECHNOLOGY.buttonId, 'knowledgeassfashionnode', ASS_FASHION_TECHNOLOGY.getDescription());
+    decorateResearchNode(ASS_FASHION_TECHNOLOGY.buttonId, 'fa-scissors', ASS_FASHION_TECHNOLOGY);
+    createChildElement('li', 'habit-node open', '', 'knowledgenoblestilisticnode', 'knowledgelinenworkschildren', '');
+    createChildElement('button', 'habit-skill', NOBLE_STILISTIC_TECHNOLOGY.name, NOBLE_STILISTIC_TECHNOLOGY.buttonId, 'knowledgenoblestilisticnode', NOBLE_STILISTIC_TECHNOLOGY.getDescription());
+    decorateResearchNode(NOBLE_STILISTIC_TECHNOLOGY.buttonId, 'fa-diamond', NOBLE_STILISTIC_TECHNOLOGY);
     createChildElement('li', 'habit-node open', '', 'knowledgebuildingsnode', 'knowledgesurvival101children', '');
     createChildElement('button', 'habit-skill', BUILDINGS_TECHNOLOGY.name, 'knowledgebuildings', 'knowledgebuildingsnode', BUILDINGS_TECHNOLOGY.getDescription());
     decorateResearchNode('knowledgebuildings', 'fa-building', BUILDINGS_TECHNOLOGY);

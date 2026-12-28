@@ -139,6 +139,18 @@
             tryStartResearch(DWARF_WORKS_TECHNOLOGY);
         };
     }
+    const knowledgeassfashion = document.getElementById('knowledgeassfashion');
+    if (knowledgeassfashion) {
+        knowledgeassfashion.onclick = function(){
+            tryStartResearch(ASS_FASHION_TECHNOLOGY);
+        };
+    }
+    const knowledgenoblestilistic = document.getElementById('knowledgenoblestilistic');
+    if (knowledgenoblestilistic) {
+        knowledgenoblestilistic.onclick = function(){
+            tryStartResearch(NOBLE_STILISTIC_TECHNOLOGY);
+        };
+    }
     habitcozyscience.onclick = function(){
         tryStartResearch(COZY_SCIENCE_TECHNOLOGY);
     };

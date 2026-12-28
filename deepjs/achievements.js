@@ -318,6 +318,8 @@ const ACHIEVEMENT_TECH_NAMES = Object.freeze({
     "Survival 101": "Survive This, Pal",
     Buildings: "Build Back Better",
     "Dwarf works": "Dwarven Industry",
+    "Ass fashion": "Ass-pirational Attire",
+    "Noble stilistic": "Gilt Complex",
     Quartermister: "Quartermaster General",
     MultiTileMacro: "Macro? I Hardly Know Her",
     "Rob Robin": "Robbin' Hood",

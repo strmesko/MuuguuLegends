@@ -754,6 +754,65 @@ const DWARF_WORKS_TECHNOLOGY = new Technology(
     }
 );
 
+// Ass fashion gates the 16 ass leather clothing recipes (assleather-*). It
+// matches Linen works with 4 levels and costs ten times as much research
+// (60000 * 1.2^level rounded up: 60000/72000/86400/103680). Level 1 unlocks
+// the basic garments, level 2 the advanced garments, level 3 the accessories
+// and level 4 the containers. Requires Linen works at max level and a fixed
+// Autism level of 12 for every level.
+const ASS_FASHION_TECHNOLOGY = new Technology(
+    "Ass fashion",
+    "Stitch ass leather into a full clothing set. Each level unlocks another group of ass leather pieces.<br>Requires: Linen works level 4, Autism level 12",
+    function (level) {
+        return Math.ceil(60000 * Math.pow(1.2, level));
+    },
+    "knowledgeassfashion",
+    function () {
+        return LINEN_WORKS_TECHNOLOGY.level >= LINEN_WORKS_TECHNOLOGY.maxLevel
+            && player.autism.lvl >= 12;
+    },
+    null,
+    4,
+    [
+        "Unlocks ass leather shirt, trousers, leggings and boots.",
+        "Unlocks ass leather pants, hood, mask and necklace.",
+        "Unlocks the rest of the ass leather clothing set: shoulderpads, cloak, belt, glove I, wristband I and anklet I.",
+        "Unlocks the Ass Leather Pouch and Ass Leather Basket Backpack.",
+    ],
+    function () {
+        refreshUnlockedContent();
+    }
+);
+
+// Noble stilistic gates the 16 gilded clothing recipes (gilded-*). It uses the
+// same 4 levels, research cost curve and unlock grouping as Ass fashion. It
+// requires Linen works at max level, Dwarf works level 6 (Gold) and a fixed
+// Autism level of 25 for every level.
+const NOBLE_STILISTIC_TECHNOLOGY = new Technology(
+    "Noble stilistic",
+    "Tailor gilded cloth into noble clothing. Each level unlocks another group of gilded pieces.<br>Requires: Linen works level 4, Dwarf works level 6 (Gold), Autism level 25",
+    function (level) {
+        return Math.ceil(60000 * Math.pow(1.2, level));
+    },
+    "knowledgenoblestilistic",
+    function () {
+        return LINEN_WORKS_TECHNOLOGY.level >= LINEN_WORKS_TECHNOLOGY.maxLevel
+            && DWARF_WORKS_TECHNOLOGY.level >= 6
+            && player.autism.lvl >= 25;
+    },
+    null,
+    4,
+    [
+        "Unlocks gilded shirt, trousers, leggings and boots.",
+        "Unlocks gilded pants, hood, mask and necklace.",
+        "Unlocks the rest of the gilded clothing set: shoulderpads, cloak, belt, glove I, wristband I and anklet I.",
+        "Unlocks the Gilded Pouch and Gilded Basket Backpack.",
+    ],
+    function () {
+        refreshUnlockedContent();
+    }
+);
+
 // Quartermister smithing targets. Heat Units and bars unlock first, then every
 // Copper part, then the same part order for the remaining metals.
 const QUARTERMISTER_SMITHING_TARGETS = (function () {
@@ -1082,7 +1141,7 @@ const SALEM_CHIZO_TECHNOLOGY = new Technology(
     }
 );
 
-const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY, DWARF_WORKS_TECHNOLOGY];
+const TECHNOLOGIES = [LAZY_BASICS_TECHNOLOGY, COZY_SCIENCE_TECHNOLOGY, DIET_BASICS_TECHNOLOGY, HARVEST_THE_YUMMIES_TECHNOLOGY, FAUNA_BULLY_TECHNOLOGY, QUARTERMISTER_TECHNOLOGY, MULTI_TILE_MACRO_TECHNOLOGY, ROB_ROBIN_TECHNOLOGY, SALEM_CHIZO_TECHNOLOGY, SCIENTIFIC_PLANS_TECHNOLOGY, BULKY_SCIENCE_TECHNOLOGY, SKILL_POTENTIAL_TECHNOLOGY, NOT_SO_WORTHLESS_TECHNOLOGY, SURVIVAL_101_TECHNOLOGY, LINEN_WORKS_TECHNOLOGY, BUILDINGS_TECHNOLOGY, DWARF_WORKS_TECHNOLOGY, ASS_FASHION_TECHNOLOGY, NOBLE_STILISTIC_TECHNOLOGY];
 
 // --- unified content unlocks ------------------------------------------------
 // Every gated crafting recipe, building and action declares its technology
@@ -1093,6 +1152,8 @@ const CONTENT_UNLOCK_TECHNOLOGIES = Object.freeze({
     linenworks: LINEN_WORKS_TECHNOLOGY,
     buildings: BUILDINGS_TECHNOLOGY,
     dwarfworks: DWARF_WORKS_TECHNOLOGY,
+    assfashion: ASS_FASHION_TECHNOLOGY,
+    noblestilistic: NOBLE_STILISTIC_TECHNOLOGY,
 });
 
 const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
@@ -1203,6 +1264,41 @@ const CONTENT_UNLOCK_REQUIREMENTS = Object.freeze({
     "action:makegoldplates": Object.freeze({ technology: "dwarfworks", level: 6 }),
     "action:makegoldchain": Object.freeze({ technology: "dwarfworks", level: 6 }),
     "action:makegoldclockgears": Object.freeze({ technology: "dwarfworks", level: 6 }),
+    // Ass fashion: ass leather clothing set. Level 1 basic garments, level 2
+    // advanced garments, level 3 accessories and level 4 containers.
+    "craft:assleather-shirt": Object.freeze({ technology: "assfashion", level: 1 }),
+    "craft:assleather-trousers": Object.freeze({ technology: "assfashion", level: 1 }),
+    "craft:assleather-leggings": Object.freeze({ technology: "assfashion", level: 1 }),
+    "craft:assleather-boots": Object.freeze({ technology: "assfashion", level: 1 }),
+    "craft:assleather-pants": Object.freeze({ technology: "assfashion", level: 2 }),
+    "craft:assleather-hood": Object.freeze({ technology: "assfashion", level: 2 }),
+    "craft:assleather-mask": Object.freeze({ technology: "assfashion", level: 2 }),
+    "craft:assleather-necklace": Object.freeze({ technology: "assfashion", level: 2 }),
+    "craft:assleather-shoulderpads": Object.freeze({ technology: "assfashion", level: 3 }),
+    "craft:assleather-cloak": Object.freeze({ technology: "assfashion", level: 3 }),
+    "craft:assleather-belt": Object.freeze({ technology: "assfashion", level: 3 }),
+    "craft:assleather-glove-i": Object.freeze({ technology: "assfashion", level: 3 }),
+    "craft:assleather-wristband-i": Object.freeze({ technology: "assfashion", level: 3 }),
+    "craft:assleather-anklet-i": Object.freeze({ technology: "assfashion", level: 3 }),
+    "craft:assleather-pouch": Object.freeze({ technology: "assfashion", level: 4 }),
+    "craft:assleather-basket-backpack": Object.freeze({ technology: "assfashion", level: 4 }),
+    // Noble stilistic: gilded clothing set with the same level grouping.
+    "craft:gilded-shirt": Object.freeze({ technology: "noblestilistic", level: 1 }),
+    "craft:gilded-trousers": Object.freeze({ technology: "noblestilistic", level: 1 }),
+    "craft:gilded-leggings": Object.freeze({ technology: "noblestilistic", level: 1 }),
+    "craft:gilded-boots": Object.freeze({ technology: "noblestilistic", level: 1 }),
+    "craft:gilded-pants": Object.freeze({ technology: "noblestilistic", level: 2 }),
+    "craft:gilded-hood": Object.freeze({ technology: "noblestilistic", level: 2 }),
+    "craft:gilded-mask": Object.freeze({ technology: "noblestilistic", level: 2 }),
+    "craft:gilded-necklace": Object.freeze({ technology: "noblestilistic", level: 2 }),
+    "craft:gilded-shoulderpads": Object.freeze({ technology: "noblestilistic", level: 3 }),
+    "craft:gilded-cloak": Object.freeze({ technology: "noblestilistic", level: 3 }),
+    "craft:gilded-belt": Object.freeze({ technology: "noblestilistic", level: 3 }),
+    "craft:gilded-glove-i": Object.freeze({ technology: "noblestilistic", level: 3 }),
+    "craft:gilded-wristband-i": Object.freeze({ technology: "noblestilistic", level: 3 }),
+    "craft:gilded-anklet-i": Object.freeze({ technology: "noblestilistic", level: 3 }),
+    "craft:gilded-pouch": Object.freeze({ technology: "noblestilistic", level: 4 }),
+    "craft:gilded-basket-backpack": Object.freeze({ technology: "noblestilistic", level: 4 }),
 });
 
 function getContentUnlockRequirement(contentType, contentId) {
